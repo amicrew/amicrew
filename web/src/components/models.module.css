@@ -1,0 +1,542 @@
+/* 全局配置 › 模型 —— 提供商目录、接入面板、自定义端点。
+   只用设计令牌（tokens.css），不出现字面色值。 */
+
+.sub {
+  color: var(--fg3);
+  font-size: 12.5px;
+  margin-bottom: 18px;
+}
+
+.sub code,
+.rowMeta code {
+  font: 11.5px/1 var(--font-mono);
+  background: var(--panel3);
+  border-radius: var(--r-xs);
+  padding: 1px 5px;
+  color: var(--fg2);
+}
+
+/* ── 分块 ─────────────────────────────────────────────── */
+.block {
+  margin-bottom: 22px;
+}
+
+.blockHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  min-height: 30px;
+}
+
+.blockHead h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -0.1px;
+}
+
+.count {
+  font-size: 10.5px;
+  color: var(--fg3);
+  background: var(--panel3);
+  border-radius: var(--r-xs);
+  padding: 1px 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.headNote {
+  font-size: 12px;
+  color: var(--fg3);
+}
+
+.sp {
+  flex: 1;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh1);
+}
+
+.hint {
+  color: var(--fg3);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* ── 头像字母 ─────────────────────────────────────────── */
+.mono {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: var(--r-sm);
+  background: var(--panel3);
+  color: var(--fg2);
+  font-size: 12px;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 0;
+}
+
+.mono[data-on="1"] {
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+/* ── 已连接 ───────────────────────────────────────────── */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rowMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rowName {
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rowMeta {
+  font-size: 11.5px;
+  color: var(--fg3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--purple);
+  background: var(--purple-soft);
+  border: 1px solid var(--purple-line);
+  border-radius: var(--r-xs);
+  padding: 0 5px;
+  line-height: 16px;
+}
+
+.defaultRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--panel2);
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  flex-wrap: wrap;
+}
+
+.defaultRow label {
+  font-size: 12.5px;
+  color: var(--fg2);
+  flex: none;
+}
+
+.defaultRow .hint {
+  flex-basis: 100%;
+}
+
+.select {
+  height: 32px;
+  min-width: 240px;
+  max-width: 100%;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--fg);
+  font-size: 12.5px;
+  padding: 0 10px;
+  box-shadow: var(--sh1);
+}
+
+.select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+/* ── 空态 ─────────────────────────────────────────────── */
+.empty {
+  border: 1px dashed var(--line2);
+  border-radius: var(--r-lg);
+  padding: 26px 20px;
+  text-align: center;
+  margin-bottom: 22px;
+  background: var(--panel2);
+}
+
+.emptyTitle {
+  font-size: 14px;
+  font-weight: 650;
+  margin-bottom: 6px;
+}
+
+.emptyText {
+  font-size: 12.5px;
+  color: var(--fg3);
+  max-width: 460px;
+  margin: 0 auto;
+  line-height: 1.7;
+}
+
+/* ── 提供商网格 ───────────────────────────────────────── */
+.search {
+  height: 30px;
+  width: 220px;
+  max-width: 100%;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--fg);
+  font-size: 12.5px;
+  padding: 0 10px;
+}
+
+.search:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 8px;
+}
+
+.tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "mono name"
+    "mono meta";
+  column-gap: 10px;
+  row-gap: 1px;
+  align-items: center;
+  text-align: left;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh1);
+}
+
+.tile:hover {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.tileOn {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tile .mono {
+  grid-area: mono;
+}
+
+.tileName {
+  grid-area: name;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tileMeta {
+  grid-area: meta;
+  font-size: 11.5px;
+  color: var(--fg3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 接入面板 ─────────────────────────────────────────── */
+.panelWide {
+  grid-column: 1 / -1;
+}
+
+.panel {
+  margin-top: 12px;
+  background: var(--panel);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh2);
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel2);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+}
+
+.panelTitle {
+  font-size: 13px;
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.step {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--accent-fg);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--r-xs);
+  padding: 0 5px;
+  line-height: 16px;
+}
+
+.panelBody {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.panelActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.notice {
+  font-size: 12.5px;
+  color: var(--fg2);
+  background: var(--panel3);
+  border-radius: var(--r);
+  padding: 8px 11px;
+  line-height: 1.6;
+}
+
+.fieldLabel {
+  font-size: 12.5px;
+  color: var(--fg2);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.fieldHint {
+  font-size: 11.5px;
+  color: var(--fg4);
+}
+
+.input {
+  height: 34px;
+  width: 100%;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--fg);
+  font-size: 13px;
+  padding: 0 11px;
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.input:disabled {
+  background: var(--panel3);
+  color: var(--fg3);
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  cursor: pointer;
+  font-size: 12.5px;
+}
+
+.option:hover {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.option input {
+  accent-color: var(--accent);
+  margin-top: 3px;
+  flex: none;
+}
+
+.optionLabel {
+  display: block;
+  font-weight: 600;
+}
+
+.optionDesc {
+  display: block;
+  font-size: 11.5px;
+  color: var(--fg3);
+  margin-top: 1px;
+}
+
+/* ── 按钮 ─────────────────────────────────────────────── */
+.btn,
+.primary,
+.ghost {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: var(--r);
+  font-size: 12.5px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.btn {
+  border: 1px solid var(--line2);
+  background: var(--panel);
+  color: var(--fg2);
+  box-shadow: var(--sh1);
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  color: var(--accent-fg);
+  background: var(--accent-soft);
+}
+
+.primary {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
+  box-shadow: var(--sh1);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--accent-h);
+  border-color: var(--accent-h);
+}
+
+.ghost {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fg3);
+  height: 28px;
+  padding: 0 9px;
+}
+
+.ghost:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.btn:disabled,
+.primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.primary:disabled {
+  background: var(--btn-disabled-bg);
+  border-color: var(--btn-disabled-bg);
+  opacity: 1;
+}
+
+/* ── 自定义端点表单 ───────────────────────────────────── */
+.form {
+  padding: 8px 18px 16px;
+}
+
+.frow {
+  display: flex;
+  gap: 16px;
+  padding: 8px 0;
+  align-items: flex-start;
+}
+
+.frow > label {
+  width: 84px;
+  flex: none;
+  color: var(--fg2);
+  font-size: 12.5px;
+  padding-top: 8px;
+}
+
+.fld {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.inlineRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.kindRow {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+}
+
+.radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--fg2);
+  cursor: pointer;
+}
+
+.radio input {
+  accent-color: var(--accent);
+  width: 13px;
+  height: 13px;
+  cursor: pointer;
+}
+
+.formActions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}

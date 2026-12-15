@@ -1,13 +1,13 @@
 # RPC 方法与事件主题
 
-传输：`POST /rpc/<method>`（JSON），事件走 SSE。方法名与相位登记在 `server/rpc/registry.ts`（单一来源），实现在 `server/rpc/methods.ts`。
+传输：`POST /rpc`（JSON-RPC 2.0 单对象：`{ jsonrpc, id, method, params }`，不批量），事件走 `GET /events`（SSE）。方法名与相位登记在 `server/rpc/registry.ts`（单一来源），实现在 `server/rpc/methods.ts`。
 另有两个非 RPC 端点：`GET /events`（SSE）、`POST /upload?botId=<id>`（原始二进制 + `X-File-Name` 头，返回 `Attachment`）。
 
 ## 已实现的方法域
 
 | 域 | 方法 | 用途 |
 |---|---|---|
-| auth | `auth.status` | 连接身份（本地服务，无登录） |
+| auth | `auth.status` / `auth.login` / `auth.logout` | 连接身份（本地服务，无登录）；模型凭证写入 / 删除。`login` 收 `{ provider, answers }`：pi 问几步就答几步，答不全返回 `{ status: "needs_input", prompts }` 且**不写盘**；成功返回 `{ status: "ok", info }`。密钥只落 `auth.json`，不回显、不进日志
 | health | `health` | 健康检查 |
 | state | `state.snapshot`、`sync.since` | 全量快照 / 增量补事件（重连与重启后同步） |
 | bot | `bot.list` / `bot.get` / `bot.create` / `bot.update` / `bot.delete` / `bot.status` | 增删改查与工作状态。`create` 的 `prompt`、`update` 的 `patch.prompt` 写 `bots/<id>/AGENT.md`（**不是** bot.json 字段） |
@@ -15,12 +15,12 @@
 | message | `message.send`、`message.list` | 发消息（返回 `disposition`：`started` / `steer` / `queued`；`attachments: [{ref}]` 只传句柄）、按「对」分页取历史 |
 | turn | `turn.get` / `turn.abort` / `turn.steer` | 取回合、打断、插入补充 |
 | queue | `queue.list` / `queue.cancel` | 两套队列快照（已加入任务 / 下一轮排队）/ 撤回还没被模型看到的输入（`bucket` = `steer` / `next`） |
-| model | `model.list` / `model.default` | 模型清单、全局默认模型 |
+| model | `model.list` / `model.default` / `model.providers` / `model.provider.add` / `model.provider.remove` / `model.probe` | `list` = **已配置**提供商的可用模型（以运行时目录为准，不再读文件判据）；`providers` = 全量提供商目录（内置 + 自定义，带配置状态 / 凭证来源 / 提问步骤 / 模型数，已配置项附带模型清单）；`provider.add` 写自定义端点到 `models.json`（`api` 只收 `openai-completions` / `anthropic-messages`，key 可选、给了也只进 `auth.json`）；`provider.remove` 连端点带凭证一起删；`probe` 拿 `{ baseUrl, api, apiKey }` 拉一次 `/models` 列表兼连通性测试
 | prompt | `prompt.get` / `prompt.set` | 三个作用域（`global` / `user` / `bot`）的提示词读写。`global` 额外带 `mode`（`append` / `replace`，落 `settings.json`）；给别的 scope 传 `mode` 报 `INVALID_ARGUMENT` |
 | memory | `memory.get` / `memory.set` / `memory.setBudget` / `memory.history` / `memory.backup` | `MEMORY.md` 读写，全部 **Bot 级**。`get` 返回正文 + 预算 + 各区字数 + `memory-state` + 备份份数；`set` 与 `amicrew_memory` 同一写入路径（超预算报 `INVALID_ARGUMENT`，`details.usage` 带字数）；`setBudget` 夹取 500–8000 / 30–90% 并广播 `bot.updated`；`backup.name` 有白名单校验 |
 | task | `task.list` / `task.create` / `task.update` / `task.decide` / `task.retry` / `task.delete` | 任务管理。`list` 返回 `tasks` + `state` + `available` + `proposed`；`decide` 传 `approve`（缺省 true）+ `reason` |
 | settings | `settings.get` | 全局设置（含连续对话开关） |
-| shaping | `shaping.get` / `shaping.update` | 消息塑形配置（`settings.json` 的 `shaping` 段，**全局一份**）。`get` 同时返回 `defaults`（引擎里的默认值，「恢复默认」不必前端硬编码）；`update` 收 `{ patch }`，逐个校验（预算非负整数、比例 `(0,1)`、摘要长度 ≥200、摘要思考强度只能 `low/medium/high`、摘要模型必须在 `models.json` 里），非法报 `INVALID_ARGUMENT` 且**不落盘**。改完不用重启，下个请求生效 |
+| shaping | `shaping.get` / `shaping.update` | 消息塑形配置（`settings.json` 的 `shaping` 段，**全局一份**）。`get` 同时返回 `defaults`（引擎里的默认值，「恢复默认」不必前端硬编码）；`update` 收 `{ patch }`，逐个校验（预算非负整数、比例 `(0,1)`、摘要长度 ≥200、摘要思考强度只能 `low/medium/high`、摘要模型必须在**可用模型列表**里），非法报 `INVALID_ARGUMENT` 且**不落盘**。改完不用重启，下个请求生效 |
 | skill | `skill.list` / `skill.get` / `skill.save` / `skill.setEnabled` / `skill.delete` | 技能管理 |
 | skill.market | `skill.market.search` / `categories` / `detail` / `install` / `uninstall` | 技能市场（ModelScope） |
 | mcp | `mcp.list` / `mcp.get` / `mcp.save` / `mcp.setEnabled` / `mcp.remove` / `mcp.setBotServers` | MCP 服务器与 Bot 级范围。前五个可选传 `botId`：传了=读写该 Bot 的 `bots/<id>/mcp.json`；`mcp.list` 传了返回**生效列表**（每条带 `scope: global\|bot`） |
@@ -33,7 +33,6 @@
 
 ## 已登记但未实现
 
-- `auth.login` / `auth.logout`
 - `file.read` / `file.stat`（右栏只用 `file.tree` / `file.reveal`）
 - `turn.stop`（用 `turn.abort`）、`turn.tool.result`
 - 记忆条目级：`memory.list` / `create` / `update` / `archive` / `restore` / `source`；`review.*`（v3）

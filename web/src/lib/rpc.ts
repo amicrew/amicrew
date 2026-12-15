@@ -290,6 +290,42 @@ export type ModelInfo = {
   isDefault?: boolean;
 };
 
+/** 自定义端点支持的两种协议（与 pi 的 api id 一一对应）。 */
+export type CustomApi = "openai-completions" | "anthropic-messages";
+
+/** 登录流程里要问用户的一个字段（pi 的 `AuthPrompt` 的 JSON 形态）。 */
+export type ProviderPrompt = {
+  type: "text" | "secret" | "select" | "manual_code";
+  message: string;
+  placeholder?: string;
+  options?: { id: string; label: string; description?: string }[];
+};
+
+/** 一个模型提供商（内置或 `models.json` 里的自定义端点）。 */
+export type ProviderInfo = {
+  id: string;
+  name: string;
+  baseUrl?: string;
+  builtin: boolean;
+  /** API key 登录方式的名字；没有 = 不能靠填 key 接入。 */
+  keyName?: string;
+  /** 支持订阅登录（OAuth）时的名字 —— 网页端暂未接入。 */
+  subscription?: string;
+  modelCount: number;
+  sampleModels: string[];
+  configured: boolean;
+  source?: string;
+  sourceLabel?: string;
+  credentialType?: "api_key" | "oauth";
+  /** 已配置时才带全量模型。 */
+  models?: { id: string; name: string }[];
+};
+
+/** `auth.login` 的两种结果：成了，或者还缺一个字段。 */
+export type LoginOutcome =
+  | { status: "ok"; provider: string; info: ProviderInfo }
+  | { status: "needs_input"; prompts: ProviderPrompt[]; notices: string[] };
+
 /**
  * 消息塑形配置（`~/.amicrew/settings.json` 的 `shaping` 段，全局一份）。
  *
@@ -670,6 +706,29 @@ export const rpc = {
   modelList: () => call<{ models: ModelInfo[] }>("model.list"),
   modelDefault: (provider: string, modelId: string) =>
     call<{ ok: boolean }>("model.default", { provider, modelId }),
+  /** 提供商目录（内置 + 自定义端点）与是否已配置。 */
+  modelProviders: () => call<{ providers: ProviderInfo[] }>("model.providers"),
+  /**
+   * 存 API key。`answers` 按 pi 提问顺序给；给不全会返回 `needs_input`
+   * （什么都不写盘），补齐后重调。
+   */
+  authLogin: (provider: string, answers: string[]) =>
+    call<LoginOutcome>("auth.login", { provider, answers }),
+  authLogout: (provider: string) => call<{ ok: boolean }>("auth.logout", { provider }),
+  /** 加自定义端点；给了 `apiKey` 就顺手把凭证存上。 */
+  providerAdd: (input: {
+    id: string;
+    name?: string;
+    baseUrl: string;
+    api: CustomApi;
+    models: string[];
+    apiKey?: string;
+  }) => call<{ provider: ProviderInfo; needsInput?: ProviderPrompt[] }>("model.provider.add", input),
+  providerRemove: (provider: string) =>
+    call<{ ok: boolean }>("model.provider.remove", { provider }),
+  /** 探测端点的模型列表 —— 兼作连通性测试。 */
+  modelProbe: (input: { baseUrl: string; api: CustomApi; apiKey: string }) =>
+    call<{ models: string[] }>("model.probe", input),
   /** 全局配置（settings.json）—— 目前只有默认思考强度。 */
   settingsGet: () => call<{ defaultThinkingLevel?: string }>("settings.get"),
   // ── 消息塑形─────────────────────

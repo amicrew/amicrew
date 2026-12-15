@@ -1,0 +1,520 @@
+/**
+ * 模型提供商目录与凭证写入 —— 网页端「模型」页的后端。
+ *
+ * 三件事：
+ *   1. 列出 pi 支持的**全部**提供商（内置 43 个 + `models.json` 里的自定义端点），
+ *      带上「是否已配置 / 凭证从哪来」；
+ *   2. 用 pi 自己的登录流程存 API key（`ModelRuntime.login` → `auth.json`），
+ *      **不自己拼凭证文件格式** —— 少一处与 pi 漂移的可能；
+ *   3. 增删自定义端点（OpenAI 兼容 / Anthropic 兼容），只写 `models.json`，
+ *      key 仍然走第 2 步。
+ *
+ * 为什么自定义端点不把 key 写进 `models.json`：那个文件是**配置**，
+ * 用户会截图、会贴进 issue、会提交到自己的仓库；密钥只进 `auth.json`（0600）。
+ *
+ * 订阅登录（OAuth）**不在这一层**：Anthropic Claude Pro/Max、ChatGPT 订阅、
+ * Copilot 等需要浏览器跳转 + 设备码轮询，是另一块 UI。这里只在目录里如实标注
+ * 「支持订阅登录」，网页端暂不提供入口。
+ */
+import { getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
+import type { AuthPrompt } from "@earendil-works/pi-ai";
+import fs from "node:fs";
+import path from "node:path";
+import { paths, readJsonFile } from "../paths.ts";
+import { clearDefaultModelIfProvider } from "./credentials.ts";
+import { getModelRuntime } from "../runtime/modelRuntime.ts";
+
+/** 自定义端点支持的两种协议 —— 与 pi 的 api id 一一对应。 */
+export const CUSTOM_APIS = ["openai-completions", "anthropic-messages"] as const;
+export type CustomApi = (typeof CUSTOM_APIS)[number];
+
+/** 登录流程里要问用户的一个字段（pi 的 `AuthPrompt` 的 JSON 形态）。 */
+export type ProviderPrompt = {
+  type: "text" | "secret" | "select" | "manual_code";
+  message: string;
+  placeholder?: string;
+  options?: { id: string; label: string; description?: string }[];
+};
+
+export type ProviderInfo = {
+  id: string;
+  name: string;
+  baseUrl?: string;
+  /** pi 内置提供商（否则是 `models.json` 里的自定义端点）。 */
+  builtin: boolean;
+  /** API key 登录方式的名字（"Anthropic API key"）；没有 = 不能靠填 key 接入。 */
+  keyName?: string;
+  /** 支持订阅登录（OAuth）时的名字 —— 网页端暂未接入。 */
+  subscription?: string;
+  modelCount: number;
+  sampleModels: string[];
+  /** 已配置（能真的发请求）。 */
+  configured: boolean;
+  /** 凭证来源：`stored` / `environment` / `models_json_key` / … */
+  source?: string;
+  /** 人类可读的来源标签（"ANTHROPIC_API_KEY"）。 */
+  sourceLabel?: string;
+  /** 存的是哪种凭证。 */
+  credentialType?: "api_key" | "oauth";
+  /** 已配置的提供商才带全量模型（默认模型下拉用）。 */
+  models?: { id: string; name: string }[];
+};
+
+/** 一次登录的结果：要么成了，要么还缺字段（把 pi 问的问题原样交回前端）。 */
+export type LoginOutcome =
+  | { status: "ok"; provider: string; info: ProviderInfo }
+  | { status: "needs_input"; prompts: ProviderPrompt[]; notices: string[] };
+
+/** 内置提供商 id 集合（判定「自定义」用）。 */
+let builtinIds: Set<string> | undefined;
+function builtinIdSet(): Set<string> {
+  builtinIds ??= new Set(getBuiltinProviders());
+  return builtinIds;
+}
+
+/** `models.json` 里用户自己写的提供商 id。 */
+function customProviderIds(): Set<string> {
+  const catalog = readModelsJson();
+  return new Set(Object.keys(catalog?.providers ?? {}));
+}
+
+export type ModelsJson = {
+  $schema?: string;
+  providers?: Record<string, unknown>;
+  [key: string]: unknown;
+};
+
+/**
+ * 读 `models.json`（**不**用 `readJsonFile`）。
+ *
+ * `readJsonFile` 遇到坏 JSON 会把文件改名成 `.corrupt-<ts>` 留证 —— 对
+ * `state/*.json` 那种我们自己的文件是对的，对 `models.json` 是灾难：
+ * 用户手写时允许带注释（pi 用 `stripJsonComments` 读），一旦解析失败，
+ * 他的整份模型配置会被改名。所以这里解析失败就**抛错**，让用户自己修。
+ */
+function readModelsJson(): ModelsJson | undefined {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(paths.modelsFile, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw err;
+  }
+  if (raw.trim() === "") return undefined;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("顶层必须是对象");
+    }
+    return parsed as ModelsJson;
+  } catch (err) {
+    throw new Error(
+      `models.json 解析失败（${err instanceof Error ? err.message : String(err)}）。` +
+        `这个文件是手写配置，amicrew 不敢替你改 —— 请先修好它：${paths.modelsFile}`,
+    );
+  }
+}
+
+/** 写 `models.json`（保留其它顶层字段与其它提供商）。 */
+function writeModelsJson(catalog: ModelsJson): void {
+  const file = paths.modelsFile;
+  const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(tmp, `${JSON.stringify(catalog, null, 2)}\n`, "utf8");
+  fs.renameSync(tmp, file);
+}
+
+function toPrompt(p: AuthPrompt): ProviderPrompt {
+  // select 没有 placeholder（它给的是选项）；其余三种是输入框。
+  const placeholder = p.type === "select" ? undefined : p.placeholder;
+  const base = { message: p.message, ...(placeholder ? { placeholder } : {}) };
+  if (p.type === "select") {
+    return {
+      type: "select",
+      ...base,
+      options: p.options.map((o) => ({
+        id: o.id,
+        label: o.label,
+        ...(o.description ? { description: o.description } : {}),
+      })),
+    };
+  }
+  return { type: p.type, ...base };
+}
+
+/** 单个提供商的展示信息。 */
+async function describe(id: string, includeModels: boolean): Promise<ProviderInfo | undefined> {
+  const runtime = await getModelRuntime();
+  const provider = runtime.getProvider(id);
+  if (!provider) return undefined;
+
+  const status = runtime.getProviderAuthStatus(id);
+  const models = provider.getModels();
+  const custom = !builtinIdSet().has(id) && customProviderIds().has(id);
+
+  let credentialType: ProviderInfo["credentialType"];
+  if (status.source === "stored") {
+    const cred = (await runtime.listCredentials()).find((c) => c.providerId === id);
+    credentialType = cred?.type;
+  }
+
+  const info: ProviderInfo = {
+    id,
+    name: provider.name,
+    ...(provider.baseUrl ? { baseUrl: provider.baseUrl } : {}),
+    builtin: !custom,
+    ...(provider.auth.apiKey?.name ? { keyName: provider.auth.apiKey.name } : {}),
+    ...(provider.auth.oauth ? { subscription: provider.auth.oauth.name } : {}),
+    modelCount: models.length,
+    sampleModels: models.slice(0, 3).map((m) => m.id),
+    configured: status.configured,
+    ...(status.source ? { source: status.source } : {}),
+    ...(status.label ? { sourceLabel: status.label } : {}),
+    ...(credentialType ? { credentialType } : {}),
+  };
+  if (includeModels && status.configured) {
+    info.models = models.map((m) => ({ id: m.id, name: m.name }));
+  }
+  return info;
+}
+
+export type ModelEntry = {
+  id: string;
+  provider: string;
+  name: string;
+  enabled: boolean;
+  isDefault: boolean;
+};
+
+/**
+ * 可用模型列表 —— **以运行时目录为准**，不是读文件。
+ *
+ * 为什么不能用「models.json + models-store.json 里有条目」当判据：内置提供商
+ * （Anthropic / OpenAI / Google…）的模型目录在 pi 的代码里，`models.json` 里
+ * 根本没有它们的条目 —— 用户在网页上存了 key 之后，文件判据会得出「一个模型都
+ * 没有」。运行时目录（`ModelRuntime`）已经把内置目录、models.json 的自定义端点、
+ * 动态刷新的目录合成好了，「能不能用」也由它判定（凭证 / 环境变量 / 配置 key）。
+ *
+ * 只返回**已配置**提供商的模型：调用方（对话页模型下拉、Bot 模型、塑形摘要模型、
+ * `/model` 命令）本来就只渲染 enabled 的，目录里那一千多个未配置的模型只是噪音。
+ */
+export async function listModels(): Promise<{ models: ModelEntry[] }> {
+  const runtime = await getModelRuntime();
+  const settings = readJsonFile<Record<string, unknown>>(paths.settingsFile) ?? {};
+  const defaultProvider =
+    typeof settings["defaultProvider"] === "string" ? settings["defaultProvider"] : "";
+  const defaultModel =
+    typeof settings["defaultModel"] === "string" ? settings["defaultModel"] : "";
+
+  const models: ModelEntry[] = [];
+  for (const provider of runtime.getProviders()) {
+    if (!runtime.getProviderAuthStatus(provider.id).configured) continue;
+    for (const m of provider.getModels()) {
+      models.push({
+        id: m.id,
+        provider: provider.id,
+        name: m.name,
+        enabled: true,
+        isDefault: provider.id === defaultProvider && m.id === defaultModel,
+      });
+    }
+  }
+  return { models };
+}
+
+/**
+ * 全部提供商 —— 已配置的排前面，其余按「常用优先 + 名字」。
+ *
+ * 顺序是产品判断，不是技术必需：国内用户打开页面先看到 DeepSeek / Kimi /
+ * 智谱 / MiniMax，比先看到 Amazon Bedrock 有用得多。
+ */
+const POPULAR_ORDER = [
+  "openai",
+  "anthropic",
+  "google",
+  "deepseek",
+  "openrouter",
+  "moonshotai-cn",
+  "zai",
+  "minimax-cn",
+  "qwen-token-plan-cn",
+  "xai",
+  "groq",
+  "mistral",
+];
+
+export async function listProviders(): Promise<{ providers: ProviderInfo[] }> {
+  const runtime = await getModelRuntime();
+  const ids = runtime.getProviders().map((p) => p.id);
+  const rank = (id: string): number => {
+    const i = POPULAR_ORDER.indexOf(id);
+    return i === -1 ? POPULAR_ORDER.length : i;
+  };
+  const sorted = [...ids].sort((a, b) => {
+    const ra = rank(a);
+    const rb = rank(b);
+    if (ra !== rb) return ra - rb;
+    return a.localeCompare(b);
+  });
+
+  const providers: ProviderInfo[] = [];
+  for (const id of sorted) {
+    const info = await describe(id, true);
+    if (info) providers.push(info);
+  }
+  // 已配置的置顶（保持组内顺序）—— 用户回来先看到「我接了什么」。
+  providers.sort((a, b) => Number(b.configured) - Number(a.configured));
+  return { providers };
+}
+
+/** 内部哨兵：登录流程问了一个我们答不上来的字段。 */
+class NeedsInput extends Error {
+  readonly prompts: ProviderPrompt[];
+  constructor(prompts: ProviderPrompt[]) {
+    super("needs_input");
+    this.name = "NeedsInput";
+    this.prompts = prompts;
+  }
+}
+
+/**
+ * 用 pi 的登录流程给某个提供商存 API key。
+ *
+ * `answers` 按 pi 提问的顺序给。给不全就返回 `needs_input` + 缺的那个问题
+ * （**什么都不写盘** —— pi 只在 login 成功后才落凭证）。
+ * 绝大多数提供商只问一个 key；Bedrock / Vertex 这类会先问「用哪种认证方式」，
+ * 这个循环天然覆盖它们，不需要为谁写特例。
+ */
+export async function loginWithApiKey(
+  providerId: string,
+  answers: string[],
+): Promise<LoginOutcome> {
+  const runtime = await getModelRuntime();
+  const provider = runtime.getProvider(providerId);
+  if (!provider) throw new Error(`未知提供商：${providerId}`);
+  if (!provider.auth.apiKey?.login) {
+    throw new Error(
+      provider.auth.oauth
+        ? `${provider.name} 只能订阅登录，网页端暂未接入`
+        : `${provider.name} 不支持 API key 登录`,
+    );
+  }
+
+  const prompts: ProviderPrompt[] = [];
+  const notices: string[] = [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30_000);
+  let index = 0;
+
+  const interaction = {
+    signal: controller.signal,
+    notify: (event: { type: string; message?: string; url?: string }) => {
+      if (event.type === "info" || event.type === "progress") {
+        if (event.message) notices.push(event.message);
+        return;
+      }
+      // auth_url / device_code 只会出现在订阅登录里 —— 走到这儿说明
+      // 这个提供商的 api_key 流程也需要浏览器，如实报错而不是卡住。
+      throw new Error(`${provider.name} 的登录需要浏览器跳转，网页端暂未接入`);
+    },
+    prompt: async (p: AuthPrompt): Promise<string> => {
+      const prompt = toPrompt(p);
+      const answer = answers[index++];
+      if (answer === undefined) {
+        prompts.push(prompt);
+        throw new NeedsInput(prompts);
+      }
+      if (answer.trim() === "") {
+        throw new Error(`「${prompt.message}」不能为空`);
+      }
+      if (prompt.type === "select" && !prompt.options?.some((o) => o.id === answer)) {
+        throw new Error(`「${prompt.message}」的选项无效：${answer}`);
+      }
+      return answer;
+    },
+  };
+
+  try {
+    await runtime.login(providerId, "api_key", interaction);
+  } catch (err) {
+    if (err instanceof NeedsInput) {
+      return { status: "needs_input", prompts: err.prompts, notices };
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const info = await describe(providerId, true);
+  if (!info) throw new Error(`登录后读不到提供商：${providerId}`);
+  return { status: "ok", provider: providerId, info };
+}
+
+/** 删除某个提供商的凭证（`auth.json` 里那条）。 */
+export async function logoutProvider(providerId: string): Promise<void> {
+  const runtime = await getModelRuntime();
+  if (!runtime.getProvider(providerId)) throw new Error(`未知提供商：${providerId}`);
+  await runtime.logout(providerId);
+  clearDefaultModelIfProvider(providerId);
+}
+
+export type CustomProviderInput = {
+  id: string;
+  name?: string;
+  baseUrl: string;
+  api: CustomApi;
+  models: string[];
+};
+
+const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+
+/** 校验自定义端点的入参（不写盘）。 */
+function validateCustom(input: CustomProviderInput, existing: Set<string>): void {
+  if (!ID_PATTERN.test(input.id)) {
+    throw new Error("标识只能是小写字母、数字、点、下划线、连字符，且以字母或数字开头");
+  }
+  if (builtinIdSet().has(input.id)) {
+    throw new Error(`${input.id} 是内置提供商，请直接在列表里选它`);
+  }
+  if (existing.has(input.id)) {
+    throw new Error(`${input.id} 已经存在，先移除再添加`);
+  }
+  let url: URL;
+  try {
+    url = new URL(input.baseUrl);
+  } catch {
+    throw new Error("Base URL 不是合法的网址");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error("Base URL 必须是 http 或 https");
+  }
+  if (!CUSTOM_APIS.includes(input.api)) {
+    throw new Error(`协议只能是 ${CUSTOM_APIS.join(" 或 ")}`);
+  }
+  const models = input.models.map((m) => m.trim()).filter(Boolean);
+  if (models.length === 0) throw new Error("至少填一个模型 id");
+  if (models.length > 50) throw new Error("一次最多 50 个模型");
+}
+
+/**
+ * 加一个自定义端点：写 `models.json`（**不含 key**），刷新运行时。
+ *
+ * key 由调用方接着走 `loginWithApiKey` —— 顺序上必须先有提供商，
+ * pi 的登录流程才知道把凭证存到哪个 id 下。
+ */
+export async function addCustomProvider(input: CustomProviderInput): Promise<ProviderInfo> {
+  const catalog = readModelsJson() ?? {};
+  const providers = { ...(catalog.providers ?? {}) } as Record<string, unknown>;
+  validateCustom(input, new Set(Object.keys(providers)));
+
+  const models = [...new Set(input.models.map((m) => m.trim()).filter(Boolean))];
+  providers[input.id] = {
+    name: input.name?.trim() || input.id,
+    baseUrl: input.baseUrl.trim().replace(/\/+$/, ""),
+    api: input.api,
+    models: models.map((id) => ({ id, name: id })),
+  };
+  writeModelsJson({ ...catalog, providers });
+
+  const runtime = await getModelRuntime();
+  // 重新读 models.json + 重建提供商（不联网）。
+  await runtime.refresh({ allowNetwork: false });
+
+  const info = await describe(input.id, true);
+  if (!info) throw new Error(`写入后读不到自定义端点：${input.id}`);
+  return info;
+}
+
+/** 移除自定义端点（连同它的凭证）。内置提供商不能这样删。 */
+export async function removeCustomProvider(providerId: string): Promise<void> {
+  const catalog = readModelsJson();
+  const providers = { ...(catalog?.providers ?? {}) } as Record<string, unknown>;
+  if (!(providerId in providers)) {
+    throw new Error(`${providerId} 不是自定义端点`);
+  }
+  if (builtinIdSet().has(providerId)) {
+    throw new Error(`${providerId} 是内置提供商，只能删除它的凭证`);
+  }
+
+  // 先删凭证（此时提供商还在，logout 才知道删哪条），再删配置。
+  const runtime = await getModelRuntime();
+  try {
+    await runtime.logout(providerId);
+  } catch {
+    /* 本来就没有凭证 */
+  }
+  delete providers[providerId];
+  writeModelsJson({ ...(catalog ?? {}), providers });
+  clearDefaultModelIfProvider(providerId);
+  await runtime.refresh({ allowNetwork: false });
+}
+
+/**
+ * 探测端点的模型列表 —— 顺带就是「这个 URL + key 能不能用」的连通性测试。
+ *
+ * OpenAI 兼容：`GET {baseUrl}/models` + `Authorization: Bearer`
+ * Anthropic 兼容：`GET {baseUrl}/v1/models` + `x-api-key`（pi 的 anthropic api
+ * 自己会在 baseUrl 后面接 `/v1/...`，所以这里也接）。
+ */
+export async function probeModels(input: {
+  baseUrl: string;
+  api: CustomApi;
+  apiKey: string;
+}): Promise<{ models: string[] }> {
+  if (!CUSTOM_APIS.includes(input.api)) {
+    throw new Error(`协议只能是 ${CUSTOM_APIS.join(" 或 ")}`);
+  }
+  let url: URL;
+  try {
+    url = new URL(input.baseUrl.trim());
+  } catch {
+    throw new Error("Base URL 不是合法的网址");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error("Base URL 必须是 http 或 https");
+  }
+  if (input.apiKey.trim() === "") throw new Error("API key 不能为空");
+
+  const base = input.baseUrl.trim().replace(/\/+$/, "");
+  const endpoint =
+    input.api === "anthropic-messages"
+      ? `${base}${base.endsWith("/v1") ? "" : "/v1"}/models`
+      : `${base}/models`;
+  const headers: Record<string, string> = { accept: "application/json" };
+  if (input.api === "anthropic-messages") {
+    headers["x-api-key"] = input.apiKey.trim();
+    headers["anthropic-version"] = "2023-06-01";
+  } else {
+    headers["authorization"] = `Bearer ${input.apiKey.trim()}`;
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(endpoint, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(`连不上 ${endpoint}：${reason}`);
+  }
+  if (!res.ok) {
+    const body = (await res.text().catch(() => "")).slice(0, 200).replace(/\s+/g, " ");
+    throw new Error(`${endpoint} 返回 ${res.status}${body ? `：${body}` : ""}`);
+  }
+  let payload: unknown;
+  try {
+    payload = await res.json();
+  } catch {
+    throw new Error(`${endpoint} 返回的不是 JSON —— 这个端点可能不是 ${input.api} 协议`);
+  }
+  const data = (payload as { data?: unknown; models?: unknown })?.data ?? (payload as { models?: unknown })?.models;
+  if (!Array.isArray(data)) {
+    throw new Error(`${endpoint} 的响应里没有模型列表`);
+  }
+  const ids = data
+    .map((item) => (typeof item === "string" ? item : (item as { id?: unknown })?.id))
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+  return { models: [...new Set(ids)].slice(0, 200) };
+}

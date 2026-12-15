@@ -31,7 +31,18 @@ import {
   requireString,
 } from "./registry.ts";
 import { IdempotencyStore } from "../idempotency/store.ts";
-import { readModels, setDefaultModel } from "../models/credentials.ts";
+import { setDefaultModel } from "../models/credentials.ts";
+import {
+  CUSTOM_APIS,
+  addCustomProvider,
+  listModels,
+  listProviders,
+  loginWithApiKey,
+  logoutProvider,
+  probeModels,
+  removeCustomProvider,
+  type CustomApi,
+} from "../models/providers.ts";
 import type { BotPatch } from "../bots/registry.ts";
 import type { Message, MessageSource, ThinkingLevel, Turn } from "../protocol/types.ts";
 import type { RuntimePool } from "../runtime/runtimePool.ts";
@@ -659,7 +670,7 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     defaults: DEFAULT_SHAPING_CONFIG,
   }));
 
-  registry.register("shaping.update", (params) => {
+  registry.register("shaping.update", async (params) => {
     const patch = optionalRecord(params, "patch");
     if (!patch) {
       throw new ProtocolError("INVALID_ARGUMENT", "Missing parameter: patch", { field: "patch" });
@@ -667,7 +678,7 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     // 摘要模型必须真实存在：写进一个解析不出来的 ref，摘要在每个请求里静默失败
     const summaryModel = patch.summaryModel;
     if (typeof summaryModel === "string" && summaryModel.trim() !== "") {
-      const { models } = readModels();
+      const { models } = await listModels();
       if (!models.some((m) => `${m.provider}/${m.id}` === summaryModel.trim())) {
         throw new ProtocolError("INVALID_ARGUMENT", "摘要模型不在模型列表里", {
           field: "summaryModel",
@@ -685,8 +696,8 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     }
   });
 
-  registry.register("model.list", () => {
-    const { models } = readModels();
+  registry.register("model.list", async () => {
+    const { models } = await listModels();
     return {
       models: models.map((m) => ({
         id: m.id,
@@ -703,6 +714,100 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     const modelId = requireString(params, "modelId");
     setDefaultModel(provider, modelId);
     return { ok: true, provider, modelId };
+  });
+
+  /**
+   * 提供商目录 —— pi 支持的全部提供商 + 自定义端点，带「是否已配置」。
+   *
+   * 页面靠它渲染「选一个提供商填 key」，所以必须包含**未配置**的那些。
+   */
+  registry.register("model.providers", async () => listProviders());
+
+  /** 校验类错误统一报 INVALID_ARGUMENT（前端直接把 message 显示给用户）。 */
+  const invalid = (err: unknown): never => {
+    throw new ProtocolError("INVALID_ARGUMENT", err instanceof Error ? err.message : String(err));
+  };
+
+  const requireCustomApi = (params: Record<string, unknown>): CustomApi => {
+    const api = requireString(params, "api");
+    if (!CUSTOM_APIS.includes(api as CustomApi)) {
+      throw new ProtocolError("INVALID_ARGUMENT", `协议只能是 ${CUSTOM_APIS.join(" 或 ")}`, {
+        field: "api",
+      });
+    }
+    return api as CustomApi;
+  };
+
+  /**
+   * 存 API key —— 走 pi 自己的登录流程。
+   *
+   * `answers` 按 pi 提问顺序给；给不全就返回 `needs_input` + 缺的那个问题
+   * （什么都不写盘），前端补齐后重调。
+   */
+  registry.register("auth.login", async (params) => {
+    const provider = requireString(params, "provider");
+    const answers = optionalStringArray(params, "answers") ?? [];
+    try {
+      return await loginWithApiKey(provider, answers);
+    } catch (err) {
+      return invalid(err);
+    }
+  });
+
+  registry.register("auth.logout", async (params) => {
+    const provider = requireString(params, "provider");
+    try {
+      await logoutProvider(provider);
+      return { ok: true, provider };
+    } catch (err) {
+      return invalid(err);
+    }
+  });
+
+  /**
+   * 加自定义端点（OpenAI 兼容 / Anthropic 兼容）。
+   *
+   * `apiKey` 可选：给了就顺手把凭证存上（先写 models.json，pi 的登录流程
+   * 才知道凭证该归哪个 id）。
+   */
+  registry.register("model.provider.add", async (params) => {
+    const id = requireString(params, "id");
+    const baseUrl = requireString(params, "baseUrl");
+    const api = requireCustomApi(params);
+    const models = optionalStringArray(params, "models") ?? [];
+    const name = optionalString(params, "name");
+    const apiKey = optionalString(params, "apiKey");
+    try {
+      const provider = await addCustomProvider({ id, name, baseUrl, api, models });
+      if (!apiKey || apiKey.trim() === "") return { provider };
+      const outcome = await loginWithApiKey(id, [apiKey]);
+      if (outcome.status === "ok") return { provider: outcome.info };
+      return { provider, needsInput: outcome.prompts };
+    } catch (err) {
+      return invalid(err);
+    }
+  });
+
+  registry.register("model.provider.remove", async (params) => {
+    const provider = requireString(params, "provider");
+    try {
+      await removeCustomProvider(provider);
+      return { ok: true, provider };
+    } catch (err) {
+      return invalid(err);
+    }
+  });
+
+  /** 探测自定义端点的模型列表 —— 兼作「URL + key 能不能用」的连通性测试。 */
+  registry.register("model.probe", async (params) => {
+    const baseUrl = requireString(params, "baseUrl");
+    const api = requireCustomApi(params);
+    const apiKey = requireString(params, "apiKey");
+    try {
+      return await probeModels({ baseUrl, api, apiKey });
+    } catch (err) {
+      return invalid(err);
+    }
   });
 
   registry.register("usage.query", (params) => {
@@ -1680,8 +1785,7 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     "file.read",
     // skill.* 已实现（P12）—— 不要放回占位列表（会覆盖真实现）
     // channel.* 在 P3 已实现 —— 不要放回占位列表（会覆盖真实现）
-    "auth.login",
-    "auth.logout",
+    // auth.login / auth.logout 已实现（模型凭证）—— 不要放回占位列表
   ];
   for (const name of placeholders) {
     // 已被真实现的方法**不能**被占位覆盖 ——

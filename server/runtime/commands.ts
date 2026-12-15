@@ -38,7 +38,7 @@ export type CommandDeps = {
   /** 写回 Bot 的模型引用。 */
   setModelRef(botId: string, modelRef: string): void;
   /** 全量模型列表（含未启用的）。 */
-  listModels(): CommandModel[];
+  listModels(): CommandModel[] | Promise<CommandModel[]>;
   /** 解析 `provider/modelId`；解析不出来返回 undefined（凭证缺失 / 目录里没有）。 */
   resolveModel(modelRef: string): Promise<unknown>;
   /** 运行状态快照（`/status`）。缺省时命令如实回「取不到」，不假装。 */
@@ -224,7 +224,7 @@ async function runModelCommand(
   arg: string,
   deps: CommandDeps,
 ): Promise<string> {
-  const all = deps.listModels();
+  const all = await deps.listModels();
   // 只有启用过的模型才谈得上「切换」—— 未启用的（只在目录里）没有凭证可用，
   // 列出来只会诱导用户选一个切不过去的。
   const enabled = all.filter((m) => m.enabled);

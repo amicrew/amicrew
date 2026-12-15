@@ -8,8 +8,8 @@
 |---|---|
 | `GLOBAL.md` | 全局提示词。**不能**叫 `SYSTEM.md`（会被 pi 当成自定义 system prompt 顶掉默认提示词）；缺失时按仓库根同名模板初始化 |
 | `USER.md` | 用户画像段 |
-| `auth.json` | 模型凭证 |
-| `models.json` / `models-store.json` | 自定义 provider 定义 / pi 的「已启用模型」 |
+| `auth.json` | 模型凭证（网页「配置 › 模型」写入；**只存 key，不进 git / 日志**） |
+| `models.json` / `models-store.json` | 自定义 provider 定义（网页「配置 › 模型 › 自定义端点」写入，**不含 key**）/ pi 动态刷新的目录缓存 |
 | `settings.json` | 全局设置：`defaultThinkingLevel`、`continuity`、`globalPromptMode`、`shaping`（消息塑形：`enabled`、`budgetTokens`、`keepRatio`、`summaryPrompt`、`summaryMaxTokens`、`summaryModel`、`summaryThinking`、`summaryTimeoutMs`；每个请求读一次，缺省即默认值） |
 | `mcp.json` / `mcp-auth.json` | 全局 MCP 服务器（pi 原生读）/ 其认证缓存 |
 | `env.json` | 环境变量补丁（平铺字符串，启动时并进 `process.env`，已存在的不覆盖）。给 MCP 的 `${VAR}` 用 |

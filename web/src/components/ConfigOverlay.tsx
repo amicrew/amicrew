@@ -4,7 +4,6 @@ import {
   type Bot,
   type ChannelView,
   type GlobalPromptMode,
-  type ModelInfo,
   type PromptScope,
 } from "../lib/rpc";
 import { useApp } from "../state/store";
@@ -15,6 +14,7 @@ import { McpPage } from "./McpPage";
 import { MemoryPage } from "./MemoryPage";
 import { TasksPage } from "./TasksPage";
 import { ShapingPage } from "./ShapingPage";
+import { ModelsPage } from "./ModelsPage";
 import s from "./config.module.css";
 import ui from "./chat.module.css";
 
@@ -240,80 +240,6 @@ export function ConfigOverlay() {
         </div>
       )}
     </div>
-  );
-}
-
-/** 模型页 —— model.list / model.default。 */
-function ModelsPage() {
-  const { state, toast } = useApp();
-  const [busy, setBusy] = useState<string | null>(null);
-
-  const byProvider = new Map<string, ModelInfo[]>();
-  for (const m of state.models) {
-    const key = m.provider || "其它";
-    const list = byProvider.get(key) ?? [];
-    list.push(m);
-    byProvider.set(key, list);
-  }
-
-  async function setDefault(m: ModelInfo): Promise<void> {
-    setBusy(m.id);
-    try {
-      await rpc.modelDefault(m.provider, m.id);
-      toast(`${m.name} 已设为全局默认模型`);
-    } catch (err) {
-      toast(`设置失败：${err instanceof Error ? err.message : String(err)}`, "error");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  return (
-    <>
-      <h2>模型</h2>
-      <div className={s.sub}>
-        可用的模型来自模型凭证文件（{`~/.amicrew/models.json`}）。★ 设为默认后，新建回合默认使用它。
-      </div>
-
-      {[...byProvider.entries()].map(([provider, models]) => (
-        <div key={provider} className={`${s.card} ${s.cardSec}`}>
-          <div className={s.sech}>
-            <h3>{provider}</h3>
-            <div className={s.sp} />
-            <span className={s.kd}>{models.length} 个</span>
-          </div>
-          <div className={`${s.pad} ${s.pgrid}`}>
-            {models.map((m) => (
-              <button
-                key={`${m.provider}/${m.id}`}
-                className={m.isDefault ? `${s.pchip} ${s.pchipOn}` : s.pchip}
-                type="button"
-                onClick={() => void setDefault(m)}
-                disabled={busy === m.id}
-                title={m.enabled ? "设为默认模型" : "未启用"}
-              >
-                <div className={s.pn}>
-                  <span>{m.isDefault ? "★" : "☆"}</span>
-                  <span>{m.name}</span>
-                </div>
-                <div className={s.pd}>
-                  {m.id}
-                  {m.enabled ? "" : " · 未启用"}
-                </div>
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-
-      {state.models.length === 0 ? (
-        <div className={`${s.card} ${s.pad}`}>
-          <div className={s.hint}>
-            没有可用模型。请先执行 <code>amicrew auth import --from ~/.pi/agent</code> 导入模型凭证。
-          </div>
-        </div>
-      ) : null}
-    </>
   );
 }
 

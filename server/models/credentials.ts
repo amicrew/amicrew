@@ -87,99 +87,18 @@ export function credentialsStatus(): {
   };
 }
 
-export type ModelEntry = {
-  id: string;
-  provider: string;
-  name: string;
-  enabled: boolean;
-  isDefault: boolean;
-};
-
 /**
- * 读取模型列表。
+ * 默认模型指向的提供商没了凭证 / 端点被移除时，把默认模型一起清掉。
  *
- * pi 的三个文件分工：
- *   - `models.json`      —— 模型目录（`providers` 下每个厂商一份 models 数组）
- *   - `models-store.json` —— pi 的 `FileModelsStore`：**动态刷新过的 provider 目录缓存**
- *     （源码原话：*storage for dynamically refreshed provider catalogs*），
- *     **不是**启用开关。只有带 `refreshModels` 的 provider 才会被写进去；
- *     手写在 models.json 里的静态 provider 永远没有条目。
- *   - `settings.json`    —— `defaultProvider` / `defaultModel` 指向默认模型
- *
- * 可用性判据 = **该 provider 有凭证**（`auth.json` 有条目），或 pi 刷新过它的目录（store 有条目）。
- *
- * 早先的判据是「store 里有 = 已启用」，等于把静态 provider 全判成未启用 ——
- * opendesign 这类手写 provider 因此从对话页的模型下拉里消失（前端只渲染 enabled）。
- * store 里有条目但 auth 没凭证的情形（如本地 llama.cpp）仍按可用处理，保持原行为。
+ * 不清的话 settings.json 里会留一个解析不出来的默认模型：页面下拉里已经没这一项，
+ * 新回合却还会去用它 —— 用户看到的是「我明明把它删了，为什么还在报错」。
  */
-export function readModels(): { models: ModelEntry[] } {
-  const settings = readJsonFile<Record<string, unknown>>(paths.settingsFile) ?? {};
-  const defaultProvider =
-    typeof settings["defaultProvider"] === "string" ? settings["defaultProvider"] : "";
-  const defaultModel =
-    typeof settings["defaultModel"] === "string" ? settings["defaultModel"] : "";
-
-  // 有凭证的 provider —— 与 pi 的「provider configured」同义
-  const authed = new Set<string>();
-  const auth = readJsonFile<Record<string, unknown>>(paths.authFile);
-  if (auth && typeof auth === "object") {
-    for (const provider of Object.keys(auth)) authed.add(provider);
-  }
-
-  const models = new Map<string, ModelEntry>();
-
-  // 1) 模型目录（models.json → providers）
-  const catalog = readJsonFile<Record<string, unknown>>(paths.modelsFile);
-  if (catalog && typeof catalog === "object") {
-    const providers = catalog["providers"];
-    if (providers && typeof providers === "object") {
-      for (const [provider, value] of Object.entries(providers)) {
-        const group = value as { models?: unknown };
-        if (!Array.isArray(group.models)) continue;
-        for (const item of group.models) {
-          const entry = toEntry(provider, item);
-          if (entry) models.set(`${provider}/${entry.id}`, entry);
-        }
-      }
-    }
-  }
-
-  // 2) pi 刷新过的 provider（models-store.json）—— 既补目录，也算可用
-  const refreshed = new Set<string>();
-  const store = readJsonFile<Record<string, unknown>>(paths.modelsStoreFile);
-  if (store && typeof store === "object") {
-    for (const [provider, value] of Object.entries(store)) {
-      refreshed.add(provider);
-      const group = value as { models?: unknown };
-      const list = Array.isArray(group.models) ? group.models : [];
-      for (const item of list) {
-        const entry = toEntry(provider, item);
-        if (!entry) continue;
-        models.set(`${provider}/${entry.id}`, entry);
-      }
-    }
-  }
-
-  const result = [...models.values()];
-  for (const m of result) {
-    m.enabled = authed.has(m.provider) || refreshed.has(m.provider);
-    m.isDefault = m.provider === defaultProvider && m.id === defaultModel;
-  }
-  return { models: result };
-}
-
-function toEntry(provider: string, item: unknown): ModelEntry | undefined {
-  if (!item || typeof item !== "object") return undefined;
-  const m = item as Record<string, unknown>;
-  const id = typeof m.id === "string" ? m.id : undefined;
-  if (!id) return undefined;
-  return {
-    id,
-    provider: typeof m.provider === "string" ? m.provider : provider,
-    name: typeof m.name === "string" ? m.name : id,
-    enabled: false,
-    isDefault: false,
-  };
+export function clearDefaultModelIfProvider(provider: string): void {
+  const settings = readJsonFile<Record<string, unknown>>(paths.settingsFile);
+  if (!settings || settings["defaultProvider"] !== provider) return;
+  delete settings["defaultProvider"];
+  delete settings["defaultModel"];
+  writeJsonFile(paths.settingsFile, settings);
 }
 
 /** 写默认模型到 settings.json（协议 `model.default`）。 */

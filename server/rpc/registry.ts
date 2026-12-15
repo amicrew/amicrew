@@ -108,6 +108,18 @@ export const METHOD_REGISTRY: readonly RpcMethod[] = [
   // 6.7 模型与用量
   { name: "model.list", phase: "v1", description: "列模型" },
   { name: "model.default", phase: "v1", description: "设默认模型" },
+  {
+    name: "model.providers",
+    phase: "v1",
+    description: "列模型提供商（内置 + 自定义端点）与是否已配置",
+  },
+  {
+    name: "model.provider.add",
+    phase: "v1",
+    description: "加自定义端点（OpenAI / Anthropic 兼容），可选一并存 key",
+  },
+  { name: "model.provider.remove", phase: "v1", description: "移除自定义端点（连同凭证）" },
+  { name: "model.probe", phase: "v1", description: "探测自定义端点的模型列表（兼连通性测试）" },
   { name: "usage.query", phase: "v1", description: "查用量" },
   // 6.8 系统
   { name: "settings.get", phase: "v1", description: "读全局配置（如默认思考强度）" },
@@ -115,8 +127,8 @@ export const METHOD_REGISTRY: readonly RpcMethod[] = [
   { name: "sync.since", phase: "v1", description: "补发事件" },
   { name: "health", phase: "v1", description: "健康检查" },
   { name: "auth.status", phase: "v1", description: "认证状态" },
-  { name: "auth.login", phase: "v1", description: "登录" },
-  { name: "auth.logout", phase: "v1", description: "登出" },
+  { name: "auth.login", phase: "v1", description: "存模型提供商的 API key（走 pi 登录流程）" },
+  { name: "auth.logout", phase: "v1", description: "删除模型提供商的凭证" },
   // 6.9 扩展交互
   { name: "ui.respond", phase: "v1", description: "响应服务端发起的 UI 请求" },
 ] as const;

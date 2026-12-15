@@ -32,6 +32,17 @@ export function getModelRuntime(): Promise<ModelRuntime> {
 }
 
 /**
+ * 丢掉缓存的运行时（下一个 `getModelRuntime()` 重新读文件）。
+ *
+ * 生产上不需要：`ModelRuntime.refresh()` 自己会重读 `models.json`，
+ * 凭证也是每次请求现解析。测试需要 —— 每个用例换一个临时 `AMICREW_HOME`，
+ * 单例会把上一个用例的目录带过来。
+ */
+export function resetModelRuntime(): void {
+  runtimePromise = undefined;
+}
+
+/**
  * 解析 `provider/modelId`。
  *
  * 解析不出来时返回 undefined —— 调用方应回退到全局默认模型，

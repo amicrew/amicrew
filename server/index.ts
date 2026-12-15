@@ -57,8 +57,8 @@ import {
   credentialsStatus,
   defaultSourceDir,
   importCredentials,
-  readModels,
 } from "./models/credentials.ts";
+import { listModels } from "./models/providers.ts";
 
 const VERSION = "0.1.0";
 
@@ -192,7 +192,7 @@ async function serve(args: ServeArgs): Promise<void> {
       const bot = bots.update(botId, { modelId });
       bus.emit("bot.updated", { bot }, { botId: bot.id });
     },
-    listModels: () => readModels().models,
+    listModels: async () => (await listModels()).models,
     resolveModel: async (ref) => resolveModel(ref),
   };
   const scheduler = new TurnScheduler(runtimePool, {

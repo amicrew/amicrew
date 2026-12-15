@@ -1,0 +1,319 @@
+/**
+ * 模型提供商目录与凭证写入 —— `model.providers` / `auth.login` / `auth.logout` /
+ * `model.provider.add` / `model.provider.remove` 的真实行为（落到 auth.json / models.json）。
+ *
+ * 覆盖的重点是**边界**，不是 happy path：
+ *   - 问不全（`needs_input`）时**什么都不写盘** —— 半截凭证比没有凭证更糟；
+ *   - 自定义端点**不把 key 写进 models.json**（那个文件会被截图 / 贴 issue / 提交）；
+ *   - 只能订阅登录的提供商如实报错，而不是让用户对着一个永远存不进去的输入框。
+ *
+ * `model.probe` 要联网，不在这里测。
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { withTempHome } from "./helpers.ts";
+import { createRegistry } from "../server/rpc/methods.ts";
+import { BotRegistry } from "../server/bots/registry.ts";
+import { EventBus } from "../server/events/bus.ts";
+import { SessionIndex } from "../server/storage/index.ts";
+import { resetModelRuntime } from "../server/runtime/modelRuntime.ts";
+import type { ProviderInfo } from "../server/models/providers.ts";
+
+type Registry = ReturnType<typeof createRegistry>;
+
+/** 临时 agentDir + 干净的模型运行时（单例会把上一个用例的目录带过来）。 */
+async function withProviderHome<T>(fn: (home: string, registry: Registry) => Promise<T>): Promise<T> {
+  resetModelRuntime();
+  try {
+    return await withTempHome(async (home) => {
+      const registry = createRegistry({
+        bots: new BotRegistry(),
+        bus: new EventBus(),
+        index: new SessionIndex(),
+        startedAt: Date.now(),
+        version: "test",
+      });
+      return await fn(home, registry);
+    });
+  } finally {
+    resetModelRuntime();
+  }
+}
+
+const ctx = () => ({ bus: new EventBus(), requestId: 1 });
+
+function readJson(file: string): Record<string, unknown> | undefined {
+  if (!fs.existsSync(file)) return undefined;
+  return JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
+}
+
+async function codeOf(fn: () => Promise<unknown>): Promise<string> {
+  try {
+    await fn();
+    return "(没有报错)";
+  } catch (err) {
+    return (err as { code?: string }).code ?? String(err);
+  }
+}
+
+test("model.providers：列出内置提供商，未配置的一并列出", async () => {
+  await withProviderHome(async (_home, registry) => {
+    const res = (await registry.call("model.providers", {}, ctx())) as { providers: ProviderInfo[] };
+    assert.ok(res.providers.length > 20, "pi 内置提供商应当有二三十个");
+
+    const anthropic = res.providers.find((p) => p.id === "anthropic");
+    assert.ok(anthropic, "应当有 anthropic");
+    assert.equal(anthropic.builtin, true);
+    assert.equal(anthropic.configured, false);
+    assert.equal(anthropic.keyName, "Anthropic API key");
+    assert.ok(anthropic.subscription, "anthropic 支持订阅登录，目录里要如实标出来");
+    assert.ok(anthropic.modelCount > 0);
+    assert.equal(anthropic.models, undefined, "未配置的提供商不带全量模型");
+
+    // 没有任何凭证时，一个都不该是「已配置」
+    assert.equal(res.providers.filter((p) => p.configured).length, 0);
+  });
+});
+
+test("auth.login：不给答案 → needs_input，且什么都不写盘", async () => {
+  await withProviderHome(async (home, registry) => {
+    const res = (await registry.call("auth.login", { provider: "anthropic", answers: [] }, ctx())) as {
+      status: string;
+      prompts: { type: string; message: string }[];
+    };
+    assert.equal(res.status, "needs_input");
+    assert.equal(res.prompts[0]?.type, "secret");
+
+    const auth = readJson(path.join(home, "auth.json"));
+    assert.deepEqual(auth ?? {}, {}, "问不全时不能留下半截凭证");
+  });
+});
+
+test("auth.login：给了 key → 落 auth.json，模型变为可用", async () => {
+  await withProviderHome(async (home, registry) => {
+    const res = (await registry.call(
+      "auth.login",
+      { provider: "anthropic", answers: ["sk-ant-test-key"] },
+      ctx(),
+    )) as { status: string; info: ProviderInfo };
+    assert.equal(res.status, "ok");
+    assert.equal(res.info.configured, true);
+    assert.equal(res.info.credentialType, "api_key");
+    assert.ok((res.info.models?.length ?? 0) > 0, "已配置的提供商要带全量模型");
+
+    const auth = readJson(path.join(home, "auth.json")) as Record<string, { type: string; key: string }>;
+    assert.deepEqual(auth.anthropic, { type: "api_key", key: "sk-ant-test-key" });
+
+    const { models } = (await registry.call("model.list", {}, ctx())) as {
+      models: { provider: string; enabled: boolean }[];
+    };
+    const mine = models.filter((m) => m.provider === "anthropic");
+    assert.ok(mine.length > 0);
+    assert.ok(mine.every((m) => m.enabled), "有凭证的提供商，模型应当全部可用");
+  });
+});
+
+test("auth.login：空答案 / 只能订阅登录 / 未知提供商 → INVALID_ARGUMENT", async () => {
+  await withProviderHome(async (_home, registry) => {
+    assert.equal(
+      await codeOf(() => registry.call("auth.login", { provider: "anthropic", answers: [""] }, ctx())),
+      "INVALID_ARGUMENT",
+    );
+    assert.equal(
+      await codeOf(() => registry.call("auth.login", { provider: "openai-codex", answers: ["x"] }, ctx())),
+      "INVALID_ARGUMENT",
+      "只能订阅登录的提供商要如实报错",
+    );
+    assert.equal(
+      await codeOf(() => registry.call("auth.login", { provider: "nope", answers: ["x"] }, ctx())),
+      "INVALID_ARGUMENT",
+    );
+  });
+});
+
+test("auth.logout：删掉凭证，模型回到不可用", async () => {
+  await withProviderHome(async (home, registry) => {
+    await registry.call("auth.login", { provider: "anthropic", answers: ["k"] }, ctx());
+    await registry.call("auth.logout", { provider: "anthropic" }, ctx());
+    assert.deepEqual(readJson(path.join(home, "auth.json")) ?? {}, {});
+
+    const { providers } = (await registry.call("model.providers", {}, ctx())) as { providers: ProviderInfo[] };
+    assert.equal(providers.find((p) => p.id === "anthropic")?.configured, false);
+  });
+});
+
+test("model.provider.add：只写端点配置，key 另走 auth.login", async () => {
+  await withProviderHome(async (home, registry) => {
+    const res = (await registry.call(
+      "model.provider.add",
+      {
+        id: "my-vllm",
+        name: "My vLLM",
+        baseUrl: "https://llm.example.com/v1/",
+        api: "openai-completions",
+        models: ["qwen-7b", " qwen-7b ", "llama-3"],
+      },
+      ctx(),
+    )) as { provider: ProviderInfo };
+
+    assert.equal(res.provider.builtin, false);
+    assert.equal(res.provider.configured, false, "没给 key 就该是未配置");
+    assert.equal(res.provider.baseUrl, "https://llm.example.com/v1", "结尾的斜杠要去掉");
+    assert.equal(res.provider.modelCount, 2, "模型 id 要去重、去空格");
+
+    const catalog = readJson(path.join(home, "models.json")) as {
+      providers: Record<string, { baseUrl: string; api: string; models: { id: string }[]; apiKey?: string }>;
+    };
+    assert.equal(catalog.providers["my-vllm"]?.api, "openai-completions");
+    assert.equal(catalog.providers["my-vllm"]?.apiKey, undefined, "key 绝不能写进 models.json");
+
+    // 接着存 key
+    const login = (await registry.call(
+      "auth.login",
+      { provider: "my-vllm", answers: ["sk-local"] },
+      ctx(),
+    )) as { status: string; info: ProviderInfo };
+    assert.equal(login.status, "ok");
+    assert.equal(login.info.configured, true);
+
+    const auth = readJson(path.join(home, "auth.json")) as Record<string, { key: string }>;
+    assert.equal(auth["my-vllm"]?.key, "sk-local");
+
+    const { models } = (await registry.call("model.list", {}, ctx())) as {
+      models: { provider: string; id: string; enabled: boolean }[];
+    };
+    assert.deepEqual(
+      models.filter((m) => m.provider === "my-vllm").map((m) => `${m.id}:${m.enabled}`),
+      ["qwen-7b:true", "llama-3:true"],
+    );
+  });
+});
+
+test("model.provider.add：给了 apiKey 就一步到位", async () => {
+  await withProviderHome(async (home, registry) => {
+    const res = (await registry.call(
+      "model.provider.add",
+      {
+        id: "my-anthropic",
+        baseUrl: "https://proxy.example.com",
+        api: "anthropic-messages",
+        models: ["claude-x"],
+        apiKey: "sk-proxy",
+      },
+      ctx(),
+    )) as { provider: ProviderInfo };
+    assert.equal(res.provider.configured, true);
+    const auth = readJson(path.join(home, "auth.json")) as Record<string, { key: string }>;
+    assert.equal(auth["my-anthropic"]?.key, "sk-proxy");
+  });
+});
+
+test("model.provider.add：非法入参一律 INVALID_ARGUMENT", async () => {
+  await withProviderHome(async (_home, registry) => {
+    const base = { api: "openai-completions", models: ["m"] };
+    const cases: Record<string, unknown>[] = [
+      { ...base, id: "openai", baseUrl: "https://x.example.com" }, // 撞内置
+      { ...base, id: "Bad Id", baseUrl: "https://x.example.com" },
+      { ...base, id: "ok", baseUrl: "ftp://x.example.com" },
+      { ...base, id: "ok", baseUrl: "不是网址" },
+      { ...base, id: "ok", baseUrl: "https://x.example.com", models: [] },
+      { id: "ok", baseUrl: "https://x.example.com", api: "google-generative-ai", models: ["m"] },
+    ];
+    for (const params of cases) {
+      assert.equal(
+        await codeOf(() => registry.call("model.provider.add", params, ctx())),
+        "INVALID_ARGUMENT",
+        `应当拒绝：${JSON.stringify(params)}`,
+      );
+    }
+  });
+});
+
+test("model.provider.remove：端点与凭证一起删；内置提供商不能这样删", async () => {
+  await withProviderHome(async (home, registry) => {
+    await registry.call(
+      "model.provider.add",
+      {
+        id: "my-vllm",
+        baseUrl: "https://llm.example.com/v1",
+        api: "openai-completions",
+        models: ["m1"],
+        apiKey: "sk-1",
+      },
+      ctx(),
+    );
+    await registry.call("model.provider.remove", { provider: "my-vllm" }, ctx());
+
+    const catalog = readJson(path.join(home, "models.json")) as { providers: Record<string, unknown> };
+    assert.deepEqual(catalog.providers, {});
+    assert.deepEqual(readJson(path.join(home, "auth.json")) ?? {}, {}, "凭证也要一起删掉");
+
+    assert.equal(
+      await codeOf(() => registry.call("model.provider.remove", { provider: "anthropic" }, ctx())),
+      "INVALID_ARGUMENT",
+    );
+  });
+});
+
+test("model.provider.add：重复 id 会被拒绝（不覆盖已有端点）", async () => {
+  await withProviderHome(async (_home, registry) => {
+    const params = {
+      id: "dup",
+      baseUrl: "https://a.example.com/v1",
+      api: "openai-completions",
+      models: ["m"],
+    };
+    await registry.call("model.provider.add", params, ctx());
+    assert.equal(
+      await codeOf(() => registry.call("model.provider.add", params, ctx())),
+      "INVALID_ARGUMENT",
+    );
+  });
+});
+
+test("删凭证 / 移除端点时，默认模型跟着清掉（不留一个解析不出来的默认）", async () => {
+  await withProviderHome(async (home, registry) => {
+    // 内置：先接入 + 设为默认，再删凭证
+    await registry.call("auth.login", { provider: "anthropic", answers: ["k"] }, ctx());
+    await registry.call("model.default", { provider: "anthropic", modelId: "claude-haiku-4-5" }, ctx());
+    assert.equal(readJson(path.join(home, "settings.json"))?.["defaultModel"], "claude-haiku-4-5");
+
+    await registry.call("auth.logout", { provider: "anthropic" }, ctx());
+    const afterLogout = readJson(path.join(home, "settings.json")) ?? {};
+    assert.equal(afterLogout["defaultProvider"], undefined, "默认提供商应当被清掉");
+    assert.equal(afterLogout["defaultModel"], undefined);
+
+    // 自定义端点同理
+    await registry.call(
+      "model.provider.add",
+      {
+        id: "my-vllm",
+        baseUrl: "https://llm.example.com/v1",
+        api: "openai-completions",
+        models: ["qwen-7b"],
+        apiKey: "sk-1",
+      },
+      ctx(),
+    );
+    await registry.call("model.default", { provider: "my-vllm", modelId: "qwen-7b" }, ctx());
+    await registry.call("model.provider.remove", { provider: "my-vllm" }, ctx());
+    const afterRemove = readJson(path.join(home, "settings.json")) ?? {};
+    assert.equal(afterRemove["defaultProvider"], undefined);
+    assert.equal(afterRemove["defaultModel"], undefined);
+  });
+});
+
+test("删别的提供商的凭证，不动默认模型", async () => {
+  await withProviderHome(async (home, registry) => {
+    await registry.call("auth.login", { provider: "anthropic", answers: ["k"] }, ctx());
+    await registry.call("auth.login", { provider: "openai", answers: ["k2"] }, ctx());
+    await registry.call("model.default", { provider: "anthropic", modelId: "claude-haiku-4-5" }, ctx());
+    await registry.call("auth.logout", { provider: "openai" }, ctx());
+
+    const settings = readJson(path.join(home, "settings.json")) ?? {};
+    assert.equal(settings["defaultProvider"], "anthropic");
+    assert.equal(settings["defaultModel"], "claude-haiku-4-5");
+  });
+});
