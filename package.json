@@ -5,7 +5,7 @@
   "type": "module",
   "description": "amicrew — 自建 AI Agent，多 Bot 编排 + 飞书渠道",
   "engines": {
-    "node": ">=24"
+    "node": ">=22.19.0"
   },
   "bin": {
     "amicrew": "./server/index.ts"

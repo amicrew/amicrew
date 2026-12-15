@@ -6,7 +6,7 @@ Web 端是单页应用，三栏布局，入口 `web/src/App.tsx`。
 
 | 区域 | 组件 | 有什么 |
 |---|---|---|
-| 顶栏 | `TopBar.tsx` | 品牌、连接状态灯、头像 |
+| 顶栏 | `TopBar.tsx` | 品牌（A 字标 + AmiCrew）、连接状态灯。没有头像 —— 本地服务、无登录 |
 | 左栏 | `Sidebar.tsx` | Bot 列表 + 顶部四个入口（新建 Bot / 配置 / 用量 / 派发） |
 | 中栏 | `ChatHeader.tsx` → `ConfigBar.tsx` → 消息区 → `Composer.tsx` | 见下 |
 | 右栏 | `RightPanel.tsx` | 工作目录文件树，点中栏与右栏之间分隔条可收起/展开 |
@@ -30,7 +30,7 @@ Web 端是单页应用，三栏布局，入口 `web/src/App.tsx`。
 
 ## 配置浮层 `ConfigOverlay.tsx`
 
-全局页：模型 / 技能 / MCP / 系统提示词 / USER 偏好。
+全局页：模型 / 技能 / MCP / 系统提示词 / USER 偏好 / 消息塑形。
 Bot 页：基础 / 提示词 / 记忆 / 技能 / MCP / 渠道 / 任务 / 定时任务。
 独立浮层：用量（左栏「用量」）、派发记录（左栏「派发」）。
 
@@ -43,6 +43,7 @@ Bot 页：基础 / 提示词 / 记忆 / 技能 / MCP / 渠道 / 任务 / 定时�
 | 定时任务 | `CronPanel.tsx` | 左侧任务列表（磁贴新建、行内启停 / 编辑 / 删除），右侧详情：提示词（限高 500px 内部滚动）、`target` 说明、执行记录表（每页 5 条）。输出摘要列露 3 行，超长给「查看全文」弹窗 |
 | 任务 | `TasksPage.tsx` | 列表（ID · 描述 · 原因 · 来源 · 状态 · 提出 · 完成 · 操作）+ 顶部状态条（可用几条 / runner 启停 / 上次退避原因）。`proposed` 可同意 / 拒绝，`failed` 可重试，`running` 显示心跳相对时间。描述 100 字截断（悬停看全文）；新建弹窗填描述 / 原因 / 优先级 |
 | 系统提示词（全局） | `ConfigOverlay.tsx` | 编辑 `~/.amicrew/GLOBAL.md` + 注入方式单选（追加 / 替换，落 `settings.json` 的 `globalPromptMode`，与正文一次保存） |
+| 消息塑形（全局） | `ShapingPage.tsx` | `settings.json` 的 `shaping` 段：开关、预算 / 保留比例 / 摘要长度（都带「约多少字」换算）、摘要模型与思考强度、摘要提示词。「恢复默认」只把**摘要提示词**换回服务端 `defaults` 里的那一份；`summaryTimeoutMs` 不在页面上，只能改文件。改完下个请求生效 |
 | 记忆 | `MemoryPage.tsx` | 该 Bot 的 `MEMORY.md`（等宽编辑 + 两区实时字数）、预算（总上限 / 长期占比）、提取状态、变更历史（`memory-backup/` 只读）。**Bot 级，无 Bot 选择器**；保存与 `amicrew_memory` 同一条写入路径（超预算拒绝并标红） |
 
 ## 消息区行为

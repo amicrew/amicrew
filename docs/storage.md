@@ -19,7 +19,7 @@
 | `tinycompact.json` | 外部 tinycompact 扩展的残留配置（已从 amicrew 移除，文件可删） |
 | `quota.json` | 额度窗口状态，按 provider 分键（额度是账号级的） |
 | `idempotency.jsonl` | 幂等记录 |
-| `state/` | `last-good-commit.json`（自更新回滚点）、`restart-attempts.json`、`pending-restart.json`、`restart-recovery.json`、`instance.lock` |
+| `state/` | `last-good-commit.json`（自更新回滚点）、`restart-attempts.json`、`pending-restart.json`、`restart-recovery.json`、`instance.lock`、`pending-queue.json`（「下一轮」排队，重启后自动接回） |
 
 ## 每个 Bot `bots/<botId>/`
 
@@ -45,9 +45,15 @@
 
 ## 会话转录里的 amicrew 条目
 
-pi 原生条目之外，amicrew 追加两类 `type: "custom"` 条目（**不进模型上下文**，只供界面展示）：
+pi 原生条目之外，amicrew 往 session JSONL 里追加五种 `custom` 条目，常量集中在 `server/storage/amicrewTypes.ts`。
+**进不进模型上下文不一样**，别一律当「只给界面看」：
 
-- `amicrew.message` —— 渠道来源标注、`amicrew_message` 留言
-- `amicrew.steer` —— 连续对话插入当前回合的补充消息
+| customType | pi 条目类型 | 进上下文？ | 干什么 |
+|---|---|---|---|
+| `amicrew.message` | `custom_message` | ✅ 进（带来源标注） | 用户输入。amicrew 的用户消息不走 pi 的 `user`，全走这条 —— 扩展靠 customType 才认得出「用户说的话」；`details` 存结构化来源（source / messageId / turnId / platformEventId）与 `amicrew_message` 留言 |
+| `amicrew.shaping` | `custom_message` | ✅ 进（`display: false`） | 消息塑形的摘要，塑形的「起点」：它之前的消息已被它代表，下一个请求从它之后开始累计。读取侧只认 `amicrew.message` 作消息，所以它不进网页的回合列表 |
+| `amicrew.turn` | `custom` | ❌ 不进 | 回合元数据，只供 UI 与查询 |
+| `amicrew.steer` | `custom` | ❌ 不进 | 轮内补充的那句话 —— pi 已把 steer 原文写进上下文，这条只是给 UI 看的（不认它，用户在 web 上看不到自己插的那句话，刷新后也没有） |
+| `amicrew.steer.cancelled` | `custom` | ❌ 不进 | 轮内补充被撤回（排队面板点了 X）。单独一个 customType 而不是「再写一条 `amicrew.steer` + cancelled」—— 同一 messageId 落两条会让消息列表出现两条；读侧读到就把对应消息标成 cancelled |
 
 成对分页时 `amicrew.steer` **不能**当锚点，否则会把一对消息劈开。

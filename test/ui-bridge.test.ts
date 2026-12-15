@@ -71,11 +71,18 @@ test("超时：没有客户端回包 → 返回默认值，不挂死", async () 
   const bus = new EventBus();
   const ui = createAmiCrewUIContext({ bus, botId: "amy", sessionId: "s1" });
 
-  const sel = ui.select("选一个", ["A"], { timeout: 20 });
-  assert.equal(await sel, undefined);
+  // 超时定时器是 unref 的（不吊住进程），所以这里自己拿一个 ref 定时器把事件循环撑住：
+  // 否则 Node 22 的 test runner 会在 promise 未决时判定「事件循环已空」并取消用例。
+  const keepAlive = setTimeout(() => {}, 1000);
+  try {
+    const sel = ui.select("选一个", ["A"], { timeout: 20 });
+    assert.equal(await sel, undefined);
 
-  const confirm = ui.confirm("继续吗", "…", { timeout: 20 });
-  assert.equal(await confirm, false);
+    const confirm = ui.confirm("继续吗", "…", { timeout: 20 });
+    assert.equal(await confirm, false);
+  } finally {
+    clearTimeout(keepAlive);
+  }
 });
 
 test("回包给不存在的请求 → false（不抛）", () => {
