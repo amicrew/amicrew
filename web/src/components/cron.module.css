@@ -78,8 +78,8 @@
 }
 
 .newIcon {
-  font-size: 15px;
-  line-height: 1;
+  display: inline-flex;
+  color: var(--fg3);
 }
 
 .cards {
@@ -331,7 +331,7 @@
 }
 
 .emptyIcon {
-  font-size: 26px;
+  display: inline-flex;
   margin-bottom: 10px;
   opacity: 0.5;
 }
@@ -634,7 +634,7 @@
 .preset {
   height: 25px;
   padding: 0 9px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line2);
   background: var(--panel);
   color: var(--fg3);
@@ -739,7 +739,7 @@
 .sessionTag {
   flex: 0 0 auto;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(120, 200, 160, 0.45);
   background: rgba(120, 200, 160, 0.12);
   color: #56b98a;
@@ -753,7 +753,7 @@
 .deferTag {
   flex: 0 0 auto;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(120, 160, 220, 0.45);
   background: rgba(120, 160, 220, 0.12);
   color: #6f9fdc;
@@ -767,7 +767,7 @@
 .warnTag {
   flex: 0 0 auto;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid rgba(220, 170, 90, 0.45);
   background: rgba(220, 170, 90, 0.12);
   color: var(--warn);
@@ -796,7 +796,7 @@
   width: 11px;
   height: 11px;
   margin-left: 6px;
-  border-radius: 99px;
+  border-radius: var(--r-pill);
   border: 1.5px solid var(--line2);
   border-top-color: var(--accent);
   animation: cronSpin 0.8s linear infinite;

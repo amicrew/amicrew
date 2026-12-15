@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useApp } from "../state/store";
 import type { Bot } from "../lib/rpc";
 import { NewBotDialog } from "./NewBotDialog";
+import { Icon } from "./Icon";
 import s from "./sidebar.module.css";
 import shell from "./shell.module.css";
 
@@ -85,28 +86,28 @@ export function Sidebar() {
           type="button"
           onClick={() => setNewBotOpen(true)}
         >
-          <span className={s.ic}>＋</span>新建 Bot
+          <Icon name="plus" size={16} className={`${s.ic} ico`} />新建 Bot
         </button>
         <button
           className={s.fitem}
           type="button"
           onClick={() => openConfig({ section: "models" })}
         >
-          <span className={s.ic}>⚙</span>配置
+          <Icon name="sliders" size={16} className={`${s.ic} ico`} />配置
         </button>
         <button
           className={s.fitem}
           type="button"
           onClick={() => openConfig({ section: "usage" })}
         >
-          <span className={s.ic}>▤</span>用量
+          <Icon name="chart" size={16} className={`${s.ic} ico`} />用量
         </button>
         <button
           className={s.fitem}
           type="button"
           onClick={() => openConfig({ section: "dispatch" })}
         >
-          <span className={s.ic}>⇄</span>派发
+          <Icon name="send" size={16} className={`${s.ic} ico`} />派发
         </button>
       </div>
 
@@ -174,7 +175,7 @@ export function Sidebar() {
                   {spinning ? (
                     <span className={s.spin} title="定时任务（独立会话）运行中" />
                   ) : null}
-                  {bot.isPrimary ? <span className={s.star}>★</span> : null}
+                  {bot.isPrimary ? <Icon name="star" size={12} className={s.star} /> : null}
                   {bot.tag ? <span className={s.tag}>{bot.tag}</span> : null}
                   <span
                     className={s.more}
@@ -184,7 +185,7 @@ export function Sidebar() {
                       openConfig({ botId: bot.id, section: "base" });
                     }}
                   >
-                    ⋯
+                    <Icon name="more" size={16} className="ico" />
                   </span>
                 </div>
                 {bot.lastPromptPreview ? (

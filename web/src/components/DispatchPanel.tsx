@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { rpc, type BotDispatch, type BotDispatchStatus } from "../lib/rpc";
 import { useApp } from "../state/store";
 import s from "./dispatch.module.css";
+import { Icon } from "./Icon";
 
 /** 状态 → 中文与配色。 */
 const STATUS_TEXT: Record<BotDispatchStatus, string> = {
@@ -95,13 +96,13 @@ export function DispatchPage() {
           ))}
         </select>
         <button className={s.reload} type="button" onClick={() => void load()}>
-          ⟳ 刷新
+          <Icon name="refresh" size={14} className="ico" /> 刷新
         </button>
       </div>
 
       {rows.length === 0 ? (
         <div className={s.empty}>
-          <div className={s.emptyIcon}>⇄</div>
+          <div className={s.emptyIcon}><Icon name="send" size={24} /></div>
           <div>
             还没有派发记录。
             <br />

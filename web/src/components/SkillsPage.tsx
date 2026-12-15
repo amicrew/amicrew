@@ -22,6 +22,7 @@ import { rpc, type Skill } from "../lib/rpc";
 import { useApp } from "../state/store";
 import { SkillMarketView } from "./SkillMarketView";
 import s from "./config.module.css";
+import { Icon } from "./Icon";
 
 type Props = {
   /** 传了 = Bot 级页面（该 Bot 可见的技能 + 该 Bot 的启停）。 */
@@ -69,7 +70,7 @@ function SkillRow({
 }) {
   return (
     <div className={s.brow}>
-      <div className={s.bico}>✦</div>
+      <div className={s.bico}><Icon name="sparkle" size={14} /></div>
       <div className={s.binfo}>
         <div className={s.bname}>
           {skill.name}
@@ -373,7 +374,7 @@ export function SkillsPage({ botId }: Props) {
                 onClick={() => setDraft({ ...EMPTY_DRAFT })}
                 title="新建给本 Bot 的技能"
               >
-                + 新建
+                <Icon name="plus" size={14} className="ico" /> 新建
               </button>
             </div>
             <div className={s.pad}>
@@ -422,7 +423,7 @@ export function SkillsPage({ botId }: Props) {
                 onClick={() => setDraft({ ...EMPTY_DRAFT })}
                 title="新建技能"
               >
-                + 新建
+                <Icon name="plus" size={14} className="ico" /> 新建
               </button>
             </div>
 

@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from "react";
 import { rpc, type MarketSkill } from "../lib/rpc";
 import { useApp } from "../state/store";
 import s from "./config.module.css";
+import { Icon } from "./Icon";
 
 type Props = {
   /** 传了 = 装到该 Bot 的专属目录。 */
@@ -171,7 +172,7 @@ export function SkillMarketView({ botId, onChanged }: Props) {
             const key = `${item.owner}/${item.name}`;
             return (
               <div key={key} className={s.brow}>
-                <div className={s.bico}>✦</div>
+                <div className={s.bico}><Icon name="sparkle" size={14} /></div>
                 <div className={s.binfo}>
                   <div className={s.bname}>
                     {item.displayName || item.name}

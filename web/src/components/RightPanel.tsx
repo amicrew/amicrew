@@ -3,6 +3,7 @@ import { useApp } from "../state/store";
 import { rpc, type WorkspaceEntry } from "../lib/rpc";
 import s from "./shell.module.css";
 import panel from "./panel.module.css";
+import { Icon } from "./Icon";
 
 /**
  * 右栏 —— 工作目录树。
@@ -132,9 +133,13 @@ export function RightPanel({ onClose }: { onClose: () => void }) {
             aria-expanded={isDir ? isOpen : undefined}
           >
             <span className={panel.caret}>
-              {isDir ? (isOpen ? "▾" : "▸") : ""}
+              {isDir ? (
+                <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={12} stroke={3} />
+              ) : null}
             </span>
-            <span className={panel.nodeIcon}>{isDir ? (isOpen ? "📂" : "📁") : "📄"}</span>
+            <span className={panel.nodeIcon}>
+              <Icon name={isDir ? "folder" : "file"} size={14} />
+            </span>
             <span className={panel.nodeName}>{e.name}</span>
             {!isDir && e.size !== undefined ? (
               <span className={panel.nodeSize}>{formatSize(e.size)}</span>

@@ -40,6 +40,18 @@ textarea {
   color: inherit;
 }
 
+/* 图标槽：图标占自己的方格、不被 flex 压扁，和旁边文字的基线才齐。 */
+.ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.ico svg {
+  display: block;
+}
+
 :focus-visible {
   outline: none;
   box-shadow: var(--ring);
@@ -53,7 +65,7 @@ textarea {
 
 ::-webkit-scrollbar-thumb {
   background: var(--scroll-thumb);
-  border-radius: 99px;
+  border-radius: var(--r-pill);
   border: 2px solid transparent;
   background-clip: content-box;
 }

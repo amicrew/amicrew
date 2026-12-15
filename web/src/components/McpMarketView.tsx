@@ -21,6 +21,7 @@ import { useCallback, useEffect, useState } from "react";
 import { rpc, type MarketMcp, type McpVariant } from "../lib/rpc";
 import { useApp } from "../state/store";
 import s from "./config.module.css";
+import { Icon } from "./Icon";
 
 type Props = {
   /** 装完 / 卸完 → 通知外层刷新「已安装」列表。 */
@@ -263,7 +264,7 @@ export function McpMarketView({ onChanged, botId }: Props) {
             return (
               <div key={key}>
                 <div className={s.brow}>
-                  <div className={s.bico}>{item.hosted ? "☁" : "⚙"}</div>
+                  <div className={s.bico}><Icon name={item.hosted ? "cloud" : "sliders"} size={14} /></div>
                   <div className={s.binfo}>
                     <div className={s.bname}>
                       {item.displayName || item.name}

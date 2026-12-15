@@ -176,7 +176,7 @@
 }
 
 .emptyIcon {
-  font-size: 26px;
+  display: inline-flex;
   margin-bottom: 10px;
   opacity: 0.5;
 }

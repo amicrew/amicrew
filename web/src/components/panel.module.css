@@ -95,17 +95,19 @@
 }
 
 .caret {
-  width: 9px;
+  width: 12px;
   flex: none;
-  font-size: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--fg3);
 }
 
 .nodeIcon {
   flex: none;
-  font-size: 11px;
-  line-height: 1;
-  filter: grayscale(0.25);
+  display: inline-flex;
+  align-items: center;
+  color: var(--fg3);
 }
 
 .nodeName {

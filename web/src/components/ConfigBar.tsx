@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useApp } from "../state/store";
 import { rpc } from "../lib/rpc";
+import { Icon, type IconName } from "./Icon";
 import s from "./chat.module.css";
 
 /** 通知外层打开配置浮层。 */
@@ -94,33 +95,39 @@ export function ConfigBar() {
       {/* 高亮口径：只有「有活要干」的任务 / 提案才亮，其余一律白底 ——
           满屏彩色的 tag 等于没有重点。 */}
       <Cap
+        icon="sparkle"
         label="技能"
         value={skillCount === null ? "—" : `${skillCount} 个`}
         onClick={() => openConfig({ section: "skills", botId: bot.id })}
       />
       <Cap
+        icon="hub"
         label="MCP"
         value={mcpCount === null ? "—" : `${mcpCount} 个`}
         onClick={() => openConfig({ section: "mcp", botId: bot.id })}
       />
       <Cap
+        icon="chat"
         label="渠道"
         value={channelOn ? (bot.channel?.platform ?? "已接入") : "未接入"}
         onClick={() => openConfig({ section: "channels", botId: bot.id })}
       />
       <Cap
+        icon="list"
         label="任务"
         value={taskCount === null ? "—" : `${taskCount} 条`}
         on={!!taskCount && taskCount > 0}
         onClick={() => openConfig({ section: "tasks", botId: bot.id })}
       />
       <Cap
+        icon="bulb"
         label="提案"
         value={proposalCount === null ? "—" : `${proposalCount} 条`}
         on={!!proposalCount && proposalCount > 0}
         onClick={() => openConfig({ section: "tasks", botId: bot.id })}
       />
       <Cap
+        icon="clock"
         label="定时"
         value={`${cronCount} 个`}
         onClick={() => openConfig({ section: "crons", botId: bot.id })}
@@ -130,11 +137,13 @@ export function ConfigBar() {
 }
 
 function Cap({
+  icon,
   label,
   value,
   on,
   onClick,
 }: {
+  icon: IconName;
   label: string;
   value: string;
   /** 高亮：有活要干（任务 / 提案 > 0）。 */
@@ -148,7 +157,7 @@ function Cap({
       onClick={onClick}
       title={onClick ? `打开${label}配置` : undefined}
     >
-      <span>◈</span>
+      <Icon name={icon} size={14} className="ico" />
       <span>{label}</span>
       <span className={s.v}>{value}</span>
     </button>

@@ -3,6 +3,7 @@ import { useApp } from "../state/store";
 import { rpc } from "../lib/rpc";
 import type { PendingItem } from "../lib/rpc";
 import s from "./chat.module.css";
+import { Icon } from "./Icon";
 
 /**
  * 排队消息面板 —— 消息列表右下角的一小块浮层。
@@ -100,7 +101,7 @@ function PendingRow({
         aria-label="撤回这条"
         data-testid="pending-cancel"
       >
-        ×
+        <Icon name="close" size={12} stroke={3} />
       </button>
     </div>
   );

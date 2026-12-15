@@ -20,7 +20,7 @@
 .bhead .av {
   width: 20px;
   height: 20px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--accent-soft);
   color: var(--accent-fg);
   display: grid;
@@ -71,7 +71,7 @@
 
 .bs {
   padding: 2px 9px;
-  border-radius: 99px;
+  border-radius: var(--r-pill);
   font-size: 11px;
   background: var(--panel3);
   color: var(--fg2);
@@ -386,6 +386,9 @@
   /* 模型名：浅色、不加粗 —— 状态栏整体是弱信息，模型名不该抢注意力 */
   color: var(--fg3);
   font-weight: 400;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .stats .sp {
@@ -424,7 +427,7 @@
   gap: 7px;
   max-width: 100%;
   padding: 3px 8px 3px 4px;
-  border-radius: 99px;
+  border-radius: var(--r-pill);
   border: none;
   background: none;
   color: var(--fg3);

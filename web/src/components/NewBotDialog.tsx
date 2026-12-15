@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { rpc } from "../lib/rpc";
 import { useApp } from "../state/store";
 import s from "./newBot.module.css";
+import { Icon } from "./Icon";
 
 export function NewBotDialog({ onClose }: { onClose: () => void }) {
   const { toast, refreshBots, selectBot } = useApp();
@@ -69,7 +70,7 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
         <div className={s.dlgHead}>
           <h3>新建 Bot</h3>
           <button className={s.close} type="button" onClick={onClose} title="关闭">
-            ✕
+            <Icon name="close" size={14} className="ico" />
           </button>
         </div>
 

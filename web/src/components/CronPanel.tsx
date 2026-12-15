@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { rpc, type CronRun, type CronTask } from "../lib/rpc";
 import { useApp } from "../state/store";
 import s from "./cron.module.css";
+import { Icon } from "./Icon";
 
 /** 执行记录每页条数（每页 5 条）。 */
 const PAGE_SIZE = 5;
@@ -105,7 +106,7 @@ export function CronPage({ botId }: { botId: string }) {
             type="button"
             onClick={() => setDialog({ mode: "create" })}
           >
-            <span className={s.newIcon}>＋</span>
+            <Icon name="plus" size={14} className={s.newIcon} />
             <span>新建定时任务</span>
           </button>
 
@@ -148,7 +149,7 @@ export function CronPage({ botId }: { botId: string }) {
             />
           ) : (
             <div className={s.emptyMain}>
-              <div className={s.emptyIcon}>⏱</div>
+              <div className={s.emptyIcon}><Icon name="clock" size={24} /></div>
               <div>左侧选择一个定时任务查看详情与执行记录。</div>
             </div>
           )}
@@ -211,7 +212,7 @@ function TaskCard(props: {
             props.onToggleMenu();
           }}
         >
-          ⋯
+          <Icon name="more" size={16} className="ico" />
         </button>
         {props.menuOpen ? (
           <div className={s.menu} onClick={(e) => e.stopPropagation()}>
@@ -463,7 +464,7 @@ function RunTable({ task, onError }: { task: CronTask; onError: (msg: string) =>
             <div className={s.dlgHead}>
               <h3>执行详情</h3>
               <button className={s.close} type="button" onClick={() => setDetail(null)}>
-                ✕
+                <Icon name="close" size={14} className="ico" />
               </button>
             </div>
             <div className={s.dlgBody}>
@@ -633,7 +634,7 @@ function CronDialog({
         <div className={s.dlgHead}>
           <h3>{mode === "create" ? "新建定时任务" : "编辑定时任务"}</h3>
           <button className={s.close} type="button" onClick={onClose}>
-            ✕
+            <Icon name="close" size={14} className="ico" />
           </button>
         </div>
 

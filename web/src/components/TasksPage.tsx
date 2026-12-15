@@ -17,6 +17,7 @@ import {
 } from "../lib/rpc";
 import { useApp } from "../state/store";
 import s from "./tasks.module.css";
+import { Icon } from "./Icon";
 
 const STATUS_LABEL: Record<TaskStatus, string> = {
   proposed: "待审批",
@@ -156,7 +157,7 @@ export function TasksPage({ botId }: { botId: string }) {
             显示已拒绝
           </label>
           <button className={s.primary} type="button" onClick={() => setDialog(true)}>
-            ＋ 新建任务
+            <Icon name="plus" size={14} className="ico" /> 新建任务
           </button>
         </div>
       </div>

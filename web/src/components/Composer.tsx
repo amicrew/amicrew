@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../state/store";
 import { rpc, uploadFile, type Attachment, type ModelInfo } from "../lib/rpc";
 import s from "./chat.module.css";
+import { Icon } from "./Icon";
 
 /** 上传结果 + 本地预览 URL（图片才有）。 */
 type PickedAttachment = Attachment & { preview?: string };
@@ -148,12 +149,12 @@ export function Composer() {
                   aria-label={`移除 ${a.name}`}
                   onClick={() => removeAttachment(a.id)}
                 >
-                  ×
+                  <Icon name="close" size={12} stroke={3} />
                 </button>
               </div>
             ) : (
               <div key={a.id} className={s.atchFile} title={a.name}>
-                <span className={s.atchIcon}>{a.kind === "image" ? "🖼" : "📎"}</span>
+                <Icon name={a.kind === "image" ? "image" : "paperclip"} size={16} className={s.atchIcon} />
                 <span className={s.atchMeta}>
                   <span className={s.atchName}>{a.name}</span>
                   <span className={s.atchSize}>{fileSize(a.size)}</span>
@@ -165,7 +166,7 @@ export function Composer() {
                   aria-label={`移除 ${a.name}`}
                   onClick={() => removeAttachment(a.id)}
                 >
-                  ×
+                  <Icon name="close" size={12} stroke={3} />
                 </button>
               </div>
             ),
@@ -180,7 +181,7 @@ export function Composer() {
           disabled={uploading}
           onClick={() => fileRef.current?.click()}
         >
-          {uploading ? "···" : "＋"}
+          {uploading ? "···" : <Icon name="plus" size={16} className="ico" />}
         </button>
         <input
           ref={fileRef}
@@ -304,9 +305,9 @@ function ModelPicker() {
         onClick={() => setOpen((v) => !v)}
         title="选择本 Bot 默认模型（保存到 Bot 配置）"
       >
-        <span className={s.ic}>◈</span>
+        <Icon name="cube" size={14} className={`${s.ic} ico`} />
         <span>{current}</span>
-        <span className={s.muted}>▾</span>
+        <Icon name="chevronDown" size={12} stroke={3} className={s.muted} />
       </button>
 
       {open ? (
@@ -355,7 +356,9 @@ function ModelPicker() {
             ) : null}
           </div>
           <div className={s.pfoot}>
-            <span>★ 设为当前 Bot 默认模型</span>
+            <span>
+              <Icon name="star" size={12} className="ico" /> 设为当前 Bot 默认模型
+            </span>
             <span>范围：当前 Bot</span>
           </div>
         </div>

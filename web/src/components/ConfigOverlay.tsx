@@ -15,11 +15,12 @@ import { MemoryPage } from "./MemoryPage";
 import { TasksPage } from "./TasksPage";
 import { ShapingPage } from "./ShapingPage";
 import { ModelsPage } from "./ModelsPage";
+import { Icon, type IconName } from "./Icon";
 import s from "./config.module.css";
 import ui from "./chat.module.css";
 
 /** 配置浮层的导航项（原型 CFG_NAV / BOT_NAV）。 */
-type NavItem = { id: string; label: string; icon: string; available: boolean; group?: string };
+type NavItem = { id: string; label: string; icon: IconName; available: boolean; group?: string };
 
 /**
  * 全局配置导航 —— 对齐原型 CFG_NAV（能力 / 系统两组）。
@@ -30,23 +31,23 @@ type NavItem = { id: string; label: string; icon: string; available: boolean; gr
  *   - 用量 → 独立浮层（左栏「用量」入口）
  */
 const GLOBAL_NAV: NavItem[] = [
-  { id: "models", label: "模型", icon: "◆", available: true, group: "能力" },
-  { id: "skills", label: "技能", icon: "✦", available: true, group: "能力" },
-  { id: "mcp", label: "MCP", icon: "◈", available: true, group: "能力" },
-  { id: "sys", label: "系统提示词", icon: "≡", available: true, group: "系统" },
-  { id: "user", label: "USER 偏好", icon: "◐", available: true, group: "系统" },
-  { id: "shaping", label: "消息塑形", icon: "◫", available: true, group: "系统" },
+  { id: "models", label: "模型", icon: "cube", available: true, group: "能力" },
+  { id: "skills", label: "技能", icon: "sparkle", available: true, group: "能力" },
+  { id: "mcp", label: "MCP", icon: "hub", available: true, group: "能力" },
+  { id: "sys", label: "系统提示词", icon: "text", available: true, group: "系统" },
+  { id: "user", label: "USER 偏好", icon: "user", available: true, group: "系统" },
+  { id: "shaping", label: "消息塑形", icon: "funnel", available: true, group: "系统" },
 ];
 
 const BOT_NAV: NavItem[] = [
-  { id: "base", label: "基础", icon: "◈", available: true },
-  { id: "prompt", label: "提示词", icon: "≡", available: true },
-  { id: "memory", label: "记忆", icon: "◒", available: true },
-  { id: "skills", label: "技能", icon: "📦", available: true },
-  { id: "mcp", label: "MCP", icon: "🔌", available: true },
-  { id: "channels", label: "渠道", icon: "✈", available: true },
-  { id: "tasks", label: "任务", icon: "☰", available: true },
-  { id: "crons", label: "定时任务", icon: "⏱", available: true },
+  { id: "base", label: "基础", icon: "bot", available: true },
+  { id: "prompt", label: "提示词", icon: "text", available: true },
+  { id: "memory", label: "记忆", icon: "book", available: true },
+  { id: "skills", label: "技能", icon: "sparkle", available: true },
+  { id: "mcp", label: "MCP", icon: "hub", available: true },
+  { id: "channels", label: "渠道", icon: "chat", available: true },
+  { id: "tasks", label: "任务", icon: "list", available: true },
+  { id: "crons", label: "定时任务", icon: "clock", available: true },
 ];
 
 type Overlay =
@@ -164,7 +165,7 @@ export function ConfigOverlay() {
                       )
                     }
                   >
-                    <span className={s.ic}>{item.icon}</span>
+                    <Icon name={item.icon} size={16} className={`${s.ic} ico`} />
                     <span>{item.label}</span>
                     {!item.available ? <span className={s.muted}>v2</span> : null}
                   </button>

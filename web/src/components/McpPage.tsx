@@ -18,6 +18,7 @@ import { rpc, type McpServer } from "../lib/rpc";
 import { useApp } from "../state/store";
 import { McpMarketView } from "./McpMarketView";
 import s from "./config.module.css";
+import { Icon } from "./Icon";
 
 type Props = {
   /** 传了 = Bot 级页面（管这个 Bot 自己会连哪些 MCP）。 */
@@ -113,7 +114,7 @@ function ServerRow({
 }) {
   return (
     <div className={s.brow}>
-      <div className={s.bico}>◈</div>
+      <div className={s.bico}><Icon name="hub" size={14} /></div>
       <div className={s.binfo}>
         <div className={s.bname}>
           {server.name}

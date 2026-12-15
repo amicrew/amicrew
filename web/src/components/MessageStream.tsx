@@ -4,6 +4,7 @@ import { streamBuffer } from "../state/streamBuffer";
 import { renderMarkdown } from "../lib/markdown";
 import { formatDuration, formatTime } from "./Sidebar";
 import s from "./message.module.css";
+import { Icon } from "./Icon";
 
 /**
  * 来源标签：把协议的 MessageSource 映射为原型的徽标样式。
@@ -92,7 +93,7 @@ export function UserBubble({
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {message.attachments.map((a) => (
               <span key={a.id} className={s.atchip} title={a.mimeType ?? "未知类型"}>
-                {a.kind === "image" ? "🖼" : "📎"} {a.name}
+                <Icon name={a.kind === "image" ? "image" : "paperclip"} size={14} className="ico" /> {a.name}
               </span>
             ))}
           </div>
@@ -415,7 +416,12 @@ export function TurnView({ turn }: { turn: Turn }) {
       {turn.status === "aborted" ? <div className={s.srcnote}>（已中断）</div> : null}
 
       <div className={s.stats}>
-        {turn.modelId ? <span className={s.mdl}>◈ {turn.modelId}</span> : null}
+        {turn.modelId ? (
+          <span className={s.mdl}>
+            <Icon name="cube" size={12} stroke={3} className="ico" />
+            {turn.modelId}
+          </span>
+        ) : null}
         {usage ? <span title="上传 token">↑{formatTokens(usage.inputTokens)}</span> : null}
         {usage ? <span title="下发 token">↓{formatTokens(usage.outputTokens)}</span> : null}
         {usage?.cacheReadTokens ? (
