@@ -50,7 +50,7 @@ test("bindExtensions 触发 session_start，且 ctx.ui 可用", async () => {
   });
 
   await session.bindExtensions({
-    uiContext: createAmiCrewUIContext({ bus, botId: "leo", sessionId: "s1" }),
+    uiContext: createAmiCrewUIContext({ bus, botId: "amy", sessionId: "s1" }),
     mode: "rpc",
     onError: () => {},
   });
@@ -84,7 +84,7 @@ test("扩展命令：session.prompt 直接派发，不建回合", async () => {
     resourceLoader: await loaderWith(cwd, ext),
   });
   await session.bindExtensions({
-    uiContext: createAmiCrewUIContext({ bus, botId: "leo", sessionId: "s1" }),
+    uiContext: createAmiCrewUIContext({ bus, botId: "amy", sessionId: "s1" }),
     mode: "rpc",
     onError: () => {},
   });
@@ -130,7 +130,7 @@ test("扩展在 session_start 里提问 → 桥接 → 回包 → 扩展拿到�
 
   // **不 await**：扩展的 session_start 里若提问，await 会把绑定卡到用户回答为止。
   void session.bindExtensions({
-    uiContext: createAmiCrewUIContext({ bus, botId: "leo", sessionId: "s1" }),
+    uiContext: createAmiCrewUIContext({ bus, botId: "amy", sessionId: "s1" }),
     mode: "rpc",
     onError: () => {},
   });

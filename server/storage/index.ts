@@ -445,29 +445,16 @@ export {
   AMICREW_STEER_CUSTOM_TYPE,
   AMICREW_STEER_CANCELLED_CUSTOM_TYPE,
   AMICREW_TURN_CUSTOM_TYPE,
-  LEGACY_MESSAGE_CUSTOM_TYPE,
-  LEGACY_TURN_CUSTOM_TYPE,
 } from "./amicrewTypes.ts";
 import {
   AMICREW_MESSAGE_CUSTOM_TYPE,
   AMICREW_STEER_CUSTOM_TYPE,
   AMICREW_STEER_CANCELLED_CUSTOM_TYPE,
   AMICREW_TURN_CUSTOM_TYPE,
-  LEGACY_MESSAGE_CUSTOM_TYPE,
-  LEGACY_TURN_CUSTOM_TYPE,
-  LEGACY_MYPI_MESSAGE_CUSTOM_TYPE,
-  LEGACY_MYPI_STEER_CUSTOM_TYPE,
-  LEGACY_MYPI_STEER_CANCELLED_CUSTOM_TYPE,
-  LEGACY_MYPI_TURN_CUSTOM_TYPE,
 } from "./amicrewTypes.ts";
 
 export function isMessageEntry(entry: SessionEntry): boolean {
-  return (
-    entry.type === "custom_message" &&
-    (entry.customType === AMICREW_MESSAGE_CUSTOM_TYPE ||
-      entry.customType === LEGACY_MYPI_MESSAGE_CUSTOM_TYPE ||
-      entry.customType === LEGACY_MESSAGE_CUSTOM_TYPE)
-  );
+  return entry.type === "custom_message" && entry.customType === AMICREW_MESSAGE_CUSTOM_TYPE;
 }
 
 /**
@@ -477,11 +464,7 @@ export function isMessageEntry(entry: SessionEntry): boolean {
  * （pi 已经把 steer 原文写进上下文了，这里只是 UI 用的旁路记录）。
  */
 export function isSteerEntry(entry: SessionEntry): boolean {
-  return (
-    entry.type === "custom" &&
-    (entry.customType === AMICREW_STEER_CUSTOM_TYPE ||
-      entry.customType === LEGACY_MYPI_STEER_CUSTOM_TYPE)
-  );
+  return entry.type === "custom" && entry.customType === AMICREW_STEER_CUSTOM_TYPE;
 }
 
 /**
@@ -491,11 +474,7 @@ export function isSteerEntry(entry: SessionEntry): boolean {
  * 会让消息列表里出现两条一模一样的句子。
  */
 export function isSteerCancelledEntry(entry: SessionEntry): boolean {
-  return (
-    entry.type === "custom" &&
-    (entry.customType === AMICREW_STEER_CANCELLED_CUSTOM_TYPE ||
-      entry.customType === LEGACY_MYPI_STEER_CANCELLED_CUSTOM_TYPE)
-  );
+  return entry.type === "custom" && entry.customType === AMICREW_STEER_CANCELLED_CUSTOM_TYPE;
 }
 
 /** 撤回标记指向的 messageId（畸形条目返回 undefined，当作没标记）。 */
@@ -506,12 +485,7 @@ export function steerCancelledId(entry: SessionEntry): string | undefined {
 }
 
 export function isTurnEntry(entry: SessionEntry): boolean {
-  return (
-    entry.type === "custom" &&
-    (entry.customType === AMICREW_TURN_CUSTOM_TYPE ||
-      entry.customType === LEGACY_MYPI_TURN_CUSTOM_TYPE ||
-      entry.customType === LEGACY_TURN_CUSTOM_TYPE)
-  );
+  return entry.type === "custom" && entry.customType === AMICREW_TURN_CUSTOM_TYPE;
 }
 
 /** 从 custom_message entry 还原 Message。 */

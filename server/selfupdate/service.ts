@@ -10,7 +10,7 @@
  *      先跑验证闸门，全绿才继续；然后合并到发布分支、写重启请求、优雅退出（退出码 75）。
  *
  *   ② **启动后处理**（`onBoot`）
- *      读重启请求 → 投一条通知进 bot 的会话（Leo 于是知道自己重启过）；
+ *      读重启请求 → 投一条通知进 bot 的会话（Amy 于是知道自己重启过）；
  *      连续启动失败达阈值 → 自动回滚到上一个可用版本，再重启一次。
  *
  *   ③ **记录可用版本**（`onBoot` 里的延时任务）
@@ -99,7 +99,7 @@ export type RestartRequest = {
   branch?: string;
   /** 是否合并到发布分支（默认 true） */
   merge?: boolean;
-  /** 重启后留给 Leo 继续说的话 */
+  /** 重启后留给 Amy 继续说的话 */
   note?: string;
 };
 
@@ -171,7 +171,7 @@ export class SelfUpdateService {
   /**
    * 请求重启（改代码 → 验证 → 合并 → 写请求 → 退出）。
    *
-   * 失败**不重启、不计熔断** —— 闸门没过是 Leo 自己能修的。
+   * 失败**不重启、不计熔断** —— 闸门没过是 Amy 自己能修的。
    */
   async requestRestart(req: RestartRequest): Promise<RestartResult> {
     // 只有主 bot 能重启（工具层已过滤一遍，这里再校验一次 —— 进程层兜底）
@@ -236,7 +236,7 @@ export class SelfUpdateService {
       `[selfupdate] 验证通过（${gate.steps.length} 步，${(gate.duration_ms / 1000).toFixed(1)}s）`,
     );
 
-    // 合并到发布分支（只允许快进；冲突让 Leo 自己去解）
+    // 合并到发布分支（只允许快进；冲突让 Amy 自己去解）
     let releaseBranch = branch;
     let commit = headCommit(this.#cwd);
     if (merge) {
@@ -405,7 +405,7 @@ export class SelfUpdateService {
     }, BOOT_GRACE_MS);
   }
 
-  /** 生成投给 Leo 的通知正文。 */
+  /** 生成投给 Amy 的通知正文。 */
   buildNotice(pending: PendingRestart): string {
     const lines: string[] = [];
     if (pending.kind === "rollback") {

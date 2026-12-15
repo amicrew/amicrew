@@ -435,7 +435,7 @@ test("P3 · 展示用原话：来源标注只留给 LLM", () => {
   const base = {
     type: "custom_message",
     customType: "amicrew.message",
-    botId: "leo",
+    botId: "amy",
     sessionId: "sess",
   };
 
@@ -445,7 +445,7 @@ test("P3 · 展示用原话：来源标注只留给 LLM", () => {
     content: "[飞书] 你好",
     details: {
       messageId: "msg_1",
-      botId: "leo",
+      botId: "amy",
       sessionId: "sess",
       text: "你好",
       source: { kind: "channel", channelId: "feishu", channelName: "飞书" },
@@ -459,7 +459,7 @@ test("P3 · 展示用原话：来源标注只留给 LLM", () => {
     content: "[飞书 · 张三] 你好",
     details: {
       messageId: "msg_2",
-      botId: "leo",
+      botId: "amy",
       sessionId: "sess",
       source: { kind: "channel", channelId: "feishu", channelName: "飞书" },
     },
@@ -472,7 +472,7 @@ test("P3 · 展示用原话：来源标注只留给 LLM", () => {
     content: "[飞书 · ou_b120d40b] 你好",
     details: {
       messageId: "msg_4",
-      botId: "leo",
+      botId: "amy",
       sessionId: "sess",
       source: {
         kind: "channel",
@@ -491,7 +491,7 @@ test("P3 · 展示用原话：来源标注只留给 LLM", () => {
     content: "[TODO] 修一下",
     details: {
       messageId: "msg_3",
-      botId: "leo",
+      botId: "amy",
       sessionId: "sess",
       source: { kind: "user" },
     },

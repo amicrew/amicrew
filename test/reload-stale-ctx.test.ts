@@ -22,8 +22,8 @@ import type { Bot, EventEnvelope } from "../server/protocol/types.ts";
 
 function botFixture(workspacePath: string): Bot {
   return {
-    id: "leo",
-    name: "Leo",
+    id: "amy",
+    name: "Amy",
     isPrimary: true,
     workspacePath,
     skillIds: [],

@@ -40,7 +40,7 @@ export type PendingRestart = {
   requested_at: number;
   /** 发起请求的 Bot（必须是主 bot） */
   bot_id: string;
-  /** 改动原因（Leo 自己写的） */
+  /** 改动原因（Amy 自己写的） */
   reason: string;
   /** 改动所在分支 */
   branch: string;
@@ -52,7 +52,7 @@ export type PendingRestart = {
   changed_files: string[];
   /** 验证结果摘要 */
   gate: GateResult;
-  /** 留给 Leo 重启后继续说的话 */
+  /** 留给 Amy 重启后继续说的话 */
   note?: string;
 };
 

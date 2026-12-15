@@ -433,7 +433,7 @@ async function serve(args: ServeArgs): Promise<void> {
 
   // ── 自更新（自我改进）─────────────────────────────────────────────
   //
-  // Leo 改完代码 → `amicrew_selfupdate` 工具 → 验证 → 合并 → 优雅退出（退出码 75）
+  // Amy 改完代码 → `amicrew_selfupdate` 工具 → 验证 → 合并 → 优雅退出（退出码 75）
   // → supervisor 拉起新进程 → 新进程读重启请求 → 投一条通知回会话。
   //
   // **退出码 75 是与 supervisor 的约定**：75 = 有意重启（清零失败计数），

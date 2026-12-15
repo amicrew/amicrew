@@ -99,43 +99,43 @@ class FakePool implements RuntimeProvider {
 async function queueTwo(): Promise<{ sched: TurnScheduler; pool: FakePool; ids: string[] }> {
   const pool = new FakePool();
   const sched = new TurnScheduler(pool);
-  await sched.submit("ui", { botId: "leo", text: "first", source });
-  const a = await sched.submit("channel", { botId: "leo", text: "second", source });
-  const b = await sched.submit("channel", { botId: "leo", text: "third", source });
+  await sched.submit("ui", { botId: "amy", text: "first", source });
+  const a = await sched.submit("channel", { botId: "amy", text: "second", source });
+  const b = await sched.submit("channel", { botId: "amy", text: "third", source });
   return { sched, pool, ids: [a.messageId, b.messageId] };
 }
 
 test("撤回下一轮排队：摘掉那条，其余按原顺序保留", async () => {
   const { sched, ids } = await queueTwo();
   assert.deepEqual(
-    sched.pendingQueue("leo").map((i) => i.text),
+    sched.pendingQueue("amy").map((i) => i.text),
     ["second", "third"],
   );
 
-  assert.equal(sched.cancelPending("leo", ids[0]!), true);
+  assert.equal(sched.cancelPending("amy", ids[0]!), true);
   assert.deepEqual(
-    sched.pendingQueue("leo").map((i) => i.text),
+    sched.pendingQueue("amy").map((i) => i.text),
     ["third"],
   );
 });
 
 test("撤回下一轮排队：撤不存在的 id → false，队列不动", async () => {
   const { sched } = await queueTwo();
-  assert.equal(sched.cancelPending("leo", "nope"), false);
+  assert.equal(sched.cancelPending("amy", "nope"), false);
   assert.equal(sched.cancelPending("empty-bot", "nope"), false);
-  assert.equal(sched.queueLength("leo"), 2);
+  assert.equal(sched.queueLength("amy"), 2);
 });
 
 test("撤回下一轮排队：撤掉最后一条，队列清空且不再开跑", async () => {
   const { sched, pool, ids } = await queueTwo();
-  sched.cancelPending("leo", ids[0]!);
-  sched.cancelPending("leo", ids[1]!);
-  assert.equal(sched.queueLength("leo"), 0);
+  sched.cancelPending("amy", ids[0]!);
+  sched.cancelPending("amy", ids[1]!);
+  assert.equal(sched.queueLength("amy"), 0);
 
   // 当前回合结束 —— 队列是空的，不该再跑任何东西
-  pool.runtimes.get("leo")!.finish();
+  pool.runtimes.get("amy")!.finish();
   await new Promise((r) => setTimeout(r, 20));
-  assert.deepEqual(pool.runtimes.get("leo")!.sent, ["first"]);
+  assert.deepEqual(pool.runtimes.get("amy")!.sent, ["first"]);
 });
 
 // ── 已加入当前任务：撤回标记的落盘结构 ─────────────────────────────
@@ -144,7 +144,7 @@ const cancelledEntry = (data: Record<string, unknown>) =>
   ({ type: "custom", customType: "amicrew.steer.cancelled", data, id: "e1" }) as never;
 
 test("撤回标记条目被识别，且能取出 messageId", () => {
-  const entry = cancelledEntry({ messageId: "msg_1", botId: "leo" });
+  const entry = cancelledEntry({ messageId: "msg_1", botId: "amy" });
   assert.equal(isSteerCancelledEntry(entry), true);
   assert.equal(steerCancelledId(entry), "msg_1");
 });

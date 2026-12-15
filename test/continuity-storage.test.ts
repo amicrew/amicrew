@@ -25,11 +25,6 @@ function steerEntry(data: Record<string, unknown>) {
 
 test("amicrew.steer 条目被识别", () => {
   assert.equal(isSteerEntry(steerEntry({})), true);
-  // 上一代产品名（mypi）落盘的 steer 也要认（读旧会话时才会出现）
-  assert.equal(
-    isSteerEntry({ type: "custom", customType: "mypi.steer", data: {} } as never),
-    true,
-  );
   assert.equal(
     isSteerEntry({ type: "custom", customType: "amicrew.turn", data: {} } as never),
     false,
@@ -43,7 +38,7 @@ test("amicrew.steer 条目被识别", () => {
 test("steer 条目 → Message（带 turnId / steered 标记）", () => {
   const msg = toMessage(
     steerEntry({
-      botId: "leo",
+      botId: "amy",
       sessionId: "s1",
       messageId: "msg_1",
       turnId: "turn_1",
@@ -70,7 +65,7 @@ test("非 steer 条目 → toMessage 返回 undefined", () => {
 function userMessage(id: string, turnId: string, createdAt: number): Message {
   return {
     id,
-    botId: "leo",
+    botId: "amy",
     sessionId: "s1",
     role: "user",
     source: { kind: "user" },
@@ -84,7 +79,7 @@ function userMessage(id: string, turnId: string, createdAt: number): Message {
 function turn(id: string, createdAt: number): Turn {
   return {
     id,
-    botId: "leo",
+    botId: "amy",
     sessionId: "s1",
     status: "completed",
     createdAt,
@@ -141,7 +136,7 @@ test("普通消息条目 → 还原 attachments", () => {
     id: "e1",
     timestamp: new Date().toISOString(),
     details: {
-      botId: "leo",
+      botId: "amy",
       sessionId: "s1",
       messageId: "msg_1",
       createdAt: 1700000000000,
@@ -157,7 +152,7 @@ test("普通消息条目 → 还原 attachments", () => {
 test("steer 条目 → 还原 attachments", () => {
   const msg = toMessage(
     steerEntry({
-      botId: "leo",
+      botId: "amy",
       sessionId: "s1",
       messageId: "msg_2",
       turnId: "turn_1",
@@ -181,7 +176,7 @@ test("畸形附件条目被丢弃，不炸整页消息", () => {
     id: "e1",
     timestamp: new Date().toISOString(),
     details: {
-      botId: "leo",
+      botId: "amy",
       sessionId: "s1",
       messageId: "msg_3",
       createdAt: 1700000000000,
@@ -203,7 +198,7 @@ test("畸形附件条目被丢弃，不炸整页消息", () => {
 test("没有 attachments 字段时不凭空造一个", () => {
   const msg = toMessage(
     steerEntry({
-      botId: "leo",
+      botId: "amy",
       sessionId: "s1",
       messageId: "msg_4",
       createdAt: 1700000000000,

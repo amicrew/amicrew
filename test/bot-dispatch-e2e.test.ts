@@ -167,7 +167,7 @@ test("主 bot 派活 → 子 bot 回合 → 结果回投主 bot → 投递飞书
       role: "dispatch",
       fromBotId: primary.id,
       // 名字快照 —— 子 bot 侧 txt 原料靠它显示「谁派给我的」
-      fromBotName: "Leo",
+      fromBotName: "Amy",
       dispatchId,
     });
 
@@ -253,6 +253,6 @@ test("派发的输入带来源标注（子 bot 知道是谁派给它的）", asy
     const from = bots.tryGet(source.fromBotId);
     const name = from?.name ?? source.fromBotId;
     const label = source.role === "dispatch" ? `[派发 · Bot「${name}」]` : "";
-    assert.equal(label, "[派发 · Bot「Leo」]");
+    assert.equal(label, "[派发 · Bot「Amy」]");
   });
 });

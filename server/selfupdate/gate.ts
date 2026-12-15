@@ -2,7 +2,7 @@
  * 验证闸门 —— 重启前必须跑的那套检查。
  *
  * 存在的理由：**自我改进 + 没有验证 = 自我破坏**。
- * Leo 改完代码直接重启，改坏了就是「服务起不来 → 反复重启」的死循环。
+ * Amy 改完代码直接重启，改坏了就是「服务起不来 → 反复重启」的死循环。
  * 所以重启前先跑一遍能自动判断对错的检查，全绿才允许重启。
  *
  * 四步（缺一不可）：
@@ -12,7 +12,7 @@
  *   ④ 前端构建        —— **改了前端不 build，重启后端毫无变化**（http.ts 托管的是 web/dist）
  *
  * 失败**不重启、不计熔断**（熔断只算「重启后起不来」）——
- * 闸门失败是 Leo 自己能修的，不该惊动回滚机制。
+ * 闸门失败是 Amy 自己能修的，不该惊动回滚机制。
  */
 import { spawn } from "node:child_process";
 import type { GateResult, GateStep } from "./types.ts";
@@ -55,7 +55,7 @@ export type GateOptions = {
  * 跑完整套闸门。
  *
  * **不短路**：每一步都跑完 —— 一次把问题全报出来，
- * 免得 Leo 修一个跑一次。
+ * 免得 Amy 修一个跑一次。
  */
 export async function runGate(opts: GateOptions): Promise<GateResult> {
   const steps = opts.steps ?? DEFAULT_GATE_STEPS;

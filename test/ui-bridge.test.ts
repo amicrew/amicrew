@@ -23,7 +23,7 @@ function collectUiRequests(bus: EventBus): { requestId: string; method: string }
 test("select：发 ui.request，回包后拿到选项", async () => {
   const bus = new EventBus();
   const requests = collectUiRequests(bus);
-  const ui = createAmiCrewUIContext({ bus, botId: "leo", sessionId: "s1" });
+  const ui = createAmiCrewUIContext({ bus, botId: "amy", sessionId: "s1" });
 
   const pending = ui.select("选一个", ["A", "B"]);
   // 等事件派发
@@ -38,7 +38,7 @@ test("select：发 ui.request，回包后拿到选项", async () => {
 test("confirm：回 true → true；回 false → false", async () => {
   const bus = new EventBus();
   const requests = collectUiRequests(bus);
-  const ui = createAmiCrewUIContext({ bus, botId: "leo", sessionId: "s1" });
+  const ui = createAmiCrewUIContext({ bus, botId: "amy", sessionId: "s1" });
 
   const yes = ui.confirm("继续吗", "确认执行");
   await new Promise((r) => setTimeout(r, 5));
@@ -54,7 +54,7 @@ test("confirm：回 true → true；回 false → false", async () => {
 test("input：回包文本；回包 null → undefined", async () => {
   const bus = new EventBus();
   const requests = collectUiRequests(bus);
-  const ui = createAmiCrewUIContext({ bus, botId: "leo", sessionId: "s1" });
+  const ui = createAmiCrewUIContext({ bus, botId: "amy", sessionId: "s1" });
 
   const pending = ui.input("名字？", "请输入");
   await new Promise((r) => setTimeout(r, 5));
@@ -69,7 +69,7 @@ test("input：回包文本；回包 null → undefined", async () => {
 
 test("超时：没有客户端回包 → 返回默认值，不挂死", async () => {
   const bus = new EventBus();
-  const ui = createAmiCrewUIContext({ bus, botId: "leo", sessionId: "s1" });
+  const ui = createAmiCrewUIContext({ bus, botId: "amy", sessionId: "s1" });
 
   const sel = ui.select("选一个", ["A"], { timeout: 20 });
   assert.equal(await sel, undefined);
@@ -92,7 +92,7 @@ test("silent（独立会话）：交互立即当「取消」，不发 ui.request
     },
     replay: () => ({ events: [], gap: false }),
   });
-  const ui = createAmiCrewUIContext({ bus, botId: "leo", sessionId: "c_t1", silent: true });
+  const ui = createAmiCrewUIContext({ bus, botId: "amy", sessionId: "c_t1", silent: true });
 
   // 不等超时、不留悬空请求 —— 后台线没人看得到对话框
   assert.equal(await ui.select("选一个", ["A"]), undefined);

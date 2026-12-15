@@ -226,8 +226,8 @@ test("安装：Bot 作用域装到该 Bot 的专属目录", async () => {
   await withTempHome((home) => {
     const { fetchImpl } = mockFetch();
     const market = new SkillMarket({ baseUrl: "https://ms.test", fetchImpl });
-    return market.install("@anthropics", "pdf", { scope: "bot", botId: "leo" }).then((res) => {
-      assert.ok(fs.existsSync(path.join(home, "bots", "leo", "skills", res.id, "SKILL.md")));
+    return market.install("@anthropics", "pdf", { scope: "bot", botId: "amy" }).then((res) => {
+      assert.ok(fs.existsSync(path.join(home, "bots", "amy", "skills", res.id, "SKILL.md")));
       assert.equal(fs.existsSync(path.join(home, "skills", res.id)), false);
     });
   });

@@ -13,7 +13,7 @@
  *   - tab 标题 + 图标：只在**人不在这个窗口**（页面不可见或窗口失焦）时提醒 ——
  *     标题和图标一起闪，闪够次数后**停在高亮态**（不无限闪下去招人烦），
  *     人回到窗口（聚焦 / 点进页面）立刻取消高亮并清零。
- *     高亮态标题带上**刚答完的 Bot 名字**（`🔔 Leo(2) amicrew`），暗相位只有 `amicrew` ——
+ *     高亮态标题带上**刚答完的 Bot 名字**（`🔔 Amy(2) amicrew`），暗相位只有 `amicrew` ——
  *     长度一长一短，整条标签栏跟着抖，比只换图标抓眼（tab 本身的颜色网页改不了）。
  *
  * 声音用 WebAudio 现场合成，不引入音频文件。浏览器要求先有用户手势才允许出声，
@@ -110,7 +110,7 @@ function playSound(failed: boolean): void {
 // ── tab 标题 + 图标提醒 ────────────────────────────────────
 /**
  * 「高亮」在浏览器里只能靠**换内容**落地：tab 本身的颜色改不了。
- * 所以标题在「🔔 名字(n) amicrew」和「amicrew」之间切，图标在红 / 蓝两版 π 之间切，两者同相位闪。
+ * 所以标题在「🔔 名字(n) amicrew」和「amicrew」之间切，图标在红 / 蓝两版 A 字标之间切，两者同相位闪。
  * 后台 tab 的定时器会被浏览器节流到 ~1s，间隔取 800ms 实际会慢一点，无所谓。
  */
 const BLINK_MS = 800;
@@ -120,13 +120,13 @@ const BLINK_TIMES = 8;
 const NAME_MAX = 16;
 const ICON_LINK_ID = "amicrew-icon";
 
-/** π 字标图标：圆角方块 + 白色 π（用路径画，不依赖字体）。 */
+/** A 字标图标：圆角方块 + 白色 A（用路径画，不依赖字体）。 */
 function iconDataUrl(fill: string): string {
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">` +
     `<rect width="32" height="32" rx="8" fill="${fill}"/>` +
-    `<path d="M8 11.5h16M12.5 11.5V22M19.5 11.5v7.5a2.5 2.5 0 0 0 2.5 2.5" fill="none" ` +
-    `stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="M9.5 22.5 16 9.5l6.5 13M12 18h8" fill="none" ` +
+    `stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>` +
     `</svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }

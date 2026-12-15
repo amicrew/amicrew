@@ -24,8 +24,6 @@ import { paths, readJsonFile, writeJsonFile } from "../paths.ts";
 import {
   AMICREW_MESSAGE_CUSTOM_TYPE,
   AMICREW_SHAPING_CUSTOM_TYPE,
-  LEGACY_MYPI_MESSAGE_CUSTOM_TYPE,
-  LEGACY_MYPI_SHAPING_CUSTOM_TYPE,
 } from "../storage/amicrewTypes.ts";
 import { getModelRuntime, resolveModel } from "./modelRuntime.ts";
 
@@ -274,11 +272,7 @@ function hasToolCall(m: ShapeMessage): boolean {
 }
 
 function isCustomUserMessage(m: ShapeMessage): boolean {
-  return (
-    m.role === "custom" &&
-    (m.customType === AMICREW_MESSAGE_CUSTOM_TYPE ||
-      m.customType === LEGACY_MYPI_MESSAGE_CUSTOM_TYPE)
-  );
+  return m.role === "custom" && m.customType === AMICREW_MESSAGE_CUSTOM_TYPE;
 }
 
 function isNote(m: ShapeMessage): boolean {
@@ -310,11 +304,7 @@ function isPreambleSummary(m: ShapeMessage): boolean {
 }
 
 function isShapingMarker(m: ShapeMessage): boolean {
-  return (
-    m.role === "custom" &&
-    (m.customType === AMICREW_SHAPING_CUSTOM_TYPE ||
-      m.customType === LEGACY_MYPI_SHAPING_CUSTOM_TYPE)
-  );
+  return m.role === "custom" && m.customType === AMICREW_SHAPING_CUSTOM_TYPE;
 }
 
 function summaryTextOf(m: ShapeMessage): string {

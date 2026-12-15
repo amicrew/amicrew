@@ -58,7 +58,7 @@ test("QueueFeed 快照 = 两处来源的合并", () => {
     steer: () => [item("插进当前轮")],
     next: () => [item("排下一轮"), item("还有一条")],
   });
-  const snap = feed.snapshot("leo");
+  const snap = feed.snapshot("amy");
   assert.equal(snap.steer.length, 1);
   assert.equal(snap.next.length, 2);
 });
@@ -72,12 +72,12 @@ test("QueueFeed.publish 推 queue.updated，且带全量快照", () => {
     replay: () => ({ events: [], gap: false }),
   });
   feed.setSources({ steer: () => [item("A")], next: () => [item("B")] });
-  feed.publish("leo");
+  feed.publish("amy");
 
   const evt = seen.find((e) => e.topic === "queue.updated");
   assert.ok(evt, "应该推出 queue.updated");
   const data = evt.data as { botId: string; steer: PendingItem[]; next: PendingItem[] };
-  assert.equal(data.botId, "leo");
+  assert.equal(data.botId, "amy");
   assert.deepEqual(
     data.steer.map((i) => i.text),
     ["A"],
@@ -90,7 +90,7 @@ test("QueueFeed.publish 推 queue.updated，且带全量快照", () => {
 
 test("QueueFeed 没有来源时返回空快照（不炸）", () => {
   const feed = new QueueFeed({ bus: new EventBus() });
-  assert.deepEqual(feed.snapshot("leo"), { steer: [], next: [] });
+  assert.deepEqual(feed.snapshot("amy"), { steer: [], next: [] });
 });
 
 // ── TurnScheduler：入队 / 出队与快照同步 ────────────────────────────
@@ -168,21 +168,21 @@ test("下一轮排队：入队后快照里有它，出队后消失", async () =>
   feed.setSources({ steer: () => [], next: (botId) => sched.pendingQueue(botId) });
 
   const source = { kind: "user" } as const;
-  await sched.submit("ui", { botId: "leo", text: "第一条", source });
+  await sched.submit("ui", { botId: "amy", text: "第一条", source });
   // 忙 → 第二条排队
-  const queued = await sched.submit("ui", { botId: "leo", text: "第二条", source });
+  const queued = await sched.submit("ui", { botId: "amy", text: "第二条", source });
   assert.equal(queued.disposition, "queued");
 
-  const pending = sched.pendingQueue("leo");
+  const pending = sched.pendingQueue("amy");
   assert.equal(pending.length, 1);
   assert.equal(pending[0]!.text, "第二条");
   assert.equal(pending[0]!.messageId, queued.messageId);
   assert.ok(pending[0]!.createdAt > 0);
 
   // 当前回合结束 → 队列项开跑 → 快照里不再有它
-  pool.runtimes.get("leo")!.finish();
+  pool.runtimes.get("amy")!.finish();
   await new Promise((r) => setTimeout(r, 10));
-  assert.equal(sched.pendingQueue("leo").length, 0);
+  assert.equal(sched.pendingQueue("amy").length, 0);
 });
 
 test("下一轮排队为空时返回空数组（面板据此隐藏）", () => {

@@ -25,11 +25,11 @@ const TODAY = dateKey(NOW);
 const YESTERDAY = dateKey(NOW - 86_400_000);
 
 function writeBot(home: string): void {
-  const dir = path.join(home, "bots", "leo");
+  const dir = path.join(home, "bots", "amy");
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(
     path.join(dir, "bot.json"),
-    JSON.stringify({ id: "leo", name: "Leo", is_primary: true, workspace_path: home }),
+    JSON.stringify({ id: "amy", name: "Amy", is_primary: true, workspace_path: home }),
     "utf8",
   );
 }
@@ -57,7 +57,7 @@ function writeSessionFile(botId: string, sessionId: string, at: number): string 
 /** 建一个带 sessionId 的 bot，返回注册表与 bot。 */
 function makeBot(home: string): { bots: BotRegistry; botId: string; sessionId: string } {
   const bots = new BotRegistry();
-  const bot = bots.create({ name: "Leo", workspacePath: home });
+  const bot = bots.create({ name: "Amy", workspacePath: home });
   const sessionId = bots.ensureSessionId(bot.id);
   return { bots, botId: bot.id, sessionId };
 }
@@ -166,11 +166,11 @@ test("接上判据后：跨天的会话在建运行时前就换掉", async () =>
 test("summarizeDays：昨天的 txt 变成一条主线，游标推进；今天的不碰", async () => {
   await withTempHome(async (home) => {
     writeBot(home);
-    writeTxt("leo", YESTERDAY, "昨天的对话");
-    writeTxt("leo", TODAY, "今天的对话");
+    writeTxt("amy", YESTERDAY, "昨天的对话");
+    writeTxt("amy", TODAY, "今天的对话");
     const service = new MemoryService();
 
-    const records = await service.summarizeDays("leo", {
+    const records = await service.summarizeDays("amy", {
       now: NOW,
       summarize: async ({ date }) => `${date} 的主线。`,
     });
@@ -181,44 +181,44 @@ test("summarizeDays：昨天的 txt 变成一条主线，游标推进；今天�
       "当天不总结：txt 还在追加，总结它等于总结半成品",
     );
     assert.equal(
-      fs.readFileSync(paths.sessionSummaryFile("leo", YESTERDAY), "utf8").trim(),
+      fs.readFileSync(paths.sessionSummaryFile("amy", YESTERDAY), "utf8").trim(),
       `${YESTERDAY} 的主线。`,
     );
     assert.deepEqual(
-      loadMemory("leo").zones.recent.map((e) => e.date),
+      loadMemory("amy").zones.recent.map((e) => e.date),
       [YESTERDAY],
     );
-    assert.equal(readMemoryState("leo").lastExtractDate, YESTERDAY);
+    assert.equal(readMemoryState("amy").lastExtractDate, YESTERDAY);
   });
 });
 
 test("summarizeDays：提炼失败 → 停在当天，游标不动", async () => {
   await withTempHome(async (home) => {
     writeBot(home);
-    writeTxt("leo", dateKey(NOW - 2 * 86_400_000), "前天");
-    writeTxt("leo", YESTERDAY, "昨天");
+    writeTxt("amy", dateKey(NOW - 2 * 86_400_000), "前天");
+    writeTxt("amy", YESTERDAY, "昨天");
     const service = new MemoryService();
 
-    const records = await service.summarizeDays("leo", {
+    const records = await service.summarizeDays("amy", {
       now: NOW,
       summarize: async () => undefined,
     });
 
     assert.equal(records.length, 1, "失败就停，不再往下追（否则游标越过失败那天）");
     assert.equal(records[0]!.status, "failed");
-    assert.equal(readMemoryState("leo").lastExtractDate, undefined);
-    assert.equal(loadMemory("leo").zones.recent.length, 0);
+    assert.equal(readMemoryState("amy").lastExtractDate, undefined);
+    assert.equal(loadMemory("amy").zones.recent.length, 0);
   });
 });
 
 test("summarizeDays：只处理最近 7 天，更早的不喂模型", async () => {
   await withTempHome(async (home) => {
     writeBot(home);
-    for (let n = 10; n >= 1; n--) writeTxt("leo", dateKey(NOW - n * 86_400_000), `第 ${n} 天`);
+    for (let n = 10; n >= 1; n--) writeTxt("amy", dateKey(NOW - n * 86_400_000), `第 ${n} 天`);
     const service = new MemoryService();
     const seen: string[] = [];
 
-    await service.summarizeDays("leo", {
+    await service.summarizeDays("amy", {
       now: NOW,
       summarize: async ({ date }) => {
         seen.push(date);
@@ -228,6 +228,6 @@ test("summarizeDays：只处理最近 7 天，更早的不喂模型", async () =
 
     assert.equal(seen.length, 7);
     assert.deepEqual(seen.sort(), [7, 6, 5, 4, 3, 2, 1].map((n) => dateKey(NOW - n * 86_400_000)).sort());
-    assert.equal(readMemoryState("leo").lastExtractDate, YESTERDAY, "游标推到最新一天");
+    assert.equal(readMemoryState("amy").lastExtractDate, YESTERDAY, "游标推到最新一天");
   });
 });

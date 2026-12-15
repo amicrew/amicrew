@@ -106,7 +106,7 @@ const source = { kind: "user" } as const;
 test("UI 提交：正常返回 messageId / turnId", async () => {
   const pool = new FakePool();
   const sched = new TurnScheduler(pool);
-  const res = await sched.submit("ui", { botId: "leo", text: "hi", source });
+  const res = await sched.submit("ui", { botId: "amy", text: "hi", source });
   assert.match(res.messageId, /^msg_/);
   assert.match(res.turnId, /^turn_/);
   assert.equal(res.queued, false);
@@ -115,53 +115,53 @@ test("UI 提交：正常返回 messageId / turnId", async () => {
 test("UI 忙时 → BOT_BUSY（不排队）", async () => {
   const pool = new FakePool();
   const sched = new TurnScheduler(pool);
-  await sched.submit("ui", { botId: "leo", text: "first", source });
+  await sched.submit("ui", { botId: "amy", text: "first", source });
 
   await assert.rejects(
-    () => sched.submit("ui", { botId: "leo", text: "second", source }),
+    () => sched.submit("ui", { botId: "amy", text: "second", source }),
     (err: unknown) => {
       assert.ok(err instanceof ProtocolError);
       assert.equal(err.code, "BOT_BUSY");
       return true;
     },
   );
-  assert.equal(sched.queueLength("leo"), 0);
+  assert.equal(sched.queueLength("amy"), 0);
 });
 
 test("渠道忙时 → 排队，返回 queued=true", async () => {
   const pool = new FakePool();
   const sched = new TurnScheduler(pool);
-  await sched.submit("ui", { botId: "leo", text: "first", source });
+  await sched.submit("ui", { botId: "amy", text: "first", source });
 
-  const queued = await sched.submit("channel", { botId: "leo", text: "second", source });
+  const queued = await sched.submit("channel", { botId: "amy", text: "second", source });
   // 立即返回，不等回合跑完
   assert.equal(queued.queued, true);
-  assert.equal(sched.queueLength("leo"), 1);
+  assert.equal(sched.queueLength("amy"), 1);
 
   // 前一个回合结束 → 队列里的自动跑
-  pool.runtimes.get("leo")!.finish();
+  pool.runtimes.get("amy")!.finish();
   await new Promise((r) => setTimeout(r, 20));
-  assert.equal(pool.runtimes.get("leo")!.sent.length, 2);
-  assert.equal(pool.runtimes.get("leo")!.sent[1]!.text, "second");
+  assert.equal(pool.runtimes.get("amy")!.sent.length, 2);
+  assert.equal(pool.runtimes.get("amy")!.sent[1]!.text, "second");
 });
 
 test("跨 Bot 并行：不同 Bot 互不阻塞", async () => {
   const pool = new FakePool();
   const sched = new TurnScheduler(pool);
-  const a = await sched.submit("ui", { botId: "leo", text: "a", source });
+  const a = await sched.submit("ui", { botId: "amy", text: "a", source });
   const b = await sched.submit("ui", { botId: "other", text: "b", source });
   assert.notEqual(a.turnId, b.turnId);
-  assert.equal(pool.runtimes.get("leo")!.sent.length, 1);
+  assert.equal(pool.runtimes.get("amy")!.sent.length, 1);
   assert.equal(pool.runtimes.get("other")!.sent.length, 1);
 });
 
 test("扩展命令旁路：命中命令 → 不建回合", async () => {
   const pool = new FakePool();
   const sched = new TurnScheduler(pool);
-  const rt = await pool.get("leo");
+  const rt = await pool.get("amy");
   (rt as FakeRuntime).commands.add("ping");
 
-  const res = await sched.submit("ui", { botId: "leo", text: "/ping", source });
+  const res = await sched.submit("ui", { botId: "amy", text: "/ping", source });
   assert.equal(res.command, true);
   assert.equal(res.queued, false);
   // 没有发消息 —— 命令不进模型上下文
@@ -172,18 +172,18 @@ test("扩展命令旁路：命中命令 → 不建回合", async () => {
 test("未命中命令 → 照常建回合", async () => {
   const pool = new FakePool();
   const sched = new TurnScheduler(pool);
-  const res = await sched.submit("ui", { botId: "leo", text: "/nope", source });
+  const res = await sched.submit("ui", { botId: "amy", text: "/nope", source });
   assert.equal(res.command, undefined);
-  assert.equal(pool.runtimes.get("leo")!.sent.length, 1);
+  assert.equal(pool.runtimes.get("amy")!.sent.length, 1);
 });
 
 test("cron 提示词不走命令旁路", async () => {
   const pool = new FakePool();
   const sched = new TurnScheduler(pool);
-  const rt = await pool.get("leo");
+  const rt = await pool.get("amy");
   (rt as FakeRuntime).commands.add("ping");
 
-  const res = await sched.submit("cron", { botId: "leo", text: "/ping", source });
+  const res = await sched.submit("cron", { botId: "amy", text: "/ping", source });
   assert.equal(res.command, undefined);
   assert.equal((rt as FakeRuntime).sent.length, 1);
 });
@@ -191,12 +191,12 @@ test("cron 提示词不走命令旁路", async () => {
 test("单 Bot 串行：同一时刻只有一个回合在跑", async () => {
   const pool = new FakePool();
   const sched = new TurnScheduler(pool);
-  await sched.submit("ui", { botId: "leo", text: "first", source });
-  await sched.submit("channel", { botId: "leo", text: "second", source });
+  await sched.submit("ui", { botId: "amy", text: "first", source });
+  await sched.submit("channel", { botId: "amy", text: "second", source });
   await new Promise((r) => setTimeout(r, 10));
   // 第二个还没开始
-  assert.equal(pool.runtimes.get("leo")!.sent.length, 1);
-  assert.equal(sched.queueLength("leo"), 1);
+  assert.equal(pool.runtimes.get("amy")!.sent.length, 1);
+  assert.equal(sched.queueLength("amy"), 1);
 });
 
 // ── 独立会话（submitDetached）────────────────────────────────────────────
@@ -204,11 +204,11 @@ test("单 Bot 串行：同一时刻只有一个回合在跑", async () => {
 test("submitDetached：不占主会话的串行锁，主会话回合在跑时照样能起", async () => {
   const pool = new DetachedPool();
   const sched = new TurnScheduler(pool);
-  await sched.submit("ui", { botId: "leo", text: "主会话在忙", source });
-  assert.equal(pool.isBusy("leo"), true);
+  await sched.submit("ui", { botId: "amy", text: "主会话在忙", source });
+  assert.equal(pool.isBusy("amy"), true);
 
   const res = await sched.submitDetached(
-    { botId: "leo", text: "后台跑", source: { kind: "cron", taskId: "t1", taskName: "巡检" } },
+    { botId: "amy", text: "后台跑", source: { kind: "cron", taskId: "t1", taskName: "巡检" } },
     "c_t1",
   );
 
@@ -216,19 +216,19 @@ test("submitDetached：不占主会话的串行锁，主会话回合在跑时照
   assert.equal(res.queued, false);
   assert.equal(res.disposition, "started");
   assert.match(res.turnId, /^turn_/);
-  assert.equal(sched.queueLength("leo"), 0, "独立会话不参与主会话队列");
-  assert.deepEqual(pool.opened, [{ botId: "leo", sessionId: "c_t1" }]);
-  assert.equal(pool.cronRuntimes.get("leo::c_t1")!.sent[0]!.text, "后台跑");
+  assert.equal(sched.queueLength("amy"), 0, "独立会话不参与主会话队列");
+  assert.deepEqual(pool.opened, [{ botId: "amy", sessionId: "c_t1" }]);
+  assert.equal(pool.cronRuntimes.get("amy::c_t1")!.sent[0]!.text, "后台跑");
   // 主会话的运行时一点没被碰
-  assert.equal(pool.runtimes.get("leo")!.sent.length, 1);
+  assert.equal(pool.runtimes.get("amy")!.sent.length, 1);
 });
 
 test("submitDetached：同一 sessionId 复用同一条会话（累积上下文）", async () => {
   const pool = new DetachedPool();
   const sched = new TurnScheduler(pool);
-  await sched.submitDetached({ botId: "leo", text: "第一次", source }, "c_t1");
-  await sched.submitDetached({ botId: "leo", text: "第二次", source }, "c_t1");
-  const rt = pool.cronRuntimes.get("leo::c_t1")!;
+  await sched.submitDetached({ botId: "amy", text: "第一次", source }, "c_t1");
+  await sched.submitDetached({ botId: "amy", text: "第二次", source }, "c_t1");
+  const rt = pool.cronRuntimes.get("amy::c_t1")!;
   assert.deepEqual(
     rt.sent.map((s) => s.text),
     ["第一次", "第二次"],
@@ -239,7 +239,7 @@ test("submitDetached：同一 sessionId 复用同一条会话（累积上下文�
 test("submitDetached：调度器的运行时来源不支持独立会话 → UNSUPPORTED", async () => {
   const sched = new TurnScheduler(new FakePool());
   await assert.rejects(
-    () => sched.submitDetached({ botId: "leo", text: "后台跑", source }, "c_t1"),
+    () => sched.submitDetached({ botId: "amy", text: "后台跑", source }, "c_t1"),
     (err: unknown) => {
       assert.ok(err instanceof ProtocolError);
       assert.equal(err.code, "UNSUPPORTED");
@@ -277,27 +277,27 @@ test("队列项启动失败：后面排队的人不被连坐清空（以前会 #
   const pool = new FailingPool();
   const sched = new TurnScheduler(pool);
 
-  await sched.submit("ui", { botId: "leo", text: "第一轮", source });
-  await sched.submit("channel", { botId: "leo", text: "会失败的一条", source });
-  await sched.submit("channel", { botId: "leo", text: "被连坐的一条", source });
-  assert.equal(sched.queueLength("leo"), 2);
+  await sched.submit("ui", { botId: "amy", text: "第一轮", source });
+  await sched.submit("channel", { botId: "amy", text: "会失败的一条", source });
+  await sched.submit("channel", { botId: "amy", text: "被连坐的一条", source });
+  assert.equal(sched.queueLength("amy"), 2);
 
   // 第一轮结束 → drain 取出「会失败的一条」，它起不来
-  pool.runtimes.get("leo")!.failNext = true;
-  pool.runtimes.get("leo")!.finish();
+  pool.runtimes.get("amy")!.failNext = true;
+  pool.runtimes.get("amy")!.finish();
   await new Promise((r) => setTimeout(r, 30));
 
   // 「被连坐的一条」仍在（旧实现这里会被 #queues.delete 一起清掉）
   assert.deepEqual(
-    sched.pendingQueue("leo").map((i) => i.text),
+    sched.pendingQueue("amy").map((i) => i.text),
     ["被连坐的一条"],
   );
 
   // 它随后照常跑起来
-  pool.runtimes.get("leo")!.finish();
+  pool.runtimes.get("amy")!.finish();
   await new Promise((r) => setTimeout(r, 30));
   assert.deepEqual(
-    pool.runtimes.get("leo")!.sent.map((s) => s.text),
+    pool.runtimes.get("amy")!.sent.map((s) => s.text),
     ["第一轮", "会失败的一条", "被连坐的一条"],
   );
 });

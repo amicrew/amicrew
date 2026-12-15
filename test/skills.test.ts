@@ -52,23 +52,23 @@ test("发现：缺 description 的技能会被标记为有问题（pi 不会加�
     assert.ok(entry, "应该仍能列出来（让用户看得见问题）");
     assert.ok(entry!.error, "应该有诊断信息");
     // 有诊断的技能不进运行时允许清单
-    assert.equal(svc.enabledPaths("leo").has(entry!.filePath), false);
+    assert.equal(svc.enabledPaths("amy").has(entry!.filePath), false);
   });
 });
 
 test("作用域：Bot 专属技能只对该 Bot 可见；同 id 时专属覆盖全局", async () => {
   await withTempHome((home) => {
     writeSkill(home, "skills", "shared", "name: shared-global\ndescription: 全局版");
-    writeSkill(home, path.join("bots", "leo", "skills"), "shared", "name: shared-bot\ndescription: 专属版");
+    writeSkill(home, path.join("bots", "amy", "skills"), "shared", "name: shared-bot\ndescription: 专属版");
     writeSkill(home, path.join("bots", "livia", "skills"), "only-livia", "name: only-livia\ndescription: 只有 Livia");
     const svc = new SkillService();
 
-    const leo = svc.list({ botId: "leo" });
-    const shared = leo.find((e) => e.id === "shared");
+    const amy = svc.list({ botId: "amy" });
+    const shared = amy.find((e) => e.id === "shared");
     assert.ok(shared);
     assert.equal(shared!.scope, "bot");
     assert.equal(shared!.description, "专属版", "同 id 时 Bot 专属覆盖全局");
-    assert.equal(leo.filter((e) => e.id === "only-livia").length, 0);
+    assert.equal(amy.filter((e) => e.id === "only-livia").length, 0);
 
     const livia = svc.list({ botId: "livia" });
     assert.equal(livia.filter((e) => e.id === "only-livia").length, 1);
@@ -86,18 +86,18 @@ test("启停：默认全启用；停用写进 skills.json 且不动技能文件"
     const before = fs.readFileSync(file, "utf8");
     const svc = new SkillService();
 
-    assert.equal(svc.isEnabled("pdf-tools", "leo"), true);
-    svc.setEnabled("pdf-tools", false, { botId: "leo" });
+    assert.equal(svc.isEnabled("pdf-tools", "amy"), true);
+    svc.setEnabled("pdf-tools", false, { botId: "amy" });
 
-    assert.equal(svc.isEnabled("pdf-tools", "leo"), false, "对该 Bot 停用");
+    assert.equal(svc.isEnabled("pdf-tools", "amy"), false, "对该 Bot 停用");
     assert.equal(svc.isEnabled("pdf-tools", "livia"), true, "对别的 Bot 仍启用");
     assert.equal(fs.readFileSync(file, "utf8"), before, "技能文件不能被改");
 
     const state = readSkillState();
-    assert.deepEqual(state.disabled["leo"], ["pdf-tools"]);
+    assert.deepEqual(state.disabled["amy"], ["pdf-tools"]);
 
     // 启停状态在允许清单里体现
-    assert.equal(svc.enabledPaths("leo").has(path.resolve(file)), false);
+    assert.equal(svc.enabledPaths("amy").has(path.resolve(file)), false);
     assert.equal(svc.enabledPaths("livia").has(path.resolve(file)), true);
   });
 });
@@ -107,7 +107,7 @@ test("启停：不传 botId → 全局停用（对所有 Bot 生效）", async (
     writeSkill(home, "skills", "pdf-tools", "name: pdf-tools\ndescription: 处理 PDF");
     const svc = new SkillService();
     svc.setEnabled("pdf-tools", false);
-    assert.equal(svc.isEnabled("pdf-tools", "leo"), false);
+    assert.equal(svc.isEnabled("pdf-tools", "amy"), false);
     assert.equal(svc.isEnabled("pdf-tools", "livia"), false);
     assert.deepEqual(readSkillState().disabled["*"], ["pdf-tools"]);
   });
@@ -157,7 +157,7 @@ test("删除：Bot 页不能删全局技能（会连带别的 Bot 一起失去�
     const file = writeSkill(home, "skills", "pdf-tools", "name: pdf-tools\ndescription: 处理 PDF");
     const svc = new SkillService();
     assert.throws(
-      () => svc.remove("pdf-tools", { botId: "leo" }),
+      () => svc.remove("pdf-tools", { botId: "amy" }),
       /全局技能/,
       "传 botId 删全局技能应该报错，而不是默默删掉全局目录",
     );
@@ -170,13 +170,13 @@ test("删除：Bot 页不能删全局技能（会连带别的 Bot 一起失去�
 test("删除：Bot 页能删自己的专属技能，且不影响全局同名技能", async () => {
   await withTempHome((home) => {
     writeSkill(home, "skills", "pdf-tools", "name: pdf-tools\ndescription: 全局版");
-    writeSkill(home, path.join("bots", "leo", "skills"), "pdf-tools", "name: pdf-tools\ndescription: 专属版");
+    writeSkill(home, path.join("bots", "amy", "skills"), "pdf-tools", "name: pdf-tools\ndescription: 专属版");
     const svc = new SkillService();
     // 专属覆盖全局 → 看到的是专属那份
-    assert.equal(svc.get("pdf-tools", { botId: "leo" })!.scope, "bot");
-    assert.equal(svc.remove("pdf-tools", { botId: "leo" }), true);
+    assert.equal(svc.get("pdf-tools", { botId: "amy" })!.scope, "bot");
+    assert.equal(svc.remove("pdf-tools", { botId: "amy" }), true);
     // 专属没了 → 退回看到全局那份
-    const after = svc.get("pdf-tools", { botId: "leo" });
+    const after = svc.get("pdf-tools", { botId: "amy" });
     assert.equal(after!.scope, "global");
     assert.equal(fs.existsSync(path.join(home, "skills", "pdf-tools")), true);
   });

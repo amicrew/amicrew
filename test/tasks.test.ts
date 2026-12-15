@@ -38,7 +38,7 @@ function makeService(): { service: TaskService; bus: EventBus } {
 test("创建任务：默认 approved、normal、source=user", async () => {
   await withTempHome(() => {
     const { service } = makeService();
-    const task = service.create("leo", { description: "写周报" });
+    const task = service.create("amy", { description: "写周报" });
     assert.equal(task.status, "approved");
     assert.equal(task.priority, "normal");
     assert.deepEqual(task.source, { kind: "user" });
@@ -50,14 +50,14 @@ test("创建任务：默认 approved、normal、source=user", async () => {
 test("描述为空 → 报错", async () => {
   await withTempHome(() => {
     const { service } = makeService();
-    assert.throws(() => service.create("leo", { description: "   " }), /描述不能为空/);
+    assert.throws(() => service.create("amy", { description: "   " }), /描述不能为空/);
   });
 });
 
 test("用户回合里 Bot 拆的提案 → 直接 approved", async () => {
   await withTempHome(() => {
     const { service } = makeService();
-    const task = service.propose("leo", {
+    const task = service.propose("amy", {
       description: "补单元测试",
       source: { kind: "user", byBot: true },
     });
@@ -71,7 +71,7 @@ test("非用户回合的提案 → proposed（不许自己批活）", async () =
     const { service } = makeService();
     // bot / task 两类来源（派发、留言、cron、重启、子任务）都走这条
     for (const source of [{ kind: "bot" as const }, { kind: "task" as const, parentId: "t0" }]) {
-      const task = service.propose("leo", { description: "重构存储层", source });
+      const task = service.propose("amy", { description: "重构存储层", source });
       assert.equal(task.status, "proposed");
       assert.equal(task.decidedAt, undefined);
     }
@@ -81,31 +81,31 @@ test("非用户回合的提案 → proposed（不许自己批活）", async () =
 test("审批：同意入队、拒绝记原因且离开可用队列", async () => {
   await withTempHome(() => {
     const { service } = makeService();
-    const a = service.propose("leo", { description: "A" });
-    const b = service.propose("leo", { description: "B" });
-    assert.equal(service.available("leo").length, 0, "待审批不算可用");
+    const a = service.propose("amy", { description: "A" });
+    const b = service.propose("amy", { description: "B" });
+    assert.equal(service.available("amy").length, 0, "待审批不算可用");
 
-    const approved = service.decide("leo", a.id, true);
+    const approved = service.decide("amy", a.id, true);
     assert.equal(approved.status, "approved");
-    assert.equal(service.available("leo").length, 1);
+    assert.equal(service.available("amy").length, 1);
 
-    const rejected = service.decide("leo", b.id, false, "不着急");
+    const rejected = service.decide("amy", b.id, false, "不着急");
     assert.equal(rejected.status, "rejected");
     assert.equal(rejected.rejectReason, "不着急");
-    assert.equal(service.available("leo").length, 1);
+    assert.equal(service.available("amy").length, 1);
 
     // 默认列表不显示已拒绝
-    assert.equal(service.list("leo").length, 1);
-    assert.equal(service.list("leo", { includeRejected: true }).length, 2);
+    assert.equal(service.list("amy").length, 1);
+    assert.equal(service.list("amy", { includeRejected: true }).length, 2);
   });
 });
 
 test("重复审批 → 报错", async () => {
   await withTempHome(() => {
     const { service } = makeService();
-    const t = service.propose("leo", { description: "A" });
-    service.decide("leo", t.id, true);
-    assert.throws(() => service.decide("leo", t.id, true), /只有 proposed/);
+    const t = service.propose("amy", { description: "A" });
+    service.decide("amy", t.id, true);
+    assert.throws(() => service.decide("amy", t.id, true), /只有 proposed/);
   });
 });
 
@@ -113,20 +113,20 @@ test("排序：priority 降序，同级按提出时间升序", async () => {
   await withTempHome(() => {
     const { service } = makeService();
     const store = new TaskStore();
-    const backlog = service.create("leo", { description: "以后再说", priority: "backlog" });
-    const normal1 = service.create("leo", { description: "一般 1" });
-    const blocker = service.create("leo", { description: "急事", priority: "blocker" });
-    const normal2 = service.create("leo", { description: "一般 2" });
+    const backlog = service.create("amy", { description: "以后再说", priority: "backlog" });
+    const normal1 = service.create("amy", { description: "一般 1" });
+    const blocker = service.create("amy", { description: "急事", priority: "blocker" });
+    const normal2 = service.create("amy", { description: "一般 2" });
 
     // 手动错开提出时间：normal1 早于 normal2
-    store.patch("leo", normal1.id, { proposedAt: 1000 });
-    store.patch("leo", normal2.id, { proposedAt: 2000 });
+    store.patch("amy", normal1.id, { proposedAt: 1000 });
+    store.patch("amy", normal2.id, { proposedAt: 2000 });
 
-    const order = service.available("leo").map((t) => t.description);
+    const order = service.available("amy").map((t) => t.description);
     assert.deepEqual(order, ["急事", "一般 1", "一般 2", "以后再说"]);
 
     // next() 就是队首
-    assert.equal(service.next("leo")?.id, blocker.id);
+    assert.equal(service.next("amy")?.id, blocker.id);
     assert.ok(backlog);
   });
 });
@@ -142,18 +142,18 @@ test("compareTasks 直接比较", () => {
 test("状态流转：reportStatus 只接受 done / failed", async () => {
   await withTempHome(() => {
     const { service } = makeService();
-    const t = service.create("leo", { description: "干活" });
-    const done = service.reportStatus("leo", t.id, "done", "做完了");
+    const t = service.create("amy", { description: "干活" });
+    const done = service.reportStatus("amy", t.id, "done", "做完了");
     assert.equal(done.status, "done");
     assert.equal(done.note, "做完了");
     assert.ok(done.finishedAt);
 
-    const t2 = service.create("leo", { description: "再干活" });
-    const failed = service.reportStatus("leo", t2.id, "failed", "缺依赖");
+    const t2 = service.create("amy", { description: "再干活" });
+    const failed = service.reportStatus("amy", t2.id, "failed", "缺依赖");
     assert.equal(failed.status, "failed");
     assert.equal(failed.lastError, "缺依赖");
 
-    assert.throws(() => service.reportStatus("leo", done.id, "done"), /不能标记/);
+    assert.throws(() => service.reportStatus("amy", done.id, "done"), /不能标记/);
   });
 });
 
@@ -161,18 +161,18 @@ test("删除规则：running 不能删，approved / done / proposed 可以", asy
   await withTempHome(() => {
     const { service } = makeService();
     // approved 可删（用户建了又后悔 / Bot 迟迟没轮到它，总得有办法撤掉）
-    const approved = service.create("leo", { description: "在队列里" });
-    service.remove("leo", approved.id);
-    assert.equal(service.get("leo", approved.id), undefined);
+    const approved = service.create("amy", { description: "在队列里" });
+    service.remove("amy", approved.id);
+    assert.equal(service.get("amy", approved.id), undefined);
 
-    const proposed = service.propose("leo", { description: "待审批" });
-    service.remove("leo", proposed.id);
-    assert.equal(service.get("leo", proposed.id), undefined);
+    const proposed = service.propose("amy", { description: "待审批" });
+    service.remove("amy", proposed.id);
+    assert.equal(service.get("amy", proposed.id), undefined);
 
     // running 不能删 —— 否则回合结束兜底与心跳 reconcile 都找不到它
-    const running = service.create("leo", { description: "跑着呢" });
-    service.markRunning("leo", running.id);
-    assert.throws(() => service.remove("leo", running.id), /不能删除/);
+    const running = service.create("amy", { description: "跑着呢" });
+    service.markRunning("amy", running.id);
+    assert.throws(() => service.remove("amy", running.id), /不能删除/);
   });
 });
 
@@ -180,9 +180,9 @@ test("重试失败任务：退回 approved 且 attempts 清零", async () => {
   await withTempHome(() => {
     const { service } = makeService();
     const store = new TaskStore();
-    const t = service.create("leo", { description: "会失败的" });
-    store.patch("leo", t.id, { status: "failed", attempts: 3, lastError: "超时" });
-    const retried = service.retry("leo", t.id);
+    const t = service.create("amy", { description: "会失败的" });
+    store.patch("amy", t.id, { status: "failed", attempts: 3, lastError: "超时" });
+    const retried = service.retry("amy", t.id);
     assert.equal(retried.status, "approved");
     assert.equal(retried.attempts, 0);
     assert.equal(retried.lastError, undefined);
@@ -200,9 +200,9 @@ test("emit task.changed 事件", async () => {
       },
       replay: () => ({ events: [], gap: false }),
     });
-    const t = service.propose("leo", { description: "A" });
-    service.decide("leo", t.id, true);
-    service.reportStatus("leo", t.id, "done");
+    const t = service.propose("amy", { description: "A" });
+    service.decide("amy", t.id, true);
+    service.reportStatus("amy", t.id, "done");
     assert.deepEqual(seen, ["proposed", "approved", "done"]);
   });
 });
@@ -212,7 +212,7 @@ test("工具：自治回合 propose → proposed；update 能标 done", async ()
     const { service } = makeService();
     let source: MessageSource | undefined = { kind: "cron", taskId: "cron_x", taskName: "巡检" };
     const tool = createTaskTool({
-      botId: "leo",
+      botId: "amy",
       service,
       getCurrentSource: () => source,
     });
@@ -246,9 +246,9 @@ test("工具：自治回合 propose → proposed；update 能标 done", async ()
 test("工具护栏：不能改用户建的任务、不能把 running 改回 approved", async () => {
   await withTempHome(async () => {
     const { service } = makeService();
-    const tool = createTaskTool({ botId: "leo", service, getCurrentSource: () => ({ kind: "user" }) });
+    const tool = createTaskTool({ botId: "amy", service, getCurrentSource: () => ({ kind: "user" }) });
 
-    const userTask = service.create("leo", { description: "用户建的" });
+    const userTask = service.create("amy", { description: "用户建的" });
     const blocked = await execTool(tool, {
       action: "update",
       taskId: userTask.id,
@@ -260,7 +260,7 @@ test("工具护栏：不能改用户建的任务、不能把 running 改回 appr
       /用户建的|不能改/,
     );
 
-    const botTask = service.propose("leo", { description: "bot 提的" });
+    const botTask = service.propose("amy", { description: "bot 提的" });
     const badStatus = await execTool(tool, {
       action: "update",
       taskId: botTask.id,
@@ -274,10 +274,10 @@ test("工具护栏：不能改用户建的任务、不能把 running 改回 appr
 test("工具护栏：用户建的任务在执行中允许回报结果，但仍不能改内容", async () => {
   await withTempHome(async () => {
     const { service } = makeService();
-    const tool = createTaskTool({ botId: "leo", service, getCurrentSource: () => ({ kind: "user" }) });
+    const tool = createTaskTool({ botId: "amy", service, getCurrentSource: () => ({ kind: "user" }) });
 
-    const task = service.create("leo", { description: "用户建的" });
-    service.markRunning("leo", task.id);
+    const task = service.create("amy", { description: "用户建的" });
+    service.markRunning("amy", task.id);
 
     // 改内容依旧被拒（runner 只该回报结果）
     const content = await execTool(tool, {
@@ -287,7 +287,7 @@ test("工具护栏：用户建的任务在执行中允许回报结果，但仍�
       description: "偷偷改需求",
     });
     assert.equal((content.details as { ok: boolean }).ok, false);
-    assert.equal(service.get("leo", task.id)?.status, "running");
+    assert.equal(service.get("amy", task.id)?.status, "running");
 
     // 回报结果放行 —— 否则 runner 提示词第 2 条要求永远做不到
     const done = await execTool(tool, {
@@ -297,22 +297,22 @@ test("工具护栏：用户建的任务在执行中允许回报结果，但仍�
       note: "结论：已排查",
     });
     assert.equal((done.details as { ok: boolean }).ok, true);
-    assert.equal(service.get("leo", task.id)?.status, "done");
-    assert.equal(service.get("leo", task.id)?.note, "结论：已排查");
+    assert.equal(service.get("amy", task.id)?.status, "done");
+    assert.equal(service.get("amy", task.id)?.note, "结论：已排查");
   });
 });
 
 test("工具：reject 只能撤回自己提的 proposed", async () => {
   await withTempHome(async () => {
     const { service } = makeService();
-    const tool = createTaskTool({ botId: "leo", service, getCurrentSource: () => ({ kind: "user" }) });
+    const tool = createTaskTool({ botId: "amy", service, getCurrentSource: () => ({ kind: "user" }) });
 
-    const proposed = service.propose("leo", { description: "提案" });
+    const proposed = service.propose("amy", { description: "提案" });
     const ok = await execTool(tool, { action: "reject", taskId: proposed.id });
     assert.equal((ok.details as { ok: boolean }).ok, true);
-    assert.equal(service.get("leo", proposed.id)?.status, "rejected");
+    assert.equal(service.get("amy", proposed.id)?.status, "rejected");
 
-    const approved = service.create("leo", { description: "已入队" });
+    const approved = service.create("amy", { description: "已入队" });
     const bad = await execTool(tool, { action: "reject", taskId: approved.id });
     assert.equal((bad.details as { ok: boolean }).ok, false);
   });
@@ -321,28 +321,28 @@ test("工具：reject 只能撤回自己提的 proposed", async () => {
 test("重启后任务与 state 仍在", async () => {
   await withTempHome(() => {
     const { service } = makeService();
-    const t = service.create("leo", { description: "持久化", priority: "blocker" });
-    service.patchState("leo", { lastTurnEndAt: 123456, runnerDisabledReason: "queue-empty" });
+    const t = service.create("amy", { description: "持久化", priority: "blocker" });
+    service.patchState("amy", { lastTurnEndAt: 123456, runnerDisabledReason: "queue-empty" });
 
     const { service: again } = makeService();
-    const loaded = again.get("leo", t.id);
+    const loaded = again.get("amy", t.id);
     assert.equal(loaded?.description, "持久化");
     assert.equal(loaded?.priority, "blocker");
-    assert.equal(again.state("leo").lastTurnEndAt, 123456);
-    assert.equal(again.state("leo").runnerDisabledReason, "queue-empty");
+    assert.equal(again.state("amy").lastTurnEndAt, 123456);
+    assert.equal(again.state("amy").runnerDisabledReason, "queue-empty");
   });
 });
 
 test("旧数据（title + description 双字段）读成单字段正文", async () => {
   await withTempHome(() => {
-    const file = paths.botTasksFile("leo");
-    ensureDir(paths.botDir("leo"));
+    const file = paths.botTasksFile("amy");
+    ensureDir(paths.botDir("amy"));
     writeJsonFile(file, {
       version: 1,
       tasks: [
         {
           id: "task_legacy1",
-          bot_id: "leo",
+          bot_id: "amy",
           title: "补单元测试",
           description: "覆盖任务 runner 的闸门分支",
           source: { kind: "user" },
@@ -356,7 +356,7 @@ test("旧数据（title + description 双字段）读成单字段正文", async 
         },
         {
           id: "task_legacy2",
-          bot_id: "leo",
+          bot_id: "amy",
           title: "只有标题的旧数据",
           source: { kind: "user" },
           status: "approved",
@@ -371,9 +371,9 @@ test("旧数据（title + description 双字段）读成单字段正文", async 
     });
 
     const { service } = makeService();
-    const merged = service.get("leo", "task_legacy1");
+    const merged = service.get("amy", "task_legacy1");
     assert.equal(merged?.description, "补单元测试\n覆盖任务 runner 的闸门分支");
-    const titleOnly = service.get("leo", "task_legacy2");
+    const titleOnly = service.get("amy", "task_legacy2");
     assert.equal(titleOnly?.description, "只有标题的旧数据");
   });
 });
@@ -382,7 +382,7 @@ test("工具：用户在对话里让 Bot 拆解 → 来源算「用户」但正�
   await withTempHome(async () => {
     const { service } = makeService();
     const tool = createTaskTool({
-      botId: "leo",
+      botId: "amy",
       service,
       getCurrentSource: () => ({ kind: "user" }),
     });
@@ -391,7 +391,7 @@ test("工具：用户在对话里让 Bot 拆解 → 来源算「用户」但正�
     const task = (made.details as { task: { id: string; status: string } }).task;
     assert.equal(task.status, "approved");
 
-    const saved = service.get("leo", task.id)!;
+    const saved = service.get("amy", task.id)!;
     assert.deepEqual(saved.source, { kind: "user", byBot: true }, "徽标算用户（事是用户要的）");
 
     // 正文是 Bot 写的 → 允许它继续润色（否则谁也没法改）
@@ -402,11 +402,11 @@ test("工具：用户在对话里让 Bot 拆解 → 来源算「用户」但正�
       priority: "blocker",
     });
     assert.equal((edited.details as { ok: boolean }).ok, true);
-    assert.equal(service.get("leo", task.id)?.description, "润色后的描述");
+    assert.equal(service.get("amy", task.id)?.description, "润色后的描述");
 
     // 落盘 / 回读不能把它变成「用户亲手建」
     const { service: again } = makeService();
-    assert.deepEqual(again.get("leo", task.id)?.source, { kind: "user", byBot: true });
+    assert.deepEqual(again.get("amy", task.id)?.source, { kind: "user", byBot: true });
   });
 });
 
@@ -414,7 +414,7 @@ test("工具：飞书发来的回合也算用户发起（来源口径与界面�
   await withTempHome(async () => {
     const { service } = makeService();
     const tool = createTaskTool({
-      botId: "leo",
+      botId: "amy",
       service,
       getCurrentSource: () => ({
         kind: "channel",
@@ -425,7 +425,7 @@ test("工具：飞书发来的回合也算用户发起（来源口径与界面�
     });
     const made = await execTool(tool, { action: "propose", description: "飞书里让它拆的" });
     const id = (made.details as { task: { id: string } }).task.id;
-    assert.deepEqual(service.get("leo", id)?.source, { kind: "user", byBot: true });
+    assert.deepEqual(service.get("amy", id)?.source, { kind: "user", byBot: true });
   });
 });
 
@@ -433,12 +433,12 @@ test("工具：自治回合提的任务来源仍是 Bot 且不能改（护栏不
   await withTempHome(async () => {
     const { service } = makeService();
     const tool = createTaskTool({
-      botId: "leo",
+      botId: "amy",
       service,
       getCurrentSource: () => ({ kind: "cron", taskId: "cron_x", taskName: "巡检" }),
     });
     const made = await execTool(tool, { action: "propose", description: "巡检发现的问题" });
     const id = (made.details as { task: { id: string } }).task.id;
-    assert.deepEqual(service.get("leo", id)?.source, { kind: "bot" });
+    assert.deepEqual(service.get("amy", id)?.source, { kind: "bot" });
   });
 });

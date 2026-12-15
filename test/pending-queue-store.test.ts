@@ -83,8 +83,8 @@ test("入队即落盘；撤回落盘后该项消失", async () => {
   const pool = new QuietPool();
   const sched = new TurnScheduler(pool, { queueStore: store });
 
-  await sched.submit("cron", { botId: "leo", text: "first", source });
-  const res = await sched.submit("cron", { botId: "leo", text: "second", source });
+  await sched.submit("cron", { botId: "amy", text: "first", source });
+  const res = await sched.submit("cron", { botId: "amy", text: "second", source });
   assert.equal(res.queued, true);
 
   const saved = store.load();
@@ -92,7 +92,7 @@ test("入队即落盘；撤回落盘后该项消失", async () => {
   assert.equal(saved[0]!.input.text, "second");
   assert.equal(saved[0]!.ids.messageId, res.messageId);
 
-  assert.equal(sched.cancelPending("leo", res.messageId), true);
+  assert.equal(sched.cancelPending("amy", res.messageId), true);
   assert.equal(store.load().length, 0);
 });
 
@@ -102,14 +102,14 @@ test("出队开跑后落盘清空（已在跑的项不该被当成「排队中�
   const pool = new QuietPool();
   const sched = new TurnScheduler(pool, { queueStore: store });
 
-  await sched.submit("cron", { botId: "leo", text: "first", source });
-  await sched.submit("cron", { botId: "leo", text: "second", source });
+  await sched.submit("cron", { botId: "amy", text: "first", source });
+  await sched.submit("cron", { botId: "amy", text: "second", source });
   assert.equal(store.load().length, 1);
 
-  pool.runtimes.get("leo")!.finish();
+  pool.runtimes.get("amy")!.finish();
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(store.load().length, 0);
-  assert.equal(pool.runtimes.get("leo")!.sent.length, 2);
+  assert.equal(pool.runtimes.get("amy")!.sent.length, 2);
 });
 
 test("重启后 restorePending 把排队的消息接回来并接着跑", async () => {
@@ -119,8 +119,8 @@ test("重启后 restorePending 把排队的消息接回来并接着跑", async (
   // 第一个进程：入队后「被杀」（不再 finish）
   const pool1 = new QuietPool();
   const sched1 = new TurnScheduler(pool1, { queueStore: store });
-  await sched1.submit("cron", { botId: "leo", text: "first", source });
-  await sched1.submit("cron", { botId: "leo", text: "排队中", source });
+  await sched1.submit("cron", { botId: "amy", text: "first", source });
+  await sched1.submit("cron", { botId: "amy", text: "排队中", source });
   const pending = store.load();
   assert.equal(pending.length, 1);
 
@@ -131,9 +131,9 @@ test("重启后 restorePending 把排队的消息接回来并接着跑", async (
 
   // 新进程里没有回合在跑 → 恢复的项立即被 drain 取走开跑（队列随之清空）
   await new Promise((r) => setTimeout(r, 20));
-  assert.equal(pool2.runtimes.get("leo")!.sent.length, 1);
-  assert.equal(pool2.runtimes.get("leo")!.sent[0], "排队中");
-  assert.equal(sched2.queueLength("leo"), 0);
+  assert.equal(pool2.runtimes.get("amy")!.sent.length, 1);
+  assert.equal(pool2.runtimes.get("amy")!.sent[0], "排队中");
+  assert.equal(sched2.queueLength("amy"), 0);
   assert.equal(store.load().length, 0);
 });
 
@@ -150,8 +150,8 @@ test("超过 24h 的排队项不恢复（补跑旧消息等于服务中邪）", 
   const old = Date.now() - 25 * 3600_000;
   store.save([
     {
-      botId: "leo",
-      input: { botId: "leo", text: "两天前的补充", source },
+      botId: "amy",
+      input: { botId: "amy", text: "两天前的补充", source },
       ids: { messageId: "msg_old", turnId: "turn_old" },
       createdAt: old,
     },
@@ -160,5 +160,5 @@ test("超过 24h 的排队项不恢复（补跑旧消息等于服务中邪）", 
   const pool = new QuietPool();
   const sched = new TurnScheduler(pool, { queueStore: store });
   assert.equal(sched.restorePending(store.load()), 0);
-  assert.equal(sched.queueLength("leo"), 0);
+  assert.equal(sched.queueLength("amy"), 0);
 });

@@ -32,22 +32,6 @@ export const AMICREW_SHAPING_CUSTOM_TYPE = "amicrew.shaping";
 export const AMICREW_STEER_CANCELLED_CUSTOM_TYPE = "amicrew.steer.cancelled";
 
 /**
- * 历史遗留：产品名先后是 "mypy" → "mypi"，落盘的 customType 写作 `mypy.*` / `mypi.*`。
- * 改名后不再写入这些值，但读取旧会话文件时仍需识别，否则历史回合/消息会丢。
- *
- * 只在 host 侧（storage/index.ts 的读取路径）使用，**不**进入
- * `PI_USER_MESSAGE_CUSTOM_TYPES` 的 announce —— 见下面注释。
- */
-export const LEGACY_MESSAGE_CUSTOM_TYPE = "mypy.message";
-export const LEGACY_TURN_CUSTOM_TYPE = "mypy.turn";
-/** 上一代产品名（mypi）落盘的 customType —— 只读，用于读旧会话文件。 */
-export const LEGACY_MYPI_MESSAGE_CUSTOM_TYPE = "mypi.message";
-export const LEGACY_MYPI_TURN_CUSTOM_TYPE = "mypi.turn";
-export const LEGACY_MYPI_STEER_CUSTOM_TYPE = "mypi.steer";
-export const LEGACY_MYPI_STEER_CANCELLED_CUSTOM_TYPE = "mypi.steer.cancelled";
-export const LEGACY_MYPI_SHAPING_CUSTOM_TYPE = "mypi.shaping";
-
-/**
  * 用户输入的 customType —— 扩展据此认出「用户说的话」。
  *
  * amicrew 的用户输入不走 pi 的 `user` 消息，而是 `custom_message` entry
@@ -56,9 +40,5 @@ export const LEGACY_MYPI_SHAPING_CUSTOM_TYPE = "mypi.shaping";
  *
  * 通过环境变量announce，扩展自己决定要不要读：
  *   PI_USER_MESSAGE_CUSTOM_TYPES=amicrew.message
- *
- * **不带 legacy**：`mypy.*` 只是读旧会话文件时才需要认，而那是 host 侧的事
- * （`isMessageEntry` 仍然认，见 storage/index.ts）。announce 给的是「当前写盘
- * 用的类型」，把历史类型也塞进去只会让扩展为一个已经不存在的格式留分支。
  */
 export const AMICREW_USER_MESSAGE_CUSTOM_TYPES = AMICREW_MESSAGE_CUSTOM_TYPE;

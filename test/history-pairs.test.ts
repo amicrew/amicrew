@@ -27,7 +27,7 @@ import type { Message, Turn } from "../server/protocol/types.ts";
 function mkMessage(i: number, turnId?: string): Message {
   return {
     id: `msg_${i}`,
-    botId: "leo",
+    botId: "amy",
     sessionId: "s1",
     role: "user",
     source: { kind: "user" } as Message["source"],
@@ -40,7 +40,7 @@ function mkMessage(i: number, turnId?: string): Message {
 function mkTurn(i: number): Turn {
   return {
     id: `turn_${i}`,
-    botId: "leo",
+    botId: "amy",
     sessionId: "s1",
     inputMessageId: `msg_${i}`,
     status: "completed",
@@ -205,7 +205,7 @@ function writeSession(botId: string, sessionId: string, count: number): void {
 
 test("message.list：pairs 模式只返回最近 N 对，且带上过程", async () => {
   await withTempHome(async () => {
-    const botId = "leo";
+    const botId = "amy";
     writeSession(botId, "s1", 12);
 
     const registry = createRegistry({
@@ -234,7 +234,7 @@ test("message.list：pairs 模式只返回最近 N 对，且带上过程", async
 
 test("message.list：before 翻页拿到更早的对，且与首页不重不漏", async () => {
   await withTempHome(async () => {
-    const botId = "leo";
+    const botId = "amy";
     writeSession(botId, "s1", 12);
 
     const registry = createRegistry({
@@ -271,7 +271,7 @@ test("message.list：before 翻页拿到更早的对，且与首页不重不漏"
 
 test("message.list：不带 pairs 时行为不变（返回全部）", async () => {
   await withTempHome(async () => {
-    const botId = "leo";
+    const botId = "amy";
     writeSession(botId, "s1", 4);
 
     const registry = createRegistry({

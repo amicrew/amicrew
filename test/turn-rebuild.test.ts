@@ -45,7 +45,7 @@ function userMessage(turnId: string, text: string): Omit<SessionEntry, "id"> {
     customType: "amicrew.message",
     timestamp: new Date().toISOString(),
     content: text,
-    details: { botId: "leo", sessionId: "s1", messageId: `msg_${turnId}`, turnId, text },
+    details: { botId: "amy", sessionId: "s1", messageId: `msg_${turnId}`, turnId, text },
   };
 }
 
@@ -56,7 +56,7 @@ function shell(turnId: string, extra: Record<string, unknown> = {}): Omit<Sessio
     timestamp: new Date().toISOString(),
     data: {
       id: turnId,
-      botId: "leo",
+      botId: "amy",
       sessionId: "s1",
       inputMessageId: `msg_${turnId}`,
       createdAt: 1000,
@@ -91,7 +91,7 @@ function toolResult(toolCallId: string, text: string, durationMs: number): Omit<
 
 test("起点 running 壳 + 终态壳 = 一个回合，取终态", async () => {
   await withTempHome(async () => {
-    const w = makeWriter("leo", "s1");
+    const w = makeWriter("amy", "s1");
     w.write(userMessage("t1", "你好"));
     w.write(shell("t1", { status: "running" }));
     w.write(assistant([{ type: "text", text: "你好呀" }]));
@@ -100,7 +100,7 @@ test("起点 running 壳 + 终态壳 = 一个回合，取终态", async () => {
 
     const index = new SessionIndex();
     index.rebuild();
-    const turns = assembleTurns(index.branchEntries("leo", "s1"));
+    const turns = assembleTurns(index.branchEntries("amy", "s1"));
 
     assert.equal(turns.length, 1, "同一回合的两条壳要去重");
     assert.equal(turns[0]!.status, "completed");
@@ -110,7 +110,7 @@ test("起点 running 壳 + 终态壳 = 一个回合，取终态", async () => {
 
 test("只有 running 壳 → interrupted（进程被杀/重启）", async () => {
   await withTempHome(async () => {
-    const w = makeWriter("leo", "s1");
+    const w = makeWriter("amy", "s1");
     w.write(userMessage("t1", "跑到一半"));
     w.write(shell("t1", { status: "running" }));
     w.write(assistant([{ type: "thinking", thinking: "想想" }]));
@@ -119,7 +119,7 @@ test("只有 running 壳 → interrupted（进程被杀/重启）", async () => 
 
     const index = new SessionIndex();
     index.rebuild();
-    const [turn] = assembleTurns(index.branchEntries("leo", "s1"));
+    const [turn] = assembleTurns(index.branchEntries("amy", "s1"));
 
     assert.equal(turn!.status, "interrupted");
     assert.equal(turn!.error?.code, "INTERRUPTED");
@@ -134,21 +134,21 @@ test("只有 running 壳 → interrupted（进程被杀/重启）", async () => 
 
 test("实时快照在跑时，running 壳不被误判成 interrupted", async () => {
   await withTempHome(async () => {
-    const w = makeWriter("leo", "s1");
+    const w = makeWriter("amy", "s1");
     w.write(userMessage("t1", "正在跑"));
     w.write(shell("t1", { status: "running" }));
     w.close();
 
     const index = new SessionIndex();
     index.rebuild();
-    const [turn] = assembleTurns(index.branchEntries("leo", "s1"), { activeTurnId: "t1" });
+    const [turn] = assembleTurns(index.branchEntries("amy", "s1"), { activeTurnId: "t1" });
     assert.equal(turn!.status, "running");
   });
 });
 
 test("process 从 pi 的 message entry 重建（顺序 / seq / 耗时 / 结果）", async () => {
   await withTempHome(async () => {
-    const w = makeWriter("leo", "s1");
+    const w = makeWriter("amy", "s1");
     w.write(userMessage("t1", "跑个命令"));
     w.write(shell("t1", { status: "running" }));
     w.write(
@@ -165,7 +165,7 @@ test("process 从 pi 的 message entry 重建（顺序 / seq / 耗时 / 结果�
 
     const index = new SessionIndex();
     index.rebuild();
-    const [turn] = assembleTurns(index.branchEntries("leo", "s1"));
+    const [turn] = assembleTurns(index.branchEntries("amy", "s1"));
     const process = turn!.process ?? [];
 
     assert.deepEqual(
@@ -194,7 +194,7 @@ test("process 从 pi 的 message entry 重建（顺序 / seq / 耗时 / 结果�
 
 test("用量与请求次数从 assistant 消息累加", async () => {
   await withTempHome(async () => {
-    const w = makeWriter("leo", "s1");
+    const w = makeWriter("amy", "s1");
     w.write(userMessage("t1", "两轮"));
     w.write(shell("t1", { status: "running" }));
     w.write(
@@ -216,7 +216,7 @@ test("用量与请求次数从 assistant 消息累加", async () => {
 
     const index = new SessionIndex();
     index.rebuild();
-    const [turn] = assembleTurns(index.branchEntries("leo", "s1"));
+    const [turn] = assembleTurns(index.branchEntries("amy", "s1"));
 
     assert.equal(turn!.requests, 2);
     assert.equal(turn!.usage?.inputTokens, 30);
@@ -227,14 +227,14 @@ test("用量与请求次数从 assistant 消息累加", async () => {
 
 test("废弃分支（fork 后回退）不出现在当前分支里", async () => {
   await withTempHome(async () => {
-    const sf = new SessionFile(sessionFile("leo", "s1"));
+    const sf = new SessionFile(sessionFile("amy", "s1"));
     sf.append({
       id: "root",
       type: "custom_message",
       customType: "amicrew.message",
       timestamp: new Date().toISOString(),
       content: "起点",
-      details: { botId: "leo", sessionId: "s1", messageId: "msg_root", turnId: "t0", text: "起点" },
+      details: { botId: "amy", sessionId: "s1", messageId: "msg_root", turnId: "t0", text: "起点" },
     } as SessionEntry);
     // 分支 A（被放弃）
     sf.append({
@@ -256,10 +256,10 @@ test("废弃分支（fork 后回退）不出现在当前分支里", async () => 
 
     const index = new SessionIndex();
     index.rebuild();
-    const ids = index.branchEntries("leo", "s1").map((e) => e.id);
+    const ids = index.branchEntries("amy", "s1").map((e) => e.id);
     assert.deepEqual(ids, ["root", "b1"], "只跟 leaf 的 parentId 链");
 
-    const queried = index.query("leo", "s1").entries.map((e) => e.id);
+    const queried = index.query("amy", "s1").entries.map((e) => e.id);
     assert.deepEqual(queried, ["root", "b1"], "分页查询也要按分支过滤");
   });
 });

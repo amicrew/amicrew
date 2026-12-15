@@ -21,7 +21,7 @@ import { buildPromptPlan, SECTION_GLOBAL_PROMPT } from "../server/runtime/prompt
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOCS = path.join(REPO, "docs");
-const BOT = { id: "b1", name: "Leo", workspacePath: "/tmp/ws" } as const;
+const BOT = { id: "b1", name: "Amy", workspacePath: "/tmp/ws" } as const;
 
 /** 模板本体（`{{REPO_ROOT}}` 已替换成仓库绝对路径，已 trim —— 注入的就是它）。 */
 function template(): string {

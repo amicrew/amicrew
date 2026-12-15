@@ -22,7 +22,7 @@ function fakeService(calls: Call[]) {
   const task = (id: string): CronTask =>
     ({
       id,
-      botId: "leo",
+      botId: "amy",
       name: id,
       prompt: "p",
       schedule: { kind: "cron", expr: "*/10 * * * *", tz: "Asia/Shanghai" },
@@ -68,7 +68,7 @@ function fakeService(calls: Call[]) {
 async function run(source: MessageSource | undefined, args: Record<string, unknown>) {
   const calls: Call[] = [];
   const tool = createCronTool({
-    botId: "leo",
+    botId: "amy",
     service: fakeService(calls) as never,
     getCurrentSource: () => source,
   });

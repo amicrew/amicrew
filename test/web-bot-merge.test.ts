@@ -17,8 +17,8 @@ import type { Bot } from "../web/src/lib/rpc.ts";
 
 function bot(over: Partial<Bot> = {}): Bot {
   return {
-    id: "leo",
-    name: "Leo",
+    id: "amy",
+    name: "Amy",
     isPrimary: true,
     workspacePath: "/tmp/ws",
     skillIds: [],
@@ -56,13 +56,13 @@ test("bots/loaded：快照更新时采用快照（不顽固保留旧状态）", 
 });
 
 test("bots/loaded：快照更旧时，其余字段仍取快照的（只保留运行状态）", () => {
-  const known = bot({ status: "running", lastInputAt: 2000, name: "Leo" });
-  const snapshot = bot({ status: "completed", lastInputAt: 1000, name: "Leo改名了" });
+  const known = bot({ status: "running", lastInputAt: 2000, name: "Amy" });
+  const snapshot = bot({ status: "completed", lastInputAt: 1000, name: "Amy改名了" });
 
   const next = reducer(stateWith([known]), { type: "bots/loaded", bots: [snapshot] });
 
   assert.equal(next.bots[0]!.status, "running");
-  assert.equal(next.bots[0]!.name, "Leo改名了", "非状态字段应取快照");
+  assert.equal(next.bots[0]!.name, "Amy改名了", "非状态字段应取快照");
 });
 
 test("bots/loaded：没有已知记录时直接用快照", () => {
@@ -71,7 +71,7 @@ test("bots/loaded：没有已知记录时直接用快照", () => {
   const next = reducer(initialState, { type: "bots/loaded", bots: [snapshot] });
 
   assert.equal(next.bots[0]!.status, "completed");
-  assert.equal(next.currentBotId, "leo");
+  assert.equal(next.currentBotId, "amy");
 });
 
 test("bots/updated：更旧的整份 bot 同样不能打回 running", () => {
@@ -88,7 +88,7 @@ test("bots/patched：SSE 的 running 事件正常生效", () => {
 
   const next = reducer(stateWith([known]), {
     type: "bots/patched",
-    botId: "leo",
+    botId: "amy",
     patch: { status: "running", lastInputAt: 2000 },
   });
 

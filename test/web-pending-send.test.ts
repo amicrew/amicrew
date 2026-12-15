@@ -20,7 +20,7 @@ function pending(over: Partial<PendingSend> = {}): PendingSend {
   return {
     id: `local:${token}`,
     clientToken: token,
-    botId: "leo",
+    botId: "amy",
     text: "帮我做个网页",
     createdAt: 1000,
     ...over,
@@ -30,7 +30,7 @@ function pending(over: Partial<PendingSend> = {}): PendingSend {
 function userMessage(over: Partial<Message> = {}): Message {
   return {
     id: "msg-1",
-    botId: "leo",
+    botId: "amy",
     sessionId: "s1",
     role: "user",
     source: { kind: "user" },
@@ -40,9 +40,9 @@ function userMessage(over: Partial<Message> = {}): Message {
   };
 }
 
-/** 造一个「已经选中 leo」的初始状态。 */
+/** 造一个「已经选中 amy」的初始状态。 */
 function ready(over: Partial<AppState> = {}): AppState {
-  return { ...initialState, currentBotId: "leo", ...over };
+  return { ...initialState, currentBotId: "amy", ...over };
 }
 
 test("点发送 → 气泡立刻进列表", () => {

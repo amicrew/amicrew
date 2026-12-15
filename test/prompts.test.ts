@@ -17,7 +17,7 @@ import {
 } from "../server/runtime/prompts.ts";
 import { paths } from "../server/paths.ts";
 
-const BOT = { id: "b1", name: "Leo", workspacePath: "/tmp/ws" } as const;
+const BOT = { id: "b1", name: "Amy", workspacePath: "/tmp/ws" } as const;
 
 /** 写 settings.json（注入方式在全局配置里）。 */
 function writeSettings(home: string, value: unknown): void {
@@ -41,7 +41,7 @@ test("有内容的段按固定顺序注入", async () => {
     assert.equal(sections[SECTION_GLOBAL_PROMPT], "全局规则");
     assert.equal(sections[SECTION_USER_PROFILE], "用户画像");
     // 身份不再单独成段：名字 + 工作目录由代码补在 bot_prompt 段前面
-    assert.match(sections[SECTION_BOT_PROMPT]!, /^你是「Leo」/);
+    assert.match(sections[SECTION_BOT_PROMPT]!, /^你是「Amy」/);
     assert.match(sections[SECTION_BOT_PROMPT]!, /\/tmp\/ws/);
     assert.match(sections[SECTION_BOT_PROMPT]!, /Bot 规则$/);
   });
@@ -73,7 +73,7 @@ test("缺失或空文件不产生 section；bot_prompt 恒在（名称兜底）"
     assert.equal(sections[SECTION_GLOBAL_PROMPT], undefined);
     assert.equal(sections[SECTION_USER_PROFILE], undefined);
     // AGENT.md 空也要有名称 —— 模型至少得知道自己是谁、在哪个目录
-    assert.ok(sections[SECTION_BOT_PROMPT]!.includes("Leo"));
+    assert.ok(sections[SECTION_BOT_PROMPT]!.includes("Amy"));
   });
 });
 

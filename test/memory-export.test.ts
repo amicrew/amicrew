@@ -77,14 +77,14 @@ test("格式：时间戳带完整日期，用户与 Bot 各一段，多行原样
 
 test("追加到当日 txt：文件名是本地时区日期，正文剥掉前置时刻", async () => {
   await withTempHome(async () => {
-    const file = appendTurn("leo", { at: AT, userText: "[2026-11-29 09:14] 你好", answer: "在" }, { tz: TZ });
-    assert.equal(file, paths.sessionTxtFile("leo", DAY));
+    const file = appendTurn("amy", { at: AT, userText: "[2026-11-29 09:14] 你好", answer: "在" }, { tz: TZ });
+    assert.equal(file, paths.sessionTxtFile("amy", DAY));
     const body = read(file);
     assert.match(body, /^\[2026-11-29 09:14\] 用户：\n你好\n/);
     assert.ok(!body.includes("[2026-11-29 09:14] [2026-11-29 09:14]"), "不应双时间");
 
     // 第二次追加是「写第二段」而不是覆盖
-    appendTurn("leo", { at: AT + 60_000, userText: "再看一眼" }, { tz: TZ });
+    appendTurn("amy", { at: AT + 60_000, userText: "再看一眼" }, { tz: TZ });
     const again = read(file);
     assert.match(again, /再看一眼/);
     assert.match(again, /你好/, "第一段必须还在");
@@ -93,15 +93,15 @@ test("追加到当日 txt：文件名是本地时区日期，正文剥掉前置�
 
 test("独立会话（cron / 做梦）不导出", async () => {
   await withTempHome(async () => {
-    const file = appendTurn("leo", { at: AT, userText: "梦里的对话", answer: "梦里的答复" }, { ephemeral: true, tz: TZ });
+    const file = appendTurn("amy", { at: AT, userText: "梦里的对话", answer: "梦里的答复" }, { ephemeral: true, tz: TZ });
     assert.equal(file, undefined);
-    assert.equal(fs.existsSync(paths.sessionTxtFile("leo", DAY)), false);
+    assert.equal(fs.existsSync(paths.sessionTxtFile("amy", DAY)), false);
   });
 });
 
 test("已完成但空答复：只写 prompt 那一行", async () => {
   await withTempHome(async () => {
-    const file = appendTurn("leo", { at: AT, userText: "这一轮没说话", answer: "" }, { tz: TZ });
+    const file = appendTurn("amy", { at: AT, userText: "这一轮没说话", answer: "" }, { tz: TZ });
     const body = read(file);
     assert.match(body, /用户：\n这一轮没说话/);
     assert.ok(!body.includes("Bot："), "没有答复也没有结局标注时不该有 Bot 段");
@@ -117,7 +117,7 @@ test("来源不写死「用户」：定时任务 / 派发 / 留言各自标注",
     // Bot 名字取自 source 快照（重建路径没有名字表）；没快照才退回 id
     [{ kind: "note", fromBotId: "bot_x1", fromBotName: "Allen" }, "Bot「Allen」 留言"],
     [{ kind: "note", fromBotId: "bot_x1" }, "Bot「bot_x1」 留言"],
-    [{ kind: "note", fromBotId: "leo", taskName: "复盘" }, "定时任务「复盘」 留言"],
+    [{ kind: "note", fromBotId: "amy", taskName: "复盘" }, "定时任务「复盘」 留言"],
     [{ kind: "restart", reason: "x" }, "系统通知（重启）"],
     [
       { kind: "bot", role: "dispatch", fromBotId: "bot_x1", fromBotName: "Allen", dispatchId: "d1" },
@@ -166,9 +166,9 @@ test("失败 / 中断也要写进 txt（不能让人读成「做完了没说」�
 
 test("空白正文不产生文件（留言 / 空输入没有回合以外的东西）", async () => {
   await withTempHome(async () => {
-    const file = appendTurn("leo", { at: AT, userText: "  \n " }, { tz: TZ });
+    const file = appendTurn("amy", { at: AT, userText: "  \n " }, { tz: TZ });
     assert.equal(file, undefined);
-    assert.equal(fs.existsSync(paths.sessionTxtFile("leo", DAY)), false);
+    assert.equal(fs.existsSync(paths.sessionTxtFile("amy", DAY)), false);
   });
 });
 
@@ -196,7 +196,7 @@ function userMessage(turnId: string, text: string): SessionEntry {
     customType: "amicrew.message",
     timestamp: new Date(AT).toISOString(),
     content: text,
-    details: { botId: "leo", sessionId: "s1", messageId: `msg_${turnId}`, turnId, text },
+    details: { botId: "amy", sessionId: "s1", messageId: `msg_${turnId}`, turnId, text },
   } as SessionEntry;
 }
 
@@ -206,13 +206,13 @@ function shell(turnId: string, extra: Record<string, unknown>): SessionEntry {
     type: "custom",
     customType: "amicrew.turn",
     timestamp: new Date(AT).toISOString(),
-    data: { id: turnId, botId: "leo", sessionId: "s1", inputMessageId: `msg_${turnId}`, createdAt: AT, ...extra },
+    data: { id: turnId, botId: "amy", sessionId: "s1", inputMessageId: `msg_${turnId}`, createdAt: AT, ...extra },
   } as SessionEntry;
 }
 
 test("整日缺失重建：按时间正序，未收尾的壳标成中断", async () => {
   await withTempHome(async () => {
-    const w = makeWriter("leo", "s1");
+    const w = makeWriter("amy", "s1");
     w.write(userMessage("t1", "第一句"));
     w.write(shell("t1", { status: "running" }));
     w.write(shell("t1", { status: "completed", answer: "第一答", endedAt: AT + 5_000 }));
@@ -223,14 +223,14 @@ test("整日缺失重建：按时间正序，未收尾的壳标成中断", async
     const index = new SessionIndex();
     index.rebuild();
     const result = ensureDayTxt(
-      "leo",
+      "amy",
       DAY,
-      [{ sessionId: "s1", entries: index.branchEntries("leo", "s1") }],
+      [{ sessionId: "s1", entries: index.branchEntries("amy", "s1") }],
       { tz: TZ },
     );
     // t1 走完、t2 只留 running 壳 → 读侧推断为 interrupted，同样进原料
     assert.deepEqual(result, { written: true, entries: 2 });
-    const body = fs.readFileSync(paths.sessionTxtFile("leo", DAY), "utf8");
+    const body = fs.readFileSync(paths.sessionTxtFile("amy", DAY), "utf8");
     assert.match(body, /用户：\n第一句/);
     assert.match(body, /Bot：\n第一答/);
     assert.match(body, /用户：\n第二句/);
@@ -240,9 +240,9 @@ test("整日缺失重建：按时间正序，未收尾的壳标成中断", async
 
 test("整日重建：已存在就不动（不覆盖已有原料）", async () => {
   await withTempHome(async () => {
-    const original = appendTurn("leo", { at: AT, userText: "原样保留" }, { tz: TZ });
+    const original = appendTurn("amy", { at: AT, userText: "原样保留" }, { tz: TZ });
     const result = ensureDayTxt(
-      "leo",
+      "amy",
       DAY,
       [
         {
@@ -263,11 +263,11 @@ test("整日重建：已存在就不动（不覆盖已有原料）", async () =>
 
 test("txt 不会被当成会话索引进去（jsonl 才是真相）", async () => {
   await withTempHome(async () => {
-    appendTurn("leo", { at: AT, userText: "只有 txt" }, { tz: TZ });
+    appendTurn("amy", { at: AT, userText: "只有 txt" }, { tz: TZ });
     const index = new SessionIndex();
     index.rebuild();
     assert.deepEqual(
-      index.branchEntries("leo", DAY),
+      index.branchEntries("amy", DAY),
       [],
       `${DAY}.txt 不该被索引成会话`,
     );
@@ -294,8 +294,8 @@ async function runOneTurn(opts: { ephemeral?: boolean; text: string }): Promise<
   const { EventBus } = await import("../server/events/bus.ts");
   const { BotRuntime } = await import("../server/runtime/botRuntime.ts");
   const bot = {
-    id: "leo",
-    name: "Leo",
+    id: "amy",
+    name: "Amy",
     isPrimary: true,
     workspacePath: path.join(paths.root, "ws"),
     skillIds: [],
@@ -313,7 +313,7 @@ async function runOneTurn(opts: { ephemeral?: boolean; text: string }): Promise<
   const rt = await BotRuntime.create({
     bot,
     sessionId: opts.ephemeral ? "c_probe" : "s_probe",
-    ...(opts.ephemeral ? { sessionDir: paths.cronSessionsDir("leo"), ephemeral: true } : {}),
+    ...(opts.ephemeral ? { sessionDir: paths.cronSessionsDir("amy"), ephemeral: true } : {}),
     bus,
     onTurnFinished: () => done(),
   });
@@ -331,7 +331,7 @@ test(
   async () => {
     await withTempHome(async () => {
       await runOneTurn({ text: "主会话装配探针" });
-      const dir = paths.sessionsDir("leo");
+      const dir = paths.sessionsDir("amy");
       const txt = fs.readdirSync(dir).find((f) => f.endsWith(".txt"));
       assert.ok(txt, "主会话回合结束后应当出现当日 txt");
       const body = fs.readFileSync(path.join(dir, txt), "utf8");
@@ -347,7 +347,7 @@ test(
   async () => {
     await withTempHome(async () => {
       await runOneTurn({ text: "独立会话装配探针", ephemeral: true });
-      const dir = paths.sessionsDir("leo");
+      const dir = paths.sessionsDir("amy");
       const txt = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".txt")) : [];
       assert.deepEqual(txt, [], "独立会话不该写 sessions/*.txt");
     });

@@ -33,7 +33,7 @@ test("文件尚未落盘时 ensure 不占住索引 key", async () => {
     index.rebuild();
 
     // 轮转后：新 sessionId 已写进 bot.json，但文件还没落盘
-    const entry = index.ensure("leo", "s_rotated");
+    const entry = index.ensure("amy", "s_rotated");
     assert.equal(entry.placeholder, true);
     assert.equal(entry.locators.length, 0);
 
@@ -42,8 +42,8 @@ test("文件尚未落盘时 ensure 不占住索引 key", async () => {
     // 也没有幽灵会话出现在列表里
     assert.equal(index.listSessions().length, 0);
     // 查询读不到内容（而不是崩）
-    assert.equal(index.query("leo", "s_rotated").entries.length, 0);
-    assert.deepEqual(index.timestamps("leo", "s_rotated"), []);
+    assert.equal(index.query("amy", "s_rotated").entries.length, 0);
+    assert.deepEqual(index.timestamps("amy", "s_rotated"), []);
   });
 });
 
@@ -53,12 +53,12 @@ test("占位之后文件落盘 → 索引自动接上（无需重启）", async 
     index.rebuild();
 
     // 1) 真空窗：文件不存在，先被查询过一次
-    index.ensure("leo", "s_rotated");
-    index.timestamps("leo", "s_rotated");
+    index.ensure("amy", "s_rotated");
+    index.timestamps("amy", "s_rotated");
     index.listSessions();
 
     // 2) pi 落盘真实文件（文件名带时间戳前缀，路径 ≠ 占位路径）
-    const file = sessionPath("leo", "s_rotated");
+    const file = sessionPath("amy", "s_rotated");
     const sf = new SessionFile(file);
     for (let i = 0; i < 3; i++) {
       sf.append({ id: `e_${i}`, type: "custom_message", timestamp: 1_700_000_000_000 + i * 1000 });
@@ -72,8 +72,8 @@ test("占位之后文件落盘 → 索引自动接上（无需重启）", async 
     assert.equal(hit!.entryCount, 3);
     assert.equal(path.resolve(hit!.file), path.resolve(file), "必须指向真实文件，而不是占位路径");
 
-    assert.equal(index.query("leo", "s_rotated").entries.length, 3);
-    assert.equal(index.timestamps("leo", "s_rotated").length, 3);
+    assert.equal(index.query("amy", "s_rotated").entries.length, 3);
+    assert.equal(index.timestamps("amy", "s_rotated").length, 3);
   });
 });
 
@@ -83,22 +83,22 @@ test("索引指向的文件消失 → 自动改指真实文件（轮转自愈）
     index.rebuild();
 
     // 先有文件，建索引
-    const file = sessionPath("leo", "s_old");
+    const file = sessionPath("amy", "s_old");
     const sf = new SessionFile(file);
     sf.append({ id: "e_0", type: "custom_message", timestamp: 1_700_000_000_000 });
     sf.close();
     index.rescan();
-    assert.equal(index.query("leo", "s_old").entries.length, 1);
+    assert.equal(index.query("amy", "s_old").entries.length, 1);
 
     // 旧文件被删，同 sessionId 的新文件出现（不同时间戳前缀）
     fs.unlinkSync(file);
-    const file2 = path.join(paths.sessionsDir("leo"), `2026-01-02T00-00-00-000Z_s_old.jsonl`);
+    const file2 = path.join(paths.sessionsDir("amy"), `2026-01-02T00-00-00-000Z_s_old.jsonl`);
     const sf2 = new SessionFile(file2);
     sf2.append({ id: "e_1", type: "custom_message", timestamp: 1_700_000_100_000 });
     sf2.close();
 
-    index.refresh("leo", "s_old");
-    const q = index.query("leo", "s_old");
+    index.refresh("amy", "s_old");
+    const q = index.query("amy", "s_old");
     assert.equal(q.entries.length, 1);
     assert.equal(q.entries[0]!.id, "e_1");
   });
@@ -110,10 +110,10 @@ test("rescan 遇到路径不一致时重新索引（而不是跳过）", async (
     index.rebuild();
 
     // 手动塞一条「路径不对」的索引项（模拟历史遗留的脏状态）
-    const bogus = path.join(paths.sessionsDir("leo"), "s_x.jsonl");
-    index.ensure("leo", "s_x");
+    const bogus = path.join(paths.sessionsDir("amy"), "s_x.jsonl");
+    index.ensure("amy", "s_x");
     // 真实文件用的是带时间戳前缀的名字
-    const real = path.join(paths.sessionsDir("leo"), `2026-01-01T00-00-00-000Z_s_x.jsonl`);
+    const real = path.join(paths.sessionsDir("amy"), `2026-01-01T00-00-00-000Z_s_x.jsonl`);
     const sf = new SessionFile(real);
     sf.append({ id: "e_0", type: "custom_message", timestamp: 1_700_000_000_000 });
     sf.close();

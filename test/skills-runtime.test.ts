@@ -47,7 +47,7 @@ test("运行时：启用中的技能进 loader 清单", async () => {
   await withTempHome((home) => {
     writeSkill(home, "skills", "pdf-tools", "处理 PDF");
     const svc = new SkillService();
-    return loadSkills(home, svc, "leo").then((skills) => {
+    return loadSkills(home, svc, "amy").then((skills) => {
       assert.equal(skills.length, 1);
       assert.equal(skills[0]!.name, "pdf-tools");
     });
@@ -59,8 +59,8 @@ test("运行时：停用后不再出现在 loader 清单里（模型看不到它
     writeSkill(home, "skills", "pdf-tools", "处理 PDF");
     writeSkill(home, "skills", "excel-tools", "处理 Excel");
     const svc = new SkillService();
-    svc.setEnabled("pdf-tools", false, { botId: "leo" });
-    return loadSkills(home, svc, "leo").then((skills) => {
+    svc.setEnabled("pdf-tools", false, { botId: "amy" });
+    return loadSkills(home, svc, "amy").then((skills) => {
       const names = skills.map((s) => s.name);
       assert.ok(!names.includes("pdf-tools"), "停用的技能不该被加载");
       assert.ok(names.includes("excel-tools"), "其它技能不受影响");
@@ -70,14 +70,14 @@ test("运行时：停用后不再出现在 loader 清单里（模型看不到它
 
 test("运行时：Bot 专属技能只进该 Bot 的清单", async () => {
   await withTempHome((home) => {
-    writeSkill(home, path.join("bots", "leo", "skills"), "leo-only", "只有 Leo");
+    writeSkill(home, path.join("bots", "amy", "skills"), "amy-only", "只有 Amy");
     const svc = new SkillService();
     return Promise.all([
-      loadSkills(home, svc, "leo").then((skills) => {
-        assert.ok(skills.map((s) => s.name).includes("leo-only"));
+      loadSkills(home, svc, "amy").then((skills) => {
+        assert.ok(skills.map((s) => s.name).includes("amy-only"));
       }),
       loadSkills(home, svc, "livia").then((skills) => {
-        assert.ok(!skills.map((s) => s.name).includes("leo-only"), "别的 Bot 不该看到");
+        assert.ok(!skills.map((s) => s.name).includes("amy-only"), "别的 Bot 不该看到");
       }),
     ]);
   });
@@ -86,11 +86,11 @@ test("运行时：Bot 专属技能只进该 Bot 的清单", async () => {
 test("运行时：同名技能（全局 + Bot 专属）按路径过滤，禁用的那个不误伤另一个", async () => {
   await withTempHome((home) => {
     const globalFile = writeSkill(home, "skills", "shared", "全局版");
-    const botFile = writeSkill(home, path.join("bots", "leo", "skills"), "shared", "专属版");
+    const botFile = writeSkill(home, path.join("bots", "amy", "skills"), "shared", "专属版");
     const svc = new SkillService();
     // 停用「专属」那个（目录名相同，启停按 id 记 —— 专属优先覆盖全局）
-    svc.setEnabled("shared", false, { botId: "leo" });
-    return loadSkills(home, svc, "leo").then((skills) => {
+    svc.setEnabled("shared", false, { botId: "amy" });
+    return loadSkills(home, svc, "amy").then((skills) => {
       const paths = skills.map((s) => path.resolve(s.filePath));
       assert.ok(!paths.includes(path.resolve(botFile)), "被禁用的那个不该进清单");
       // 全局那个仍然可用（启停按 id，id 被专属占用 → 两者都受影响，这是有意的保守行为）

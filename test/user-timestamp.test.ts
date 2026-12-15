@@ -70,9 +70,6 @@ test("Bot 回复、工具结果、回合元数据一律不加", () => {
 test("用户消息的两种形态都算：role=user 与 customType=amicrew.message", () => {
   assert.equal(isUserAuthored({ role: "user" }), true);
   assert.equal(isUserAuthored({ role: "custom", customType: "amicrew.message" }), true);
-  // 历史遗留的 mypy.* / mypi.* 会话也要认（读旧会话时才会出现）
-  assert.equal(isUserAuthored({ role: "custom", customType: "mypi.message" }), true);
-  assert.equal(isUserAuthored({ role: "custom", customType: "mypy.message" }), true);
   assert.equal(isUserAuthored({ role: "custom", customType: "amicrew.turn" }), false);
   assert.equal(isUserAuthored({ role: "assistant" }), false);
 });

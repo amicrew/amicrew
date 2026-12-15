@@ -73,7 +73,7 @@ function setup() {
     startedAt: NOW,
     version: "test",
   });
-  const bot = bots.create({ name: "Leo", workspacePath: "/tmp/ws" });
+  const bot = bots.create({ name: "Amy", workspacePath: "/tmp/ws" });
   const other = bots.create({ name: "Other", workspacePath: "/tmp/ws2" });
   const ctx = { bus, requestId: 1 };
   return { bus, bots, registry, bot, other, ctx };

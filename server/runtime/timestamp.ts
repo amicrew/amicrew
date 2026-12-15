@@ -18,11 +18,7 @@
  * 在会话里 `role` 是 `"custom"` 而不是 `"user"`，见 storage/amicrewTypes.ts）。
  */
 import { systemTimezone, zonedParts } from "../cron/schedule.ts";
-import {
-  LEGACY_MESSAGE_CUSTOM_TYPE,
-  LEGACY_MYPI_MESSAGE_CUSTOM_TYPE,
-  AMICREW_MESSAGE_CUSTOM_TYPE,
-} from "../storage/amicrewTypes.ts";
+import { AMICREW_MESSAGE_CUSTOM_TYPE } from "../storage/amicrewTypes.ts";
 
 /** 注入只关心这几个字段 —— 用结构类型，免得把 pi 的整棵消息类型树拖进来。 */
 export type StampMessage = {
@@ -42,11 +38,7 @@ export function formatStamp(at: number, tz = systemTimezone()): string {
 export function isUserAuthored(m: StampMessage): boolean {
   if (m.role === "user") return true;
   if (m.role !== "custom") return false;
-  return (
-    m.customType === AMICREW_MESSAGE_CUSTOM_TYPE ||
-    m.customType === LEGACY_MYPI_MESSAGE_CUSTOM_TYPE ||
-    m.customType === LEGACY_MESSAGE_CUSTOM_TYPE
-  );
+  return m.customType === AMICREW_MESSAGE_CUSTOM_TYPE;
 }
 
 /**

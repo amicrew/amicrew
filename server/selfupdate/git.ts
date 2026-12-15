@@ -76,7 +76,7 @@ export function revParse(cwd: string, ref: string): string {
  * 把 `source` 分支快进合并到 `target` 分支。
  *
  * 只允许 `--ff-only`：
- * 目标分支上已经有新提交时**不做自动合并** —— 让 Leo 自己去解冲突，
+ * 目标分支上已经有新提交时**不做自动合并** —— 让 Amy 自己去解冲突，
  * 而不是让服务在重启前偷偷制造一个合并提交。
  */
 export function mergeInto(cwd: string, target: string, source: string): GitResult {

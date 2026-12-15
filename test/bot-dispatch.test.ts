@@ -254,7 +254,7 @@ test("工具 prompt：提交目标 bot 的回合（origin=bot，source 带派发
       kind: "bot",
       role: "dispatch",
       fromBotId: h.primaryId,
-      fromBotName: "Leo",
+      fromBotName: "Amy",
       dispatchId: details.dispatchId,
     });
   });

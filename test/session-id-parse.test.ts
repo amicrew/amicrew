@@ -6,9 +6,9 @@
  * 成因链：
  *   1. amicrew 的 sessionId 形如 `s_g9t7ciyn2oht`（**含下划线**）；
  *   2. `paths.parseSessionId` 用 `lastIndexOf("_")` 切 → 得到 `g9t7ciyn2oht`；
- *   3. `rescan()` 按错 id 建了 Map key `leo/g9t7ciyn2oht`；
- *   4. 而 bot.json 里是完整 id，`ensure("leo", "s_g9t7ciyn2oht")` 又按 `findSessionFile` 
- *      找到**同一个文件**，建了第二个 key `leo/s_g9t7ciyn2oht`；
+ *   3. `rescan()` 按错 id 建了 Map key `amy/g9t7ciyn2oht`；
+ *   4. 而 bot.json 里是完整 id，`ensure("amy", "s_g9t7ciyn2oht")` 又按 `findSessionFile` 
+ *      找到**同一个文件**，建了第二个 key `amy/s_g9t7ciyn2oht`；
  *   5. `message.list` 遍历 `listSessions()` → 同一个文件被遍历两次
  *      → 整份历史重复返回。
  *
@@ -62,14 +62,14 @@ test("parseSessionId 保留含下划线的 sessionId", () => {
 
 test("同一会话文件只枚举一次（ensure 与 rescan 不会撞出两条）", async () => {
   await withTempHome(async () => {
-    const file = seed("leo", "s_g9t7ciyn2oht", 3);
+    const file = seed("amy", "s_g9t7ciyn2oht", 3);
     const index = new SessionIndex();
 
     // 两条路径都走一遍：rescan（启动时）+ ensure（按 bot.json 的 sessionId 取）
     index.listSessions();
-    index.query("leo", "s_g9t7ciyn2oht");
+    index.query("amy", "s_g9t7ciyn2oht");
 
-    const sessions = index.listSessions().filter((s) => s.botId === "leo");
+    const sessions = index.listSessions().filter((s) => s.botId === "amy");
     assert.equal(sessions.length, 1, "同一个文件不能枚举两次");
     assert.equal(sessions[0]!.sessionId, "s_g9t7ciyn2oht");
     assert.equal(sessions[0]!.file, file);
@@ -78,28 +78,28 @@ test("同一会话文件只枚举一次（ensure 与 rescan 不会撞出两条�
 
 test("错 id 也不会让同一文件重复枚举（历史遗留的脏 key）", async () => {
   await withTempHome(async () => {
-    seed("leo", "s_g9t7ciyn2oht", 3);
+    seed("amy", "s_g9t7ciyn2oht", 3);
     const index = new SessionIndex();
     // 模拟旧代码的调用方式：先按「被吃掉前缀」的 id 查一次
-    index.query("leo", "g9t7ciyn2oht");
+    index.query("amy", "g9t7ciyn2oht");
     // 再按正确 id 查一次
-    index.query("leo", "s_g9t7ciyn2oht");
+    index.query("amy", "s_g9t7ciyn2oht");
 
-    const sessions = index.listSessions().filter((s) => s.botId === "leo");
+    const sessions = index.listSessions().filter((s) => s.botId === "amy");
     assert.equal(sessions.length, 1, "两个 key 指向同一个文件 → 只算一个会话");
   });
 });
 
 test("消息查询不重复（message.list 遍历会话列表的输入侧）", async () => {
   await withTempHome(async () => {
-    seed("leo", "s_g9t7ciyn2oht", 5);
+    seed("amy", "s_g9t7ciyn2oht", 5);
     const index = new SessionIndex();
-    index.query("leo", "s_g9t7ciyn2oht");
+    index.query("amy", "s_g9t7ciyn2oht");
 
     // 复刻 message.list 的做法：遍历 listSessions 逐个 query
     const messages = [];
-    for (const s of index.listSessions().filter((x) => x.botId === "leo")) {
-      const q = index.query("leo", s.sessionId, { types: ["custom_message"] });
+    for (const s of index.listSessions().filter((x) => x.botId === "amy")) {
+      const q = index.query("amy", s.sessionId, { types: ["custom_message"] });
       for (const e of q.entries) {
         const details = e.details as { messageId?: string } | undefined;
         if (details?.messageId) messages.push(details.messageId);
