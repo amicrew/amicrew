@@ -32,6 +32,8 @@ npm run serve
 
 Then open <http://127.0.0.1:5175>. The primary bot is created on first launch.
 
+**Connect a model** — open **Config › Models**, pick a provider from the list (43 built in) and paste its API key. If yours isn't there, add a custom endpoint (OpenAI- or Anthropic-compatible) at the bottom of the same page. Keys are written only to `~/.amicrew/auth.json` on your machine.
+
 **No sandbox** — bots run as you: they can read and write files, run commands. A deliberate trade-off — a partner that can't get its hands dirty isn't much help. Only connect model services and MCP servers you trust.
 
 ## Docs
