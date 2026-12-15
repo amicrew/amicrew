@@ -1,0 +1,53 @@
+# ~/.amicrew 目录布局（agentDir）
+
+路径统一定义在 `server/paths.ts`。测试用 `AMICREW_HOME` 覆盖，避免污染真实配置。
+
+## 顶层
+
+| 路径 | 作用 |
+|---|---|
+| `GLOBAL.md` | 全局提示词。**不能**叫 `SYSTEM.md`（会被 pi 当成自定义 system prompt 顶掉默认提示词）；缺失时按仓库根同名模板初始化 |
+| `USER.md` | 用户画像段 |
+| `auth.json` | 模型凭证 |
+| `models.json` / `models-store.json` | 自定义 provider 定义 / pi 的「已启用模型」 |
+| `settings.json` | 全局设置：`defaultThinkingLevel`、`continuity`、`globalPromptMode`、`shaping`（消息塑形：`enabled`、`budgetTokens`、`keepRatio`、`summaryPrompt`、`summaryMaxTokens`、`summaryModel`、`summaryThinking`、`summaryTimeoutMs`；每个请求读一次，缺省即默认值） |
+| `mcp.json` / `mcp-auth.json` | 全局 MCP 服务器（pi 原生读）/ 其认证缓存 |
+| `env.json` | 环境变量补丁（平铺字符串，启动时并进 `process.env`，已存在的不覆盖）。给 MCP 的 `${VAR}` 用 |
+| `skills/` / `skills.json` | 全局技能目录 / **禁用清单**（默认全启用） |
+| `skills-market.json` / `mcp-market.json` | 市场安装来源（与启停状态分开记：一个「从哪来」，一个「开不开」） |
+| `plugins.json` | pi 扩展清单（amicrew 的真相）；`settings.json.packages` 由它同步 |
+| `tinycompact.json` | 外部 tinycompact 扩展的残留配置（已从 amicrew 移除，文件可删） |
+| `quota.json` | 额度窗口状态，按 provider 分键（额度是账号级的） |
+| `idempotency.jsonl` | 幂等记录 |
+| `state/` | `last-good-commit.json`（自更新回滚点）、`restart-attempts.json`、`pending-restart.json`、`restart-recovery.json`、`instance.lock` |
+
+## 每个 Bot `bots/<botId>/`
+
+| 路径 | 作用 |
+|---|---|
+| `bot.json` | 配置（snake_case）：`model_id`、`thinking_level`、`workspace_path`、`channel`、`mcp_ids`、`cron_task_ids`、`session_id`、`status`、`last_input_at`、`last_duration_ms`。**没有 `identity`** —— 角色与规则在 `AGENT.md` |
+| `AGENT.md` | Bot 级提示词段。用**单数**（pi 只认复数 `AGENTS.md`） |
+| `MEMORY.md` / `memory-state.json` / `memory-backup/` | 长期记忆（两区）/ 提取游标与上次复盘结果 / 变更备份 |
+| `tasks.json` | 任务列表 + 运行时状态（`state.last_turn_end_at` 静默锚点、`state.runner_disabled_reason`） |
+| `skills/` / `mcp.json` | Bot 专属技能（同 id 覆盖全局）/ Bot 专属 MCP（不受 `mcp_ids` 白名单影响，由 loader 在 `session_start` 时合并） |
+| `sessions/` | 会话转录（JSONL，pi 格式，`<时间>_<sessionId>.jsonl`）+ 每日对话导出 `YYYY-MM-DD.chat.txt`（记忆原料）+ 每日主线摘要 `YYYY-MM-DD.summary.txt`（跨天复盘产物；索引只认 `.jsonl`） |
+| `cron/` | 定时任务**独立会话**转录（`c_<taskId>.jsonl`）。故意不放 `sessions/` —— 索引只扫那边，所以它不进主对话视图 |
+| `blobs/` | 附件索引 `_index.json`（名字 / MIME / 大小 / 落盘绝对路径）。附件本体在工作目录（老附件仍是 `<id>.bin`，索引有兼容读法） |
+| `feishu.json` | 飞书凭证（0600） |
+| `cron.json` / `cron_runs.jsonl` | 定时任务配置 / 执行记录（append-only） |
+| `bot_dispatches.jsonl` | Bot 派发记录（按**发起方**存） |
+| `last-chat.json` | 最近一次入站所在会话 —— 必须落盘，否则重启后回不了飞书 |
+
+## 工作目录（不在 agentDir 内）
+
+`bot.json` 的 `workspace_path`，缺省主 Bot 用 `os.homedir()`、新建 Bot 由创建时指定。
+附件落在这里、保持原文件名 —— 模型以它为家，人也直接能在编辑器里看到。
+
+## 会话转录里的 amicrew 条目
+
+pi 原生条目之外，amicrew 追加两类 `type: "custom"` 条目（**不进模型上下文**，只供界面展示）：
+
+- `amicrew.message` —— 渠道来源标注、`amicrew_message` 留言
+- `amicrew.steer` —— 连续对话插入当前回合的补充消息
+
+成对分页时 `amicrew.steer` **不能**当锚点，否则会把一对消息劈开。

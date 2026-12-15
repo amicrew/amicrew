@@ -1,0 +1,241 @@
+import { useEffect, useMemo, useState } from "react";
+import { useApp } from "../state/store";
+import type { Bot } from "../lib/rpc";
+import { NewBotDialog } from "./NewBotDialog";
+import s from "./sidebar.module.css";
+import shell from "./shell.module.css";
+
+/** 通知外层打开配置浮层。 */
+function openConfig(detail: { section?: string; botId?: string }): void {
+  window.dispatchEvent(new CustomEvent("amicrew:open-config", { detail }));
+}
+
+/**
+ * 已读水位（botId → 最后读到的消息时间戳），存 localStorage。
+ *
+ * 为什么放客户端而不是 bot.json：这是**这台设备上这个人**看到哪儿了，
+ * 不是 Bot 的属性；服务端只需给「每轮终答复的时间线」，减法在这边做。
+ */
+const READ_KEY = "amicrew:readAt";
+
+function loadReadAt(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem(READ_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, number> = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof value === "number" && Number.isFinite(value)) out[key] = value;
+    }
+    return out;
+  } catch {
+    // 存坏了就当没读过 —— 最多多显示几个未读，不能因此崩掉侧栏
+    return {};
+  }
+}
+
+function saveReadAt(next: Record<string, number>): void {
+  try {
+    window.localStorage.setItem(READ_KEY, JSON.stringify(next));
+  } catch {
+    // 隐私模式写不进去：本次会话内仍然生效
+  }
+}
+
+/** 左栏 —— 迁移自原型 .left。 */
+export function Sidebar() {
+  const { state, selectBot } = useApp();
+  const [newBotOpen, setNewBotOpen] = useState(false);
+  const [readAt, setReadAt] = useState<Record<string, number>>(loadReadAt);
+
+  /**
+   * 把「当前正在看的 Bot」标记为已读。
+   *
+   * 水位取主会话**最后一条消息时间**而不是 Date.now()：后者会把「切走之后
+   * 才到的回复」一并算成已读，角标就永远不亮。
+   */
+  useEffect(() => {
+    const botId = state.currentBotId;
+    if (!botId) return;
+    const at = state.inbox[botId]?.lastMessageAt;
+    if (at === undefined) return;
+    // 页面在后台时不算已读 —— 用户没看着屏幕
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    setReadAt((prev) => {
+      if ((prev[botId] ?? 0) >= at) return prev;
+      const next = { ...prev, [botId]: at };
+      saveReadAt(next);
+      return next;
+    });
+  }, [state.currentBotId, state.inbox]);
+
+  /** 仿 IM：谁刚有动静谁靠上（没有消息时间的排在后面，保持原有顺序）。 */
+  const ordered = useMemo(() => {
+    const stampOf = (bot: Bot): number =>
+      state.inbox[bot.id]?.lastMessageAt ?? bot.lastInputAt ?? 0;
+    return [...state.bots].sort((a, b) => stampOf(b) - stampOf(a));
+  }, [state.bots, state.inbox]);
+
+  return (
+    <aside className={shell.left}>
+      <div style={{ padding: "12px 10px 2px" }}>
+        <button
+          className={s.fitem}
+          type="button"
+          onClick={() => setNewBotOpen(true)}
+        >
+          <span className={s.ic}>＋</span>新建 Bot
+        </button>
+        <button
+          className={s.fitem}
+          type="button"
+          onClick={() => openConfig({ section: "models" })}
+        >
+          <span className={s.ic}>⚙</span>配置
+        </button>
+        <button
+          className={s.fitem}
+          type="button"
+          onClick={() => openConfig({ section: "usage" })}
+        >
+          <span className={s.ic}>▤</span>用量
+        </button>
+        <button
+          className={s.fitem}
+          type="button"
+          onClick={() => openConfig({ section: "dispatch" })}
+        >
+          <span className={s.ic}>⇄</span>派发
+        </button>
+      </div>
+
+      <div className={s.sep} />
+      <div className={s.label}>BOTS</div>
+
+      <div className={s.bots}>
+        {ordered.map((bot) => {
+          const active = bot.id === state.currentBotId;
+          const status = bot.status ?? "idle";
+          // 定时任务（独立会话）在跑 —— 它不写 bot.status，只能靠自己这一枚转圈
+          const spinning = (state.cronRunning[bot.id] ?? []).length > 0;
+          const dotCls =
+            status === "running"
+              ? s.dotRun
+              : status === "failed"
+                ? s.dotFail
+                : status === "completed"
+                  ? s.dotDone
+                  : s.dotIdle;
+          const statusText =
+            status === "running"
+              ? "运行中"
+              : status === "failed"
+                ? "失败"
+                : status === "completed"
+                  ? "完成"
+                  : "空闲";
+
+          // 角标 = 未读回复 + 待执行任务 + 待批提案
+          const entry = state.inbox[bot.id];
+          const unread = entry
+            ? entry.replyAts.filter((at) => at > (readAt[bot.id] ?? 0)).length
+            : 0;
+          const tasks = entry?.tasks ?? 0;
+          const proposals = entry?.proposals ?? 0;
+          const badge = unread + tasks + proposals;
+          const badgeTitle = [
+            unread > 0 ? `未读 ${unread}` : "",
+            tasks > 0 ? `任务 ${tasks}` : "",
+            proposals > 0 ? `提案 ${proposals}` : "",
+          ]
+            .filter(Boolean)
+            .join(" · ");
+
+          return (
+            <div
+              key={bot.id}
+              className={active ? `${s.bot} ${s.botOn}` : s.bot}
+              onClick={() => void selectBot(bot.id)}
+            >
+              <div className={s.avatarBox}>
+                <span className={s.bico}>{bot.icon ?? bot.name.slice(0, 1)}</span>
+                {/* 角标钉在头像左上角 —— 只在下拉列表里看，不抢名字的位置 */}
+                {badge > 0 ? (
+                  <span className={s.badge} title={badgeTitle}>
+                    {badge > 99 ? "99+" : badge}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className={s.main}>
+                <div className={s.r1}>
+                  <span className={s.nm}>{bot.name}</span>
+                  {spinning ? (
+                    <span className={s.spin} title="定时任务（独立会话）运行中" />
+                  ) : null}
+                  {bot.isPrimary ? <span className={s.star}>★</span> : null}
+                  {bot.tag ? <span className={s.tag}>{bot.tag}</span> : null}
+                  <span
+                    className={s.more}
+                    title="Bot 配置"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openConfig({ botId: bot.id, section: "base" });
+                    }}
+                  >
+                    ⋯
+                  </span>
+                </div>
+                {bot.lastPromptPreview ? (
+                  <div className={s.prompt}>{bot.lastPromptPreview}</div>
+                ) : null}
+                <div className={s.meta}>
+                  <span className={s.dot + " " + dotCls} />
+                  <span>{statusText}</span>
+                  {bot.lastInputAt ? (
+                    <>
+                      <span>·</span>
+                      <span>{formatTime(bot.lastInputAt)}</span>
+                    </>
+                  ) : null}
+                  {bot.lastDurationMs !== undefined ? (
+                    <>
+                      <span>·</span>
+                      <span>{formatDuration(bot.lastDurationMs)}</span>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+        {state.bots.length === 0 ? (
+          <div style={{ padding: "10px 11px", color: "var(--fg4)", fontSize: 12 }}>
+            暂无 Bot
+          </div>
+        ) : null}
+      </div>
+
+      {newBotOpen ? <NewBotDialog onClose={() => setNewBotOpen(false)} /> : null}
+    </aside>
+  );
+}
+
+export function formatTime(ts: number): string {
+  const d = new Date(ts);
+  const now = new Date();
+  const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  if (d.toDateString() === now.toDateString()) return hm;
+  return `${d.getMonth() + 1}-${d.getDate()} ${hm}`;
+}
+
+/** 用时格式化：45s / 1m30s（不足 1 秒才给毫秒）。秒数四舍五入到整数，避免出现 1m60s。 */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)}ms`;
+  const total = Math.round(ms / 1000);
+  if (total < 60) return `${total}s`;
+  const min = Math.floor(total / 60);
+  const sec = total % 60;
+  return sec === 0 ? `${min}m` : `${min}m${sec}s`;
+}

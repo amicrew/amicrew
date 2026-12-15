@@ -1,0 +1,127 @@
+/* 扩展交互弹窗 —— 扩展向用户提问时的模态框。 */
+
+.mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(21, 25, 32, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+}
+
+.card {
+  width: min(420px, calc(100vw - 32px));
+  background: var(--panel);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-md, 10px);
+  box-shadow: 0 12px 32px rgba(21, 25, 32, 0.16);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--fg);
+  flex: 1;
+}
+
+.badge {
+  font-size: 11px;
+  color: var(--accent-fg);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+.message {
+  font-size: 12.5px;
+  color: var(--fg2);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.option {
+  text-align: left;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: var(--fg);
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm, 6px);
+  cursor: pointer;
+}
+
+.option:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-fg);
+}
+
+.input {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  color: var(--fg);
+  background: var(--panel2);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-sm, 6px);
+  outline: none;
+}
+
+.input:focus {
+  border-color: var(--accent);
+}
+
+.foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.ghost,
+.primary {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  border-radius: var(--r-sm, 6px);
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.ghost {
+  background: var(--panel3);
+  color: var(--fg2);
+}
+
+.ghost:hover {
+  background: var(--panel4);
+  color: var(--fg);
+}
+
+.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.primary:hover {
+  background: var(--accent-h);
+}

@@ -1,0 +1,731 @@
+/* 中栏 —— 迁移自原型 .chead / .cfgbar / .composer 及通用控件 */
+
+.sp {
+  flex: 1;
+}
+
+/* ── 头部 ─────────────────────────────────────────────── */
+.chead {
+  height: 56px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 24px;
+  background: var(--panel);
+  flex: none;
+}
+
+.chead .t {
+  font-weight: 650;
+  font-size: 15px;
+  letter-spacing: -0.25px;
+  white-space: nowrap;
+}
+
+.chead .s {
+  color: var(--fg3);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.wd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--fg3);
+  white-space: nowrap;
+}
+
+.wd:hover {
+  color: var(--fg2);
+}
+
+/* ── 生效配置条 ──────────────────────────────────────── */
+.cfgbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 24px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  flex: none;
+}
+
+.cfgbar .lb {
+  font-size: 11px;
+  color: var(--fg4);
+  flex: none;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.cap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 99px;
+  border: 1px solid var(--line2);
+  background: var(--panel);
+  color: var(--fg2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.cap:hover {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.cap .v {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+/* 高亮：任务 / 提案 > 0（有活要干）。其余 tag 一律白底 —— 满屏彩色等于没重点。 */
+.capOn {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.capOn .v {
+  color: var(--accent-fg);
+}
+
+/* ── 消息流容器 ───────────────────────────────────────── */
+.stream {
+  flex: 1;
+  overflow: auto;
+  padding: 18px 28px 28px;
+}
+
+.sinner {
+  max-width: 1080px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ── 发送区 ───────────────────────────────────────────── */
+.composer {
+  border-top: 1px solid var(--line);
+  padding: 14px 28px 16px;
+  background: var(--panel);
+  position: relative;
+  flex: none;
+}
+
+/* 待发附件预览区（类名不要用 pending —— 本文件下面排队浮层也叫 .pending，
+   CSS module 里同名即合并，后定义的那条会把这里的布局整段覆盖掉） —— 在输入框**上方**，图片用缩略图（太小看不清内容就没意义了），
+   其余文件用卡片。两者都常驻直到发送或手动移除。 */
+.atch {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+
+.atch:empty {
+  display: none;
+}
+
+/* 图片缩略图：120px 方图，contain 不裁切（截图 / 二维码裁一刀就看不出来了） */
+.atchImg {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  flex: none;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-lg);
+  background: var(--panel3);
+  overflow: hidden;
+}
+
+.atchImg:hover {
+  border-color: var(--line3);
+}
+
+.atchImg img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.atchImgX {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  /* 缩略图内容不可预测（可能是白底截图），控件底必须自带对比度 */
+  background: var(--toast-bg);
+  color: var(--on-accent);
+  font-size: 13px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  opacity: 0.72;
+}
+
+.atchImg:hover .atchImgX,
+.atchImgX:focus-visible {
+  opacity: 1;
+}
+
+.atchImgX:hover {
+  background: var(--danger);
+}
+
+/* 非图片文件：卡片式展示，长文件名省略 */
+.atchFile {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 280px;
+  padding: 9px 6px 9px 11px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-lg);
+  background: var(--panel2);
+}
+
+.atchFile:hover {
+  border-color: var(--line3);
+}
+
+.atchIcon {
+  flex: none;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.atchMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.atchName {
+  font-size: 12px;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.atchSize {
+  font-size: 11px;
+  color: var(--fg3);
+}
+
+.atchX {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-xs);
+  color: var(--fg4);
+  font-size: 15px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+
+.atchX:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.cboxwrap {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-xl);
+  background: var(--panel);
+  padding: 9px 12px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.cboxwrap:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.plusbtn {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: var(--r);
+  border: 1px solid var(--line2);
+  background: var(--panel2);
+  color: var(--fg2);
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  line-height: 1;
+  margin-top: 1px;
+}
+
+.plusbtn:hover {
+  color: var(--accent-fg);
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.cbox {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 2px 0;
+  color: var(--fg);
+  outline: none;
+  /* 浏览器默认给 textarea 一圈边框 —— 未选中时那圈黑框就是它 */
+  border: none;
+  background: transparent;
+  resize: none;
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
+
+.cbox:empty::before {
+  content: attr(data-placeholder);
+  color: var(--fg3);
+  pointer-events: none;
+}
+
+.cbox:focus,
+.cbox:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border: none;
+}
+.cbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 11px;
+  flex-wrap: nowrap;
+}
+
+.cbar .sp {
+  flex: 1;
+  min-width: 0;
+}
+
+.cbar .hint {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+
+/* ── 通用按钮 ─────────────────────────────────────────── */
+.tbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: var(--r);
+  color: var(--fg2);
+  font-size: 12.5px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  flex: none;
+}
+
+.tbtn:hover {
+  background: var(--panel3);
+  color: var(--fg);
+}
+
+.tbtnOn {
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.tbtn .ic {
+  font-size: 12.5px;
+  color: var(--fg4);
+}
+
+.sel {
+  height: 32px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  padding: 0 9px;
+  background: var(--panel);
+  font-size: 12.5px;
+  color: var(--fg2);
+  outline: none;
+  flex: none;
+}
+
+.sel:hover {
+  border-color: var(--line3);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: var(--r);
+  border: 1px solid var(--line2);
+  color: var(--fg2);
+  background: var(--panel);
+  font-size: 12.5px;
+  white-space: nowrap;
+  box-shadow: var(--sh1);
+  flex: none;
+}
+
+.btn:hover {
+  border-color: var(--accent-line);
+  color: var(--accent-fg);
+  background: var(--accent-soft);
+}
+
+.btnPri {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
+  box-shadow: 0 1px 2px var(--accent-shadow);
+}
+
+.btnPri:hover {
+  background: var(--accent-h);
+  border-color: var(--accent-h);
+  color: var(--on-accent);
+}
+
+.btnDgr {
+  color: var(--danger);
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+  box-shadow: none;
+}
+
+.btnDgr:hover {
+  background: var(--danger-hover);
+  color: var(--danger);
+  border-color: var(--danger-line);
+}
+
+.btn[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.sendbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 18px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 1px 3px var(--accent-shadow);
+  flex: none;
+  white-space: nowrap;
+}
+
+.sendbtn:hover {
+  background: var(--accent-h);
+}
+
+.sendbtn[disabled] {
+  background: var(--btn-disabled-bg);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* ── 提示 ─────────────────────────────────────────────── */
+.hint {
+  color: var(--fg3);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.muted {
+  color: var(--fg3);
+}
+
+/* ── 模型选择 popover ──────────────────────────────────── */
+.pop {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  min-width: 290px;
+  max-width: 370px;
+  background: var(--panel);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh3);
+  overflow: hidden;
+}
+
+.pop .psearch {
+  padding: 9px;
+  border-bottom: 1px solid var(--line);
+}
+
+.pop .psearch input {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-sm);
+  font-size: 12.5px;
+  outline: none;
+  background: var(--panel);
+}
+
+.pop .psearch input:focus {
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.pop .plist {
+  max-height: 300px;
+  overflow: auto;
+  padding: 5px 0;
+}
+
+.pop .pgroup {
+  padding: 7px 13px 4px;
+  font-size: 10px;
+  color: var(--fg4);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.prow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 13px;
+  font-size: 13px;
+  color: var(--fg2);
+  cursor: pointer;
+}
+
+.prow:hover {
+  background: var(--panel3);
+}
+
+.prowOn {
+  color: var(--accent-fg);
+  font-weight: 600;
+  background: var(--accent-soft);
+}
+
+.prow .sp {
+  flex: 1;
+}
+
+.pop .pfoot {
+  border-top: 1px solid var(--line);
+  padding: 8px 13px;
+  font-size: 11.5px;
+  color: var(--fg3);
+  display: flex;
+  gap: 12px;
+  background: var(--panel2);
+}
+
+/* ── 状态徽标 / 圆点（对话头部与配置条共用）──────────────── */
+.pill {
+  font-size: 11px;
+  color: var(--fg3);
+  background: var(--panel3);
+  border-radius: 99px;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pillOn {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: var(--ok-line);
+}
+
+.pillWarn {
+  color: var(--warn);
+  background: var(--warn-soft);
+  border-color: var(--warn-line);
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  display: inline-block;
+  flex: none;
+}
+
+.dotRun {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.dotDone {
+  background: var(--ok-solid);
+}
+
+.dotIdle {
+  background: var(--idle-solid);
+}
+
+.dotFail {
+  background: var(--danger);
+}
+
+/* ── 排队消息（右下角浮层）────────────────────────────────
+ * 定位锚在 .streamWrap 上（不是 .stream —— 那是滚动容器，
+ * 绝对定位会跟着内容一起滚走）。
+ */
+.streamWrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pending {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  width: min(320px, 58%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  /* 浮层自身不吃鼠标事件（不挡正文选择），内部卡片再收回 */
+  pointer-events: none;
+  z-index: 5;
+}
+
+.pendingBox {
+  pointer-events: auto;
+  background: var(--panel);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh2);
+  padding: 6px 9px 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pendingSteerBox {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.pendingHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--fg3);
+  line-height: 1.4;
+}
+
+.pendingTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.pendingDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+  flex: none;
+}
+
+.pendingCount {
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--fg3);
+}
+
+.pendingItem {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--fg2);
+  min-width: 0;
+}
+
+.pendingItemSteer {
+  color: var(--accent-fg);
+}
+
+.pendingText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pendingAt {
+  flex: none;
+  font-size: 11px;
+  color: var(--fg4);
+  font-variant-numeric: tabular-nums;
+}
+
+.pendingX {
+  flex: none;
+  border: none;
+  background: none;
+  padding: 0 2px;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--fg4);
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.pendingX:hover:not(:disabled) {
+  color: var(--fg);
+  background: var(--panel4);
+}
+
+.pendingX:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+

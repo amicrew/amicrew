@@ -1,0 +1,61 @@
+# RPC 方法与事件主题
+
+传输：`POST /rpc/<method>`（JSON），事件走 SSE。方法名与相位登记在 `server/rpc/registry.ts`（单一来源），实现在 `server/rpc/methods.ts`。
+另有两个非 RPC 端点：`GET /events`（SSE）、`POST /upload?botId=<id>`（原始二进制 + `X-File-Name` 头，返回 `Attachment`）。
+
+## 已实现的方法域
+
+| 域 | 方法 | 用途 |
+|---|---|---|
+| auth | `auth.status` | 连接身份（本地服务，无登录） |
+| health | `health` | 健康检查 |
+| state | `state.snapshot`、`sync.since` | 全量快照 / 增量补事件（重连与重启后同步） |
+| bot | `bot.list` / `bot.get` / `bot.create` / `bot.update` / `bot.delete` / `bot.status` | 增删改查与工作状态。`create` 的 `prompt`、`update` 的 `patch.prompt` 写 `bots/<id>/AGENT.md`（**不是** bot.json 字段） |
+| inbox | `inbox.summary` | 侧栏聚合（一次拉全部 Bot）：`lastMessageAt`（按「最新动静」排序）、`replyAts`（主会话每轮**终答复**时间线，与客户端已读水位相减得未读）、`tasks`（approved + running）、`proposals`（待批）。只读主会话，定时任务独立会话不计入 |
+| message | `message.send`、`message.list` | 发消息（返回 `disposition`：`started` / `steer` / `queued`；`attachments: [{ref}]` 只传句柄）、按「对」分页取历史 |
+| turn | `turn.get` / `turn.abort` / `turn.steer` | 取回合、打断、插入补充 |
+| queue | `queue.list` / `queue.cancel` | 两套队列快照（已加入任务 / 下一轮排队）/ 撤回还没被模型看到的输入（`bucket` = `steer` / `next`） |
+| model | `model.list` / `model.default` | 模型清单、全局默认模型 |
+| prompt | `prompt.get` / `prompt.set` | 三个作用域（`global` / `user` / `bot`）的提示词读写。`global` 额外带 `mode`（`append` / `replace`，落 `settings.json`）；给别的 scope 传 `mode` 报 `INVALID_ARGUMENT` |
+| memory | `memory.get` / `memory.set` / `memory.setBudget` / `memory.history` / `memory.backup` | `MEMORY.md` 读写，全部 **Bot 级**。`get` 返回正文 + 预算 + 各区字数 + `memory-state` + 备份份数；`set` 与 `amicrew_memory` 同一写入路径（超预算报 `INVALID_ARGUMENT`，`details.usage` 带字数）；`setBudget` 夹取 500–8000 / 30–90% 并广播 `bot.updated`；`backup.name` 有白名单校验 |
+| task | `task.list` / `task.create` / `task.update` / `task.decide` / `task.retry` / `task.delete` | 任务管理。`list` 返回 `tasks` + `state` + `available` + `proposed`；`decide` 传 `approve`（缺省 true）+ `reason` |
+| settings | `settings.get` | 全局设置（含连续对话开关） |
+| shaping | `shaping.get` / `shaping.update` | 消息塑形配置（`settings.json` 的 `shaping` 段，**全局一份**）。`get` 同时返回 `defaults`（引擎里的默认值，「恢复默认」不必前端硬编码）；`update` 收 `{ patch }`，逐个校验（预算非负整数、比例 `(0,1)`、摘要长度 ≥200、摘要思考强度只能 `low/medium/high`、摘要模型必须在 `models.json` 里），非法报 `INVALID_ARGUMENT` 且**不落盘**。改完不用重启，下个请求生效 |
+| skill | `skill.list` / `skill.get` / `skill.save` / `skill.setEnabled` / `skill.delete` | 技能管理 |
+| skill.market | `skill.market.search` / `categories` / `detail` / `install` / `uninstall` | 技能市场（ModelScope） |
+| mcp | `mcp.list` / `mcp.get` / `mcp.save` / `mcp.setEnabled` / `mcp.remove` / `mcp.setBotServers` | MCP 服务器与 Bot 级范围。前五个可选传 `botId`：传了=读写该 Bot 的 `bots/<id>/mcp.json`；`mcp.list` 传了返回**生效列表**（每条带 `scope: global\|bot`） |
+| mcp.market | `mcp.market.search` / `categories` / `variants` / `install` / `uninstall` | MCP 市场（ModelScope）。`search` / `install` / `uninstall` 可选传 `botId`：传了=装到该 Bot 专属文件 |
+| channel | `channel.list` / `channel.configure` / `channel.setEnabled` / `channel.test` | 渠道（飞书） |
+| cron | `cron.list` / `cron.create` / `cron.update` / `cron.delete` / `cron.toggle` / `cron.runs` | 定时任务与运行记录 |
+| file | `file.tree` / `file.reveal` | `tree` 列一层（`path` 相对工作目录，`""` = 根）；`reveal` 在系统文件管理器打开该 Bot 工作目录（**只收 `botId`，不收路径**） |
+| usage | `usage.query` | 用量统计 |
+| ui | `ui.respond` | 扩展弹的 `ui.request` 回包 |
+
+## 已登记但未实现
+
+- `auth.login` / `auth.logout`
+- `file.read` / `file.stat`（右栏只用 `file.tree` / `file.reveal`）
+- `turn.stop`（用 `turn.abort`）、`turn.tool.result`
+- 记忆条目级：`memory.list` / `create` / `update` / `archive` / `restore` / `source`；`review.*`（v3）
+
+## 事件主题
+
+登记在 `server/protocol/topics.ts`：
+
+- Bot：`bot.created` / `bot.updated` / `bot.deleted` / `bot.status`
+- 派发：`bot.dispatch.started` / `bot.dispatch.completed`
+- 消息与回合：`message.created`、`message.updated`（目前只用于「已撤回」）、`turn.created` / `turn.started` / `turn.output.delta` / `turn.output.snapshot` / `turn.usage` / `turn.thinking` / `turn.tool.started` / `turn.tool.updated` / `turn.tool.ended` / `turn.completed` / `turn.failed` / `turn.aborted` / `turn.delivered`
+- 排队：`queue.updated`（全量快照，前端直接替换）
+- 任务：`task.changed`
+- 模型额度：`model.quota_exhausted`
+- 定时任务：`cron.task.created` / `cron.task.updated` / `cron.task.deleted` / `cron.run.started` / `cron.run.completed`
+- 文件：`file.changed`
+- 系统：`usage.updated`、`notice`、`heartbeat`、`presence.updated`、`sync.required`
+- 扩展交互：`ui.request`
+- v3 预留：`memory.entry.*`、`review.batch.ready`、`review.item.updated`
+
+终态事件（`turn.completed` / `turn.failed` / `turn.aborted`）的 data 除 `turn` 快照外还带 `source`（本回合的输入来源，`MessageSource`）—— 前端据此判断这一轮是不是用户自己发起的（完成提示只对 `user` / `channel` 响）。
+
+## 内存缓冲区注意
+
+前端具名事件表（`web/src/lib/events.ts`）必须登记每个要处理的 topic —— 漏登记会静默丢弃，界面不刷新（曾漏过 `model.resume.*` 与 `bot.dispatch.*`、`task.changed`）。

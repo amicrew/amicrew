@@ -1,0 +1,60 @@
+/**
+ * 内置技能模板 —— 仓库 `skills/<name>/SKILL.md` 是模板，`~/.amicrew/skills/<name>/` 是落地位置。
+ *
+ * 为什么走「模板 + 缺失才复制」（照 `prompts/store.ts` 的 `GLOBAL.md` 手法）：
+ *   - 技能内容用户可读可改，不能写死在代码里；
+ *   - **已存在一律不动** —— 用户改过的版本永远优先，升级不会覆盖人家的调整。
+ *
+ * 只管全局技能目录：pi 的默认发现路径就是 `<agentDir>/skills/`，且技能过滤走
+ * 「启用清单」而不是白名单（见 `skills/service.ts`），所以放进去全 Bot 自动继承。
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { ensureDir, paths, writeFileAtomic } from "../paths.ts";
+
+/** 仓库根：本文件位于 `<repo>/server/skills/templates.ts`。 */
+function repoRoot(): string {
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+}
+
+/** 内置技能清单（目录名 = 技能名）。
+ *
+ * 目前为空：原来的 `amicrew_dream`（每日记忆整理）已搬进程序 ——
+ * 记忆复盘由「当天第一条消息」触发（见 `server/memory/rollover.ts`），不再需要技能，
+ * 也不再需要专门的定时任务。机制留着，以后再有内置技能直接名字丢进来。
+ */
+export const BUILTIN_SKILLS: readonly string[] = [];
+
+/** 读仓库里的技能模板；缺失返回 undefined（删掉模板不该让启动失败）。 */
+export function skillTemplate(name: string): string | undefined {
+  try {
+    return fs.readFileSync(path.join(repoRoot(), "skills", name, "SKILL.md"), "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+/** 该技能在 `~/.amicrew/skills/` 下的落地路径。 */
+export function globalSkillFile(name: string): string {
+  return path.join(paths.globalSkillsDir, name, "SKILL.md");
+}
+
+/**
+ * 缺失才复制。
+ *
+ * @returns 本次新建的技能名（用于启动日志；已存在的不在列表里）
+ */
+export function ensureBuiltinSkills(): string[] {
+  const created: string[] = [];
+  for (const name of BUILTIN_SKILLS) {
+    const target = globalSkillFile(name);
+    if (fs.existsSync(target)) continue;
+    const template = skillTemplate(name);
+    if (template === undefined) continue;
+    ensureDir(path.dirname(target));
+    writeFileAtomic(target, template);
+    created.push(name);
+  }
+  return created;
+}

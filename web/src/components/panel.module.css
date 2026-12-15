@@ -1,0 +1,194 @@
+/* 右栏与浮层 —— 迁移自原型 .rhead / .tree / .layer / .modal / .toast */
+
+.rhead {
+  height: 42px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  font-size: 12.5px;
+  color: var(--fg2);
+  font-weight: 600;
+  flex: none;
+  gap: 8px;
+}
+
+.rhead .sp {
+  flex: 1;
+}
+
+/* 路径较长的占位：截断而不换行，完整值放 title。
+   点一下 = 在文件管理器里打开 —— 所以是个按钮，但长得像一行地址。 */
+.rheadPathBtn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  /* 按钮默认样式清掉，别把一行地址变成一坨控件 */
+  padding: 3px 5px;
+  margin: 0 0 0 -5px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rheadPathBtn:hover:not(:disabled) {
+  background: var(--panel3);
+  color: var(--fg);
+  text-decoration: underline;
+}
+
+.rheadPathBtn:disabled {
+  cursor: default;
+}
+
+/* 图标按钮：正方形、不带文字（刷新 / 收起）。 */
+.iconBtn {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+  background: var(--panel3);
+  color: var(--fg2);
+  padding: 0;
+}
+
+.iconBtn:hover {
+  background: var(--panel4);
+  color: var(--fg);
+}
+
+/* ── 文件树 ────────────────────────────────────────────── */
+.node {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px 3px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  border-radius: var(--r-xs);
+  cursor: pointer;
+}
+
+.node:hover {
+  background: var(--panel3);
+}
+
+.nodeBroken {
+  color: var(--fg3);
+  cursor: default;
+  text-decoration: line-through;
+}
+
+.caret {
+  width: 9px;
+  flex: none;
+  font-size: 9px;
+  color: var(--fg3);
+}
+
+.nodeIcon {
+  flex: none;
+  font-size: 11px;
+  line-height: 1;
+  filter: grayscale(0.25);
+}
+
+.nodeName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nodeSize {
+  flex: none;
+  color: var(--fg3);
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+}
+
+.treeEmpty {
+  color: var(--fg3);
+  font-size: 11.5px;
+  padding: 3px 8px;
+}
+
+.tree {
+  overflow: auto;
+  padding: 10px 12px;
+  flex: 1;
+  font-size: 12.5px;
+  color: var(--fg2);
+}
+
+.tree code {
+  background: var(--panel3);
+  border-radius: var(--r-xs);
+  padding: 1px 5px;
+  font: 11.5px var(--font-mono);
+}
+
+.btnSmGh {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+  background: var(--panel3);
+  color: var(--fg2);
+}
+
+.btnSmGh:hover {
+  background: var(--panel4);
+  color: var(--fg);
+}
+
+.hint {
+  color: var(--fg3);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* ── toast ─────────────────────────────────────────────── */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 30px;
+  transform: translateX(-50%) translateY(8px);
+  background: var(--toast-bg);
+  color: var(--on-accent);
+  padding: 10px 16px;
+  border-radius: var(--r-lg);
+  font-size: 12.5px;
+  opacity: 0;
+  pointer-events: none;
+  transition: 0.18s;
+  z-index: 400;
+  box-shadow: var(--sh3);
+  max-width: 70vw;
+}
+
+.toastShow {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.toastError {
+  background: var(--danger);
+}

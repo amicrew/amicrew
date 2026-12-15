@@ -1,0 +1,410 @@
+/* 任务列表面板 —— Bot 配置 › 任务。 */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.head h2 {
+  font-size: 17px;
+  margin: 0 0 5px;
+  letter-spacing: -0.3px;
+  font-weight: 650;
+}
+
+.sub {
+  color: var(--fg3);
+  font-size: 12.5px;
+  line-height: 1.6;
+  max-width: 640px;
+}
+
+.headActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--fg3);
+  cursor: pointer;
+}
+
+.primary {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #fff;
+  border-radius: 7px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ── 顶部状态条：回答「为什么没在跑」 ─────────────────────────── */
+.statusBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--fg3);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 14px;
+}
+
+.statusStrong {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+/* runner 状态要一眼看出「在跑 / 没在跑」，不能和旁边的灰字混在一起。 */
+.statusOn,
+.statusOff {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.statusOn {
+  color: var(--ok);
+}
+
+.statusOff {
+  color: var(--fg3);
+}
+
+.statusOn::before,
+.statusOff::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.sep {
+  color: var(--line);
+}
+
+.warn {
+  color: #d68400;
+}
+
+.muted {
+  color: var(--fg3);
+}
+
+/* ── 列表 ─────────────────────────────────────────────────────── */
+.table {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+}
+
+.row {
+  display: grid;
+  grid-template-columns:
+    104px minmax(200px, 2.2fr) minmax(110px, 1fr) 64px 108px 78px 78px 132px;
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+.row:hover {
+  background: var(--panel3);
+}
+
+/* 表头与列表同底色（白），靠 row 的 border-bottom 分隔 —— 不再用灰底。 */
+.rowHead {
+  background: var(--panel);
+  color: var(--fg3);
+  font-size: 11.5px;
+  text-transform: none;
+  font-weight: 600;
+}
+
+.rowHead:hover {
+  background: var(--panel);
+}
+
+/* 窄屏：横向滚动，不拆列（拆了就看不出一行对应关系） */
+@media (max-width: 1080px) {
+  .table {
+    overflow-x: auto;
+  }
+
+  .row {
+    min-width: 1000px;
+  }
+}
+
+/* 任务 id：等宽 + 可点选（排查 / 让 Bot 按 id 操作都要拄它） */
+.cellId {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--fg3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+
+.cellTitle {
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg);
+  font-weight: 550;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.note {
+  margin-top: 3px;
+  color: #2f855a;
+  line-height: 1.5;
+}
+
+.error {
+  margin-top: 3px;
+  color: #c0392b;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.prio {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  color: var(--fg3);
+}
+
+.prio[data-p="blocker"] {
+  border-color: #c0392b;
+  color: #c0392b;
+}
+
+.prio[data-p="backlog"] {
+  border-color: var(--line);
+  color: var(--fg3);
+}
+
+.cellMuted {
+  color: var(--fg3);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.badge {
+  display: inline-block;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--panel3);
+  border: 1px solid var(--line);
+  color: var(--fg3);
+}
+
+.status {
+  display: inline-block;
+  font-size: 11.5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  color: var(--fg2);
+}
+
+.status[data-st="proposed"] {
+  border-color: #d68400;
+  color: #d68400;
+}
+
+.status[data-st="approved"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.status[data-st="running"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.status[data-st="done"] {
+  border-color: #2f855a;
+  color: #2f855a;
+}
+
+.status[data-st="failed"] {
+  border-color: #c0392b;
+  color: #c0392b;
+}
+
+.status[data-st="rejected"] {
+  opacity: 0.7;
+}
+
+.attempts {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--fg3);
+}
+
+.cellActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cellActions button {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--fg2);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cellActions button:hover {
+  background: var(--panel3);
+}
+
+.cellActions .ok {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.cellActions .danger {
+  color: var(--danger);
+}
+
+.empty {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--fg3);
+  font-size: 12.5px;
+  border: 1px dashed var(--line);
+  border-radius: 9px;
+  line-height: 1.7;
+}
+
+/* ── 新建弹窗 ─────────────────────────────────────────────────── */
+.mask {
+  position: fixed;
+  inset: 0;
+  background: var(--mask-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+}
+
+.dialog {
+  width: min(520px, calc(100vw - 48px));
+  background: var(--panel);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-xl);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: var(--sh3);
+}
+
+.dialog h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--fg3);
+}
+
+.field input,
+.field textarea,
+.field select {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 9px;
+  font-size: 13px;
+  color: var(--fg);
+  background: var(--panel);
+  font-family: inherit;
+  resize: vertical;
+}
+
+.field input:focus,
+.field textarea:focus,
+.field select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.dialogActions button {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--fg2);
+  border-radius: 7px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.dialogActions .primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}

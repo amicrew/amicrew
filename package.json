@@ -1,0 +1,32 @@
+{
+  "name": "amicrew",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "amicrew — 自建 AI Agent，多 Bot 编排 + 飞书渠道",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "amicrew": "./server/index.ts"
+  },
+  "scripts": {
+    "serve": "node server/index.ts serve",
+    "supervisor": "node scripts/supervisor.mjs",
+    "dev": "node --watch server/index.ts serve",
+    "test": "node --test test/*.test.ts",
+    "web:dev": "npm --prefix web run dev",
+    "web:build": "npm --prefix web run build",
+    "web:typecheck": "npm --prefix web run typecheck"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.7.0"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "^1.8.0",
+    "@earendil-works/pi-coding-agent": "^1.8.0",
+    "@larksuiteoapi/node-sdk": "^1.76.0",
+    "croner": "^11.0.1"
+  }
+}

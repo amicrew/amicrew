@@ -1,0 +1,244 @@
+/* 左栏 —— 迁移自原型 .fitem / .bot / .dot 等 */
+
+.sp {
+  flex: 1;
+}
+
+.fitem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: var(--r);
+  color: var(--fg2);
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.fitem:hover {
+  background: var(--panel3);
+  color: var(--fg);
+}
+
+.fitem .ic {
+  width: 18px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--fg3);
+}
+
+.fitem:hover .ic {
+  color: var(--fg2);
+}
+
+.fitem .badge {
+  margin-left: auto;
+  background: var(--warn);
+  color: var(--on-accent);
+  font-size: 10.5px;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 99px;
+  display: grid;
+  place-items: center;
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.sep {
+  height: 1px;
+  background: var(--line);
+  margin: 10px 14px;
+}
+
+.label {
+  padding: 10px 18px 6px;
+  font-size: 10.5px;
+  color: var(--fg4);
+  letter-spacing: 0.1em;
+  font-weight: 700;
+}
+
+.bots {
+  overflow: auto;
+  padding: 0 10px 14px;
+  flex: 1;
+}
+
+.bot {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--r-lg);
+  cursor: pointer;
+  border: 1px solid transparent;
+  margin-bottom: 2px;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+/* 头像本体的定位容器 —— 角标要钉在它左上角 */
+.bot .avatarBox {
+  position: relative;
+  flex: none;
+}
+
+/* 右侧内容列：宽度不够时省略号从这儿生效 */
+.bot .main {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 角标：未读 + 任务 + 提案的总数，头像左上角 */
+.bot .badge {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--panel);
+  pointer-events: none;
+}
+
+.bot:hover {
+  background: var(--panel2);
+  border-color: var(--line);
+}
+
+.botOn {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+.bot .r1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bot .bico {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--panel3);
+  color: var(--fg2);
+  display: grid;
+  place-items: center;
+  font-size: 19px;
+  font-weight: 700;
+  flex: none;
+  border: 1px solid var(--line);
+}
+
+.botOn .bico {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+
+.bot .nm {
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: -0.1px;
+}
+
+.bot .star {
+  color: var(--star);
+  font-size: 12px;
+}
+
+.bot .tag {
+  font-size: 10.5px;
+  color: var(--fg3);
+  background: var(--panel3);
+  border-radius: var(--r-xs);
+  padding: 1px 6px;
+}
+
+.bot .prompt {
+  color: var(--fg2);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 2px;
+}
+
+.bot .meta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--fg4);
+  margin-top: 4px;
+}
+
+.bot .more {
+  margin-left: auto;
+  opacity: 0;
+  color: var(--fg3);
+  padding: 0 4px;
+  border-radius: var(--r-xs);
+}
+
+.bot:hover .more {
+  opacity: 1;
+}
+
+.bot .more:hover {
+  background: var(--panel3);
+  color: var(--fg);
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  display: inline-block;
+  flex: none;
+}
+
+.dotRun {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.dotDone {
+  background: var(--ok-solid);
+}
+
+.dotIdle {
+  background: var(--idle-solid);
+}
+
+.dotFail {
+  background: var(--danger);
+}
+
+/* 定时任务（独立会话）运行中 —— 与主会话的 dot 并列的第二个标识。
+   独立会话不写 bot.status，所以它只能靠自己这一枚。 */
+.spin {
+  flex: 0 0 auto;
+  width: 11px;
+  height: 11px;
+  border-radius: 99px;
+  border: 1.5px solid var(--line2);
+  border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

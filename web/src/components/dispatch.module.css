@@ -1,0 +1,182 @@
+/* 派发记录页 —— 主 bot → 子 bot 的派发流水（只读）。 */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.head h2 {
+  font-size: 17px;
+  margin: 0 0 5px;
+  letter-spacing: -0.3px;
+  font-weight: 650;
+}
+
+.sub {
+  color: var(--fg3);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.sp {
+  flex: 1;
+}
+
+.filter {
+  height: 28px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line2);
+  background: var(--panel);
+  color: var(--fg2);
+  font-size: 12px;
+  padding: 0 8px;
+  outline: none;
+}
+
+.reload {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line2);
+  background: var(--panel);
+  color: var(--fg2);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.reload:hover {
+  border-color: var(--accent-line);
+  color: var(--accent-fg);
+  background: var(--accent-soft);
+}
+
+.tableWrap {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh1);
+  overflow: hidden;
+}
+
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.tbl th {
+  text-align: left;
+  color: var(--fg3);
+  font-weight: 600;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel2);
+  white-space: nowrap;
+}
+
+.tbl td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg2);
+  vertical-align: top;
+}
+
+.tbl tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.tbl tbody tr:hover td {
+  background: var(--panel2);
+}
+
+.time {
+  white-space: nowrap;
+  color: var(--fg3);
+}
+
+.route {
+  white-space: nowrap;
+}
+
+.arrow {
+  color: var(--fg4);
+}
+
+.strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.prompt {
+  max-width: 460px;
+  word-break: break-word;
+  white-space: pre-wrap;
+  color: var(--fg);
+}
+
+.result {
+  margin-top: 4px;
+  max-width: 460px;
+  word-break: break-word;
+  white-space: pre-wrap;
+  color: var(--fg3);
+  font-size: 12px;
+}
+
+.run {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.queued {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.ok {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.bad {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.warn {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.loading {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  font-size: 11.5px;
+  color: var(--fg4);
+}
+
+.empty {
+  padding: 48px 20px;
+  text-align: center;
+  color: var(--fg3);
+  font-size: 13px;
+  line-height: 1.8;
+  border: 1px dashed var(--line2);
+  border-radius: var(--r-lg);
+}
+
+.emptyIcon {
+  font-size: 26px;
+  margin-bottom: 10px;
+  opacity: 0.5;
+}

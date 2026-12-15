@@ -1,0 +1,161 @@
+/* 布局骨架 —— 迁移自原型 .topbar / .shell / .left / .center / .right */
+
+.topbar {
+  height: 54px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 1px 0 var(--shadow-hair);
+  position: relative;
+  z-index: 20;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 14.5px;
+  letter-spacing: -0.2px;
+}
+
+.logoMark {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  color: var(--on-accent);
+  font-size: 12px;
+  background: linear-gradient(140deg, var(--logo-grad-from), var(--accent) 55%, var(--logo-grad-to));
+  box-shadow: 0 2px 6px var(--accent-shadow-soft);
+}
+
+.logoAccent {
+  color: var(--accent);
+}
+
+.chip {
+  font-size: 11.5px;
+  color: var(--fg3);
+  background: var(--panel3);
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  padding: 2px 10px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chipLive {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: var(--ok-line);
+  font-weight: 500;
+}
+
+.sp {
+  flex: 1;
+}
+
+.avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+  display: grid;
+  place-items: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  border: 1px solid var(--accent-line);
+}
+
+.shell {
+  display: grid;
+  /* 第三列是拖拽分隔条；消息区（第二列）设下限，免得右栏拉宽时被挤成一条缝。 */
+  grid-template-columns: 252px minmax(280px, 1fr) 6px var(--rw, 306px);
+  height: calc(100vh - 54px);
+}
+
+/* 拖拽中：全局禁止选中，避免手一抖选了一片文字。 */
+.shellDragging {
+  user-select: none;
+  cursor: col-resize;
+}
+
+.shellNoRight {
+  /*
+   * 收起后第三列改成 22px 的可见窄条：它就是「重新展开」的入口。
+   * 原来留 6px 拖拽条 —— 视觉上等于不存在，收起后根本找不到入口。
+   */
+  grid-template-columns: 252px minmax(280px, 1fr) 22px 0;
+}
+
+.shellNoRight .right {
+  display: none;
+}
+
+.expandBtn {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 9px;
+  background: var(--panel);
+  border: 0;
+  border-left: 1px solid var(--line);
+  color: var(--fg3);
+  cursor: pointer;
+}
+
+.expandBtn:hover {
+  background: var(--panel3);
+  color: var(--accent);
+}
+
+.expandBtn:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: -2px;
+}
+
+.splitter {
+  cursor: col-resize;
+  position: relative;
+}
+
+.splitter:hover::after,
+.splitterOn::after {
+  content: "";
+  position: absolute;
+  inset: 0 2px;
+  background: var(--accent-line);
+}
+
+.left {
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.center {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.right {
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* 低于这个宽度文件名就看不全了；与 App.tsx 的 MIN_RIGHT 保持一致。 */
+  min-width: 240px;
+}

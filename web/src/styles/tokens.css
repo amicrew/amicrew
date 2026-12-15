@@ -1,0 +1,109 @@
+/**
+ * amicrew 设计令牌 —— 唯一来源。
+ *
+ * 迁移自 `原型-Bot主界面-v5.html` 的 `:root`；原型里散落在各规则中的
+ * 硬编码色值全部提升为令牌（见 P4 迁移说明）。
+ * 组件内**禁止**出现字面色值 —— 一律引用本文件的变量。
+ */
+
+:root {
+  /* ── 表面 ───────────────────────────────────────────── */
+  --bg: #f3f4f7;
+  --panel: #ffffff;
+  --panel2: #fafbfc;
+  --panel3: #f1f3f6;
+  --panel4: #eceef2;
+
+  /* ── 描边 ───────────────────────────────────────────── */
+  --line: #e7e9ee;
+  --line2: #d9dde4;
+  --line3: #c9ced7;
+
+  /* ── 文字 ───────────────────────────────────────────── */
+  --fg: #151920;
+  --fg2: #576070;
+  --fg3: #8b94a2;
+  --fg4: #a9b1bd;
+
+  /* ── 主色 ───────────────────────────────────────────── */
+  --accent: #3b5bdb;
+  --accent-h: #3450c4;
+  --accent-soft: #eef1fe;
+  --accent-line: #d3dbfa;
+  --accent-fg: #2a43b0;
+  --on-accent: #ffffff;
+
+  /* ── 语义 ───────────────────────────────────────────── */
+  --ok: #0f7a56;
+  --ok-soft: #e6f5ee;
+  --ok-line: #c4e5d6;
+  --warn: #916100;
+  --warn-soft: #fdf4e0;
+  --warn-line: #f0dcb2;
+  --danger: #c22f28;
+  --danger-soft: #fdeeed;
+  --danger-line: #f4cecb;
+  --purple: #6344cf;
+  --purple-soft: #f1edfd;
+  --purple-line: #ded4f8;
+
+  /* ── 过程卡片（工具 / MCP / 技能）───────────────────── */
+  --tool-line: #d3e9dc;
+  --tool-bg: #f5fbf7;
+  --tool-fg: #177245;
+  --tool-line-open: #dcefe4;
+  --mcp-line: #d5dffb;
+  --mcp-bg: #f6f8ff;
+  --mcp-fg: #2b4fd0;
+  --mcp-line-open: #dbe4fb;
+  --skill-line: #e3daf8;
+  --skill-bg: #f8f6ff;
+  --skill-line-open: #e6dcfb;
+
+  /* ── 状态实心点 ─────────────────────────────────────── */
+  --ok-solid: #2f9e5e;
+  --idle-solid: #c6ccd5;
+  --star: #d4a017;
+  --logo-grad-from: #5470e6;
+  --logo-grad-to: #2f45ad;
+
+  /* ── 控件 ───────────────────────────────────────────── */
+  --switch-off: #cfd5de;
+  --scroll-thumb: #d5dae1;
+  --scroll-thumb-hover: #bcc3cd;
+  --btn-disabled-bg: #c3c9d2;
+  --danger-hover: #fbe2e0;
+  --toast-bg: #1c2129;
+  --mask-bg: rgba(20, 25, 33, 0.4);
+  --scrim-bg: rgba(20, 25, 33, 0.3);
+
+  /* ── 阴影 ───────────────────────────────────────────── */
+  --shadow-hair: rgba(18, 22, 30, 0.02);
+  --shadow-1: rgba(18, 22, 30, 0.05);
+  --shadow-2: rgba(18, 22, 30, 0.07);
+  --shadow-3: rgba(18, 22, 30, 0.04);
+  --shadow-4: rgba(18, 22, 30, 0.16);
+  --shadow-5: rgba(18, 22, 30, 0.06);
+  --shadow-knob: rgba(18, 22, 30, 0.25);
+  --accent-glow: rgba(59, 91, 219, 0.14);
+  --accent-shadow: rgba(59, 91, 219, 0.3);
+  --accent-shadow-soft: rgba(59, 91, 219, 0.32);
+
+  --sh1: 0 1px 2px var(--shadow-1);
+  --sh2: 0 2px 10px var(--shadow-2), 0 1px 2px var(--shadow-3);
+  --sh3: 0 16px 44px var(--shadow-4), 0 2px 8px var(--shadow-5);
+  --ring: 0 0 0 3px var(--accent-glow);
+
+  /* ── 圆角 ───────────────────────────────────────────── */
+  --r-xs: 5px;
+  --r-sm: 7px;
+  --r: 9px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+
+  /* ── 排版 ───────────────────────────────────────────── */
+  --fs: 13.5px;
+  --font-mono: ui-monospace, Menlo, monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+}

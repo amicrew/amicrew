@@ -1,0 +1,171 @@
+/**
+ * inbox.summary —— 侧栏聚合（排序时间 / 未读时间线 / 任务角标）。
+ *
+ * 关注的不是「消息原文」，而是三件侧栏要数的事：
+ *   1. lastMessageAt = 主会话最后一条 entry 的时间
+ *   2. replyAts = 每轮**终答复**的时间（running 壳与空答复都不算）
+ *   3. tasks / proposals 计数口径（approved+running / proposed）
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import path from "node:path";
+import { withTempHome } from "./helpers.ts";
+import { BotRegistry } from "../server/bots/registry.ts";
+import { EventBus } from "../server/events/bus.ts";
+import { SessionIndex } from "../server/storage/index.ts";
+import { SessionFile } from "../server/storage/sessionFile.ts";
+import { paths } from "../server/paths.ts";
+import { createRegistry } from "../server/rpc/methods.ts";
+import { TaskService } from "../server/tasks/service.ts";
+import { TaskStore } from "../server/tasks/store.ts";
+
+function sessionPath(botId: string, sessionId: string): string {
+  return path.join(paths.sessionsDir(botId), `2026-01-01T00-00-00-000Z_${sessionId}.jsonl`);
+}
+
+/** 一条回合壳（`running` 或终态）。 */
+function turnEntry(args: {
+  id: string;
+  status: string;
+  timestamp: number;
+  answer?: string;
+  endedAt?: number;
+}) {
+  return {
+    id: `e_${args.id}_${args.status}`,
+    type: "custom",
+    customType: "amicrew.turn",
+    timestamp: args.timestamp,
+    data: {
+      id: args.id,
+      status: args.status,
+      ...(args.answer !== undefined ? { answer: args.answer } : {}),
+      ...(args.endedAt !== undefined ? { endedAt: args.endedAt } : {}),
+    },
+  };
+}
+
+/** 一条用户消息（custom_message + details.source）。 */
+function userEntry(id: string, timestamp: number) {
+  return {
+    id,
+    type: "custom_message",
+    timestamp,
+    content: "你好",
+    details: {
+      messageId: id,
+      source: { kind: "user" },
+      text: "你好",
+      createdAt: timestamp,
+    },
+  };
+}
+
+test("inbox.summary：最后消息时间 / 终答复时间线 / 任务角标", async () => {
+  await withTempHome(async () => {
+    const bots = new BotRegistry();
+    const bus = new EventBus();
+    const index = new SessionIndex();
+    const primary = bots.ensurePrimary(path.join(process.cwd(), "ws"));
+    const sessionId = bots.ensureSessionId(primary.id);
+
+    const store = new TaskStore();
+    const tasks = new TaskService({ store, bus });
+    const ctx = { bus, requestId: null };
+
+    // 一待批（proposed）+ 两已批（一个 running）
+    tasks.propose(primary.id, { description: "待批的活" });
+    const a = tasks.create(primary.id, { description: "要干的活 A" });
+    tasks.create(primary.id, { description: "要干的活 B" });
+    store.patch(primary.id, a.id, { status: "running" });
+
+    const sf = new SessionFile(sessionPath(primary.id, sessionId));
+    sf.append(userEntry("m1", 1_700_000_001_000));
+    sf.append(turnEntry({ id: "t1", status: "running", timestamp: 1_700_000_002_000 }));
+    sf.append(
+      turnEntry({
+        id: "t1",
+        status: "completed",
+        timestamp: 1_700_000_003_000,
+        answer: "第一轮答复",
+        endedAt: 1_700_000_003_500,
+      }),
+    );
+    // 空答复（纯工具轮）不进未读
+    sf.append(
+      turnEntry({
+        id: "t2",
+        status: "completed",
+        timestamp: 1_700_000_004_000,
+        answer: "   ",
+        endedAt: 1_700_000_004_500,
+      }),
+    );
+    sf.append(
+      turnEntry({
+        id: "t3",
+        status: "completed",
+        timestamp: 1_700_000_005_000,
+        answer: "第二轮答复",
+        endedAt: 1_700_000_005_500,
+      }),
+    );
+    sf.close();
+
+    index.rebuild();
+
+    const registry = createRegistry({
+      bots,
+      bus,
+      index,
+      startedAt: Date.now(),
+      version: "test",
+      tasks,
+    });
+
+    const res = (await registry.call("inbox.summary", {}, ctx)) as {
+      bots: {
+        botId: string;
+        lastMessageAt?: number;
+        replyAts: number[];
+        tasks: number;
+        proposals: number;
+      }[];
+      now: number;
+    };
+
+    const entry = res.bots.find((b) => b.botId === primary.id);
+    assert.ok(entry, "主 Bot 必须有聚合项");
+    assert.equal(entry.lastMessageAt, 1_700_000_005_000);
+    assert.deepEqual(entry.replyAts, [1_700_000_003_500, 1_700_000_005_500]);
+    assert.equal(entry.tasks, 2, "approved + running 各算一个");
+    assert.equal(entry.proposals, 1);
+    assert.equal(typeof res.now, "number");
+  });
+});
+
+test("inbox.summary：没有会话的 Bot 不造假时间", async () => {
+  await withTempHome(async () => {
+    const bots = new BotRegistry();
+    const index = new SessionIndex();
+    bots.ensurePrimary(path.join(process.cwd(), "ws"));
+    const fresh = bots.create({ name: "新兵", workspacePath: path.join(process.cwd(), "ws2") });
+
+    const registry = createRegistry({
+      bots,
+      bus: new EventBus(),
+      index,
+      startedAt: Date.now(),
+      version: "test",
+    });
+    const ctx = { bus: new EventBus(), requestId: null };
+
+    const res = (await registry.call("inbox.summary", {}, ctx)) as {
+      bots: { botId: string; lastMessageAt?: number; replyAts: number[] }[];
+    };
+    const entry = res.bots.find((b) => b.botId === fresh.id);
+    assert.ok(entry);
+    assert.equal(entry.lastMessageAt, undefined);
+    assert.deepEqual(entry.replyAts, []);
+  });
+});

@@ -1,0 +1,667 @@
+/* 消息流 —— 迁移自原型 .userrow / .turn / .pgroup / 各类过程卡片 */
+
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-self: flex-start;
+  width: 100%;
+}
+
+.bhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--fg3);
+  margin: 14px 0 2px;
+}
+
+.bhead .av {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  border: 1px solid var(--accent-line);
+}
+
+.bhead .bn {
+  color: var(--fg2);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.stats .ts {
+  color: var(--fg4);
+}
+
+/* 进行中回合的实时用时：颜色比静态时间戳亮一点，一眼能看出「还在走」 */
+.stats .elapsed {
+  color: var(--fg3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 用户输入 ─────────────────────────────────────────── */
+.userrow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  align-self: flex-end;
+  max-width: min(76%, 680px);
+  width: 100%;
+}
+
+.userrow .uhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.userrow .uhead .ts {
+  font-size: 11px;
+  color: var(--fg4);
+  font-variant-numeric: tabular-nums;
+}
+
+.bs {
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-size: 11px;
+  background: var(--panel3);
+  color: var(--fg2);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.bsUser {
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+  border-color: var(--accent-line);
+}
+
+.bsCh {
+  background: var(--ok-soft);
+  color: var(--ok);
+  border-color: var(--ok-line);
+}
+
+.bsCron {
+  background: var(--purple-soft);
+  color: var(--purple);
+  border-color: var(--purple-line);
+}
+
+/* Bot 间派发/回投：与「用户」区分开 */
+.bsBot {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-color: var(--warn-line);
+}
+
+/* 轮内补充（steer）：插进正在跑的那一回合 */
+.bsSteer {
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+  border-color: var(--accent-line);
+}
+
+/* 发送中 / 未发出（乐观回显的状态徽标） */
+.bsSending {
+  background: var(--panel3);
+  color: var(--fg3);
+  border-color: var(--line);
+}
+
+.bsFailed {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger-line);
+}
+
+/*
+ * 乐观回显的两态。
+ * 发送中：整条压暗一点 —— 一眼能看出「这条还没落地」，且不影响读文本。
+ * 未发出：气泡描边转红，配合下面的错误行与「重发」按钮。
+ */
+.userrow.uSending {
+  opacity: 0.62;
+}
+
+.userrow.uFailed .ububble {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+}
+
+.userrow .uErr {
+  font-size: 11px;
+  color: var(--danger);
+  text-align: right;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.userrow .ububble {
+  background: var(--panel);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-lg) var(--r-lg) var(--r-xs) var(--r-lg);
+  padding: 9px 13px;
+  color: var(--fg);
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+  box-shadow: var(--sh1);
+}
+
+/*
+ * `overflow-wrap: anywhere` 必须有：
+ * 重启通知里的「改动文件」是本机 git 的 octal 转义路径（"\346\212\200..."），
+ * 一串几十个字符没有任何断行机会，`pre-wrap` 只认空格/换行 —— 文本块会撑得
+ * 比气泡还宽，视觉上溢出到输入框那一侧（用户报的「超出 prompt 框」）。
+ */
+.userrow .ut {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 用户消息里的附件 chip */
+.atchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--line2);
+  background: var(--panel2);
+  border-radius: var(--r);
+  padding: 3px 8px;
+  font-size: 11.5px;
+  color: var(--fg2);
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.userrow .ua {
+  display: flex;
+  gap: 14px;
+  opacity: 0;
+  color: var(--fg4);
+  font-size: 11px;
+  flex: none;
+  margin-top: 2px;
+  transition: opacity 0.15s;
+}
+
+.userrow:hover .ua {
+  opacity: 1;
+}
+
+.userrow .ua button {
+  color: var(--fg4);
+}
+
+.userrow .ua button:hover {
+  color: var(--accent);
+}
+
+.msgtext {
+  white-space: pre-wrap;
+  padding: 2px 0 0;
+  color: var(--fg);
+  line-height: 1.85;
+  font-size: 14px;
+  letter-spacing: 0.005em;
+}
+
+/* ── Markdown 正文 ────────────────────────────────────────
+   .msgtext 保留了 pre-wrap（流式纯文本用），Markdown 容器要改回 normal，
+   否则段落之间的换行会出现多余空行。 */
+.md {
+  white-space: normal;
+}
+
+.md > :first-child {
+  margin-top: 0;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md p {
+  margin: 0.55em 0;
+}
+
+.md h1,
+.md h2,
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  margin: 1.1em 0 0.45em;
+  font-weight: 650;
+  line-height: 1.4;
+  letter-spacing: -0.2px;
+}
+
+.md h1 {
+  font-size: 1.35em;
+}
+
+.md h2 {
+  font-size: 1.2em;
+}
+
+.md h3 {
+  font-size: 1.08em;
+}
+
+.md h4,
+.md h5,
+.md h6 {
+  font-size: 1em;
+  color: var(--fg2);
+}
+
+.md ul,
+.md ol {
+  margin: 0.5em 0;
+  padding-left: 1.4em;
+}
+
+.md li {
+  margin: 0.22em 0;
+}
+
+.md li > ul,
+.md li > ol {
+  margin: 0.2em 0;
+}
+
+.md a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.md a:hover {
+  text-decoration: underline;
+}
+
+.md strong {
+  font-weight: 650;
+}
+
+.md del {
+  color: var(--fg3);
+}
+
+.md blockquote {
+  margin: 0.6em 0;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--line2);
+  color: var(--fg2);
+}
+
+.md hr {
+  margin: 1em 0;
+  border: none;
+  border-top: 1px solid var(--line);
+}
+
+.md code {
+  font: 12.5px/1.6 var(--font-mono);
+  background: var(--panel3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+  padding: 1px 5px;
+}
+
+.md pre {
+  margin: 0.7em 0;
+  padding: 11px 13px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--panel2);
+  overflow-x: auto;
+}
+
+.md pre code {
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.md table {
+  margin: 0.7em 0;
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+}
+
+.md th,
+.md td {
+  border: 1px solid var(--line2);
+  padding: 6px 10px;
+  text-align: left;
+}
+
+.md th {
+  background: var(--panel3);
+  font-weight: 600;
+}
+
+.md img {
+  max-width: 100%;
+  border-radius: var(--r);
+}
+
+.md input[type="checkbox"] {
+  margin-right: 6px;
+}
+
+.stats {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 11.5px;
+  color: var(--fg4);
+  margin-top: 6px;
+  padding: 7px 0 10px;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.stats .mdl {
+  /* 模型名：浅色、不加粗 —— 状态栏整体是弱信息，模型名不该抢注意力 */
+  color: var(--fg3);
+  font-weight: 400;
+}
+
+.stats .sp {
+  flex: 1;
+}
+
+.srcnote {
+  font-size: 11.5px;
+  color: var(--fg3);
+  padding: 2px 0 8px;
+}
+
+/* ── 过程折叠组 ───────────────────────────────────────── */
+/* 折叠区用原生 <details> —— 展开语义由 [open] 属性驱动，
+   原型的 .open class 由浏览器属性取代，视觉不变。 */
+
+.pgtoggle::-webkit-details-marker,
+.thinkhead::-webkit-details-marker,
+.toolhead::-webkit-details-marker {
+  display: none;
+}
+
+.pgtoggle,
+.thinkhead,
+.toolhead {
+  list-style: none;
+}
+
+.pgroup {
+  margin: 2px 0;
+}
+
+.pgtoggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 3px 8px 3px 4px;
+  border-radius: 99px;
+  border: none;
+  background: none;
+  color: var(--fg3);
+  font-size: 11.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.pgtoggle:hover {
+  background: var(--panel3);
+  color: var(--fg2);
+}
+
+.pgtoggle .chev {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  color: var(--fg4);
+  transition: transform 0.18s;
+  transform: rotate(0deg);
+}
+
+.pgroup[open] .pgtoggle .chev {
+  transform: rotate(90deg);
+}
+
+.pgtoggle .plabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pgbody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding-left: 6px;
+}
+
+.pgroup:not([open]) .pgbody {
+  display: none;
+}
+
+/* ── 过程卡片 ─────────────────────────────────────────── */
+.thinkcard,
+.toolcard,
+.mcpcard,
+.skillcard {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  overflow: hidden;
+  box-shadow: var(--sh1);
+}
+
+.toolcard {
+  border-color: var(--tool-line);
+  background: var(--tool-bg);
+}
+
+.mcpcard {
+  border-color: var(--mcp-line);
+  background: var(--mcp-bg);
+}
+
+.skillcard {
+  border-color: var(--skill-line);
+  background: var(--skill-bg);
+}
+
+.thinkhead,
+.toolhead {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 11px;
+  border: none;
+  background: none;
+  color: var(--fg2);
+  cursor: pointer;
+  font-size: 12px;
+  text-align: left;
+}
+
+.thinkhead:hover,
+.toolhead:hover {
+  color: var(--fg);
+}
+
+.thinkhead .tt {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 11.5px/1.6 var(--font-mono);
+  color: var(--fg2);
+}
+
+.thinkhead .tm,
+.toolhead .tm {
+  color: var(--fg4);
+  font-size: 11px;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.toolhead .tn {
+  flex: none;
+  font-weight: 700;
+  font: 11.5px var(--font-mono);
+}
+
+.toolcard .tn {
+  color: var(--tool-fg);
+}
+
+.mcpcard .tn {
+  color: var(--mcp-fg);
+}
+
+.skillcard .tn {
+  color: var(--purple);
+}
+
+.toolhead .tcmd {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg2);
+  font: 11.5px var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolhead .chev {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  color: var(--fg4);
+  transition: transform 0.18s;
+}
+
+.toolcard[open] .toolhead .chev,
+.mcpcard[open] .toolhead .chev,
+.skillcard[open] .toolhead .chev {
+  transform: rotate(180deg);
+}
+
+.thinkbody,
+.toolres {
+  padding: 9px 12px;
+  border-top: 1px solid var(--line);
+  font: 11.5px/1.75 var(--font-mono);
+  color: var(--fg2);
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 300px;
+}
+
+/* 实时思考文本（进行中）—— 无边框，贴着过程组展示 */
+.thinklive {
+  font: 11.5px/1.75 var(--font-mono);
+  color: var(--fg2);
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 320px;
+  padding: 4px 2px;
+}
+
+.thinklive:empty {
+  display: none;
+}
+
+/* 过程区里的正文段 —— 与 thinking / 工具卡片同列按序展示。
+   左侧细线把它和「思考灰字」区分开：thinking 是模型自语，正文是给用户看的。 */
+.ptext {
+  padding: 0 0 0 10px;
+  border-left: 2px solid var(--line2);
+  max-height: 520px;
+  overflow: auto;
+}
+
+/* 实时正文段落（未渲染 Markdown，按纯文本打字） */
+.pgbody > .msgtext:not(.md) {
+  padding-left: 10px;
+  border-left: 2px solid var(--line2);
+}
+
+.thinkcard:not([open]) .thinkbody,
+.toolcard:not([open]) .toolres,
+.mcpcard:not([open]) .toolres,
+.skillcard:not([open]) .toolres {
+  display: none;
+}
+
+.toolcard[open] .toolres {
+  border-top-color: var(--tool-line-open);
+}
+
+.mcpcard[open] .toolres {
+  border-top-color: var(--mcp-line-open);
+}
+
+.skillcard[open] .toolres {
+  border-top-color: var(--skill-line-open);
+}
+
+.acts {
+  display: flex;
+  gap: 16px;
+  font-size: 11.5px;
+  color: var(--fg4);
+  padding: 0 2px 4px;
+}
+
+.acts button {
+  color: var(--fg4);
+}
+
+.acts button:hover {
+  color: var(--accent);
+}
+
+/* 附件 chip（挂在用户气泡里） */
+.pchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--line2);
+  background: var(--panel2);
+  border-radius: var(--r);
+  padding: 4px 9px;
+  font-size: 11.5px;
+  color: var(--fg2);
+  white-space: nowrap;
+}

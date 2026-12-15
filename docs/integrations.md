@@ -1,0 +1,38 @@
+# 集成：技能与 MCP
+
+## 技能
+
+pi 的 Agent Skills（含 `SKILL.md` 的目录）。全局 `~/.amicrew/skills/` + Bot 级 `~/.amicrew/bots/<id>/skills/`，同 id 时 Bot 级覆盖全局。
+默认全启用，`~/.amicrew/skills.json` 只存**禁用清单**；停用的不进模型上下文。
+pi 不允许流式输出中重载资源，改动在 Bot 忙时推迟到下回合开始前生效。
+
+### 技能市场
+
+来源 **只对接** ModelScope（`modelscope.cn/skills`，匿名可访问）。
+装到 `~/.amicrew/skills/<id>/` 或 Bot 级目录，目录里必须有 `SKILL.md`（pi 只认这个）。
+来源记 `~/.amicrew/skills-market.json`。与手写的同名技能不冲突（换成 `<名>-<owner>` 目录）；重装同一源 = 更新。
+页面：技能页「已安装 / 市场」两标签。
+
+## MCP
+
+两层作用域，**两层都能装自己的服务器**：
+
+| 作用域 | 文件 | 谁生效 | 在哪改 |
+|---|---|---|---|
+| 全局 | `~/.amicrew/mcp.json` | 所有 Bot 按各自白名单继承 | 配置 › MCP |
+| Bot 专属 | `~/.amicrew/bots/<id>/mcp.json` | 只有这个 Bot，**不受白名单影响** | Bot 配置 › MCP |
+
+pi 原生只读全局那份；Bot 专属那份由 `loadConfig` 钩子在 `session_start` 时合并进去（同名时 Bot 条目覆盖全局），pi 不知道它存在。
+分文件是为了「只装给这个 Bot」：写全局会影响所有人，卸载还会连带删掉别人在用的条目。
+
+Bot 级白名单 `bot.mcpIds` 只管「从全局继承哪些」：空数组 = 全部；`["*"]` = 不继承任何全局（Bot 专属的仍生效）；否则只继承列出的。
+非法条目照列但标错误，不隐藏。
+
+### MCP 市场
+
+来源 **只对接** ModelScope「MCP 广场」（`modelscope.cn/mcp`，匿名可访问）。
+安装 = 写一条配置（不是下载目录），所以「装了」等于「pi 真会连」。装哪个作用域由「从哪个页面进」决定。
+来源记 `~/.amicrew/mcp-market.json`（键按作用域分开）；重装同一源 = 更新，不覆盖手写同名配置（自动换名 `-2`）。
+**托管型（Hosted）装不了** —— 需先在 ModelScope 部署并登录，匿名拿不到地址，页面会明确报错。
+上游配置里的路径多是 macOS 占位符（`/Users/username/...`），页面上会展开展参数输入框让你改。
+页面：MCP 页「已配置 / 市场」两标签（全局页与 Bot 页都有）。
