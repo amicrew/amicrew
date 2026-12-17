@@ -116,6 +116,8 @@ export type ToolCallStatus = "pending" | "running" | "completed" | "failed";
 export type Bot = {
   id: string;
   name: string;
+  /** 头像预设 id（内置 SVG 小角色）；缺省 = 用名称首字 */
+  avatar?: string;
   icon?: string;
   tag?: string;
   isPrimary: boolean;
@@ -645,6 +647,8 @@ export const rpc = {
   inboxSummary: () => call<{ bots: InboxEntry[]; now: number }>("inbox.summary"),
   botCreate: (params: {
     name: string;
+    /** 头像预设 id（见 components/avatars.tsx） */
+    avatar?: string;
     icon?: string;
     /** Bot 提示词（落 `bots/<id>/AGENT.md`），不是 bot.json 字段 */
     prompt?: string;
@@ -657,7 +661,10 @@ export const rpc = {
   botUpdate: (params: {
     botId: string;
     patch: Partial<
-      Pick<Bot, "name" | "icon" | "tag" | "workspacePath" | "modelId" | "thinkingLevel">
+      Pick<
+        Bot,
+        "name" | "avatar" | "icon" | "tag" | "workspacePath" | "modelId" | "thinkingLevel"
+      >
     > & {
       /** Bot 提示词：服务端写进 `bots/<id>/AGENT.md` */
       prompt?: string;

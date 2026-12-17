@@ -187,6 +187,11 @@ export function reducer(state: AppState, action: Action): AppState {
     }
 
     case "bots/updated": {
+      // 列表里没有它 = 新建的 Bot（bot.created 事件走的就是这条）——
+      // 只 map 不追加的话，别的标签页 / 渠道里建的 Bot 永远要手动刷新才出现。
+      if (!state.bots.some((b) => b.id === action.bot.id)) {
+        return { ...state, bots: [...state.bots, action.bot] };
+      }
       const bots = state.bots.map((b) =>
         b.id === action.bot.id ? mergeBotSnapshot(state.bots, action.bot) : b,
       );

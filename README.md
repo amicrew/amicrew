@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo-256.png" width="128" alt="AmiCrew">
+</p>
+
 # AmiCrew
 
 **Super-Agents on your own machine — robot partners that grow with you.**

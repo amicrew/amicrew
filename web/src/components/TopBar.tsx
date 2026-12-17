@@ -1,4 +1,5 @@
 import { useApp } from "../state/store";
+import logoUrl from "../../../assets/logo.svg";
 import s from "./shell.module.css";
 
 /** 顶栏 —— 迁移自原型 .topbar。 */
@@ -7,18 +8,8 @@ export function TopBar() {
   return (
     <header className={s.topbar}>
       <div className={s.logo}>
-        <span className={s.logoMark} aria-hidden="true">
-          <svg viewBox="0 0 32 32" width="14" height="14">
-            <path
-              d="M9.5 22.5 16 9.5l6.5 13M12 18h8"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </span>
+        {/* 品牌 Logo —— 单一来源 assets/logo.svg（README / favicon 用的是同一张） */}
+        <img className={s.logoMark} src={logoUrl} width={24} height={24} alt="" aria-hidden="true" />
         Ami<span className={s.logoAccent}>Crew</span>
       </div>
       <span className={state.connected ? `${s.chip} ${s.chipLive}` : s.chip}>

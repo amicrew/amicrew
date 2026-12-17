@@ -6,6 +6,7 @@
  * 在 P1~P3 逐步注册；未注册时 registry 返回 UNSUPPORTED（协议登记但本阶段未实现）。
  */
 import { BotRegistry, PRIMARY_BOT_ID } from "../bots/registry.ts";
+import { isAvatarId } from "../bots/avatars.ts";
 import os from "node:os";
 import { EventBus } from "../events/bus.ts";
 import {
@@ -156,6 +157,12 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     const workspacePath =
       optionalString(params, "workspacePath")?.trim() || os.homedir();
     const icon = optionalString(params, "icon");
+    const avatar = optionalString(params, "avatar");
+    if (avatar !== undefined && avatar !== "" && !isAvatarId(avatar)) {
+      throw new ProtocolError("INVALID_ARGUMENT", `Unknown avatar preset: ${avatar}`, {
+        field: "avatar",
+      });
+    }
     const prompt = optionalString(params, "prompt");
     const tag = optionalString(params, "tag");
     const modelId = optionalString(params, "modelId");
@@ -169,6 +176,7 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
       name,
       workspacePath,
       ...(icon !== undefined ? { icon } : {}),
+      ...(avatar ? { avatar } : {}),
       ...(tag !== undefined ? { tag } : {}),
       ...(modelId !== undefined ? { modelId } : {}),
       ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
@@ -191,6 +199,15 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     }
     const patch: BotPatch = {};
     if (typeof rawPatch.name === "string") patch.name = rawPatch.name;
+    if (typeof rawPatch.avatar === "string") {
+      // 空串 = 清掉头像（回到名称首字）；其余必须是白名单里的预设 id
+      if (rawPatch.avatar !== "" && !isAvatarId(rawPatch.avatar)) {
+        throw new ProtocolError("INVALID_ARGUMENT", `Unknown avatar preset: ${rawPatch.avatar}`, {
+          field: "avatar",
+        });
+      }
+      patch.avatar = rawPatch.avatar;
+    }
     if (typeof rawPatch.icon === "string") patch.icon = rawPatch.icon;
     if (typeof rawPatch.tag === "string") patch.tag = rawPatch.tag;
     if (typeof rawPatch.prompt === "string") writePrompt("bot", botId, rawPatch.prompt);

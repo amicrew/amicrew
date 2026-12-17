@@ -123,26 +123,6 @@
   gap: 8px;
 }
 
-.bot .bico {
-  width: 40px;
-  height: 40px;
-  border-radius: var(--r-lg);
-  background: var(--panel3);
-  color: var(--fg2);
-  display: grid;
-  place-items: center;
-  font-size: 19px;
-  font-weight: 700;
-  flex: none;
-  border: 1px solid var(--line);
-}
-
-.botOn .bico {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: var(--accent);
-}
-
 .bot .nm {
   font-weight: 600;
   font-size: 13px;

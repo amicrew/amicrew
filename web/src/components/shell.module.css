@@ -22,15 +22,12 @@
   letter-spacing: -0.2px;
 }
 
+/* 品牌 Logo（自带圆角与底色，容器不再加背景 / 阴影） */
 .logoMark {
-  width: 22px;
-  height: 22px;
-  border-radius: var(--r-sm);
-  display: grid;
-  place-items: center;
-  color: var(--on-accent);
-  background: linear-gradient(140deg, var(--logo-grad-from), var(--accent) 55%, var(--logo-grad-to));
-  box-shadow: 0 2px 6px var(--accent-shadow-soft);
+  width: 24px;
+  height: 24px;
+  display: block;
+  flex: none;
 }
 
 .logoAccent {

@@ -1,0 +1,58 @@
+/* Bot 头像 —— 40px 小角色位 + 选择器 */
+
+.av {
+  display: block;
+  flex: none;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+
+/* 没有头像时的名称首字兜底 */
+.initial {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: var(--r-lg);
+  background: var(--panel3);
+  color: var(--fg2);
+  font-weight: 700;
+  border: 1px solid var(--line);
+  user-select: none;
+}
+
+.initialOn {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+
+/* ── 选择器 ─────────────────────────────────────────────── */
+
+.picker {
+  display: grid;
+  grid-template-columns: repeat(6, 44px);
+  gap: 6px;
+}
+
+.tile {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-lg);
+  border: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.tile:hover {
+  background: var(--panel3);
+}
+
+.tileOn,
+.tileOn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}

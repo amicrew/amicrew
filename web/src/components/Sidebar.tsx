@@ -3,6 +3,7 @@ import { useApp } from "../state/store";
 import type { Bot } from "../lib/rpc";
 import { NewBotDialog } from "./NewBotDialog";
 import { Icon } from "./Icon";
+import { Avatar } from "./avatars";
 import s from "./sidebar.module.css";
 import shell from "./shell.module.css";
 
@@ -160,7 +161,8 @@ export function Sidebar() {
               onClick={() => void selectBot(bot.id)}
             >
               <div className={s.avatarBox}>
-                <span className={s.bico}>{bot.icon ?? bot.name.slice(0, 1)}</span>
+                {/* 40px 小角色头像；没设头像就退回名称首字（老配置的 emoji icon 一律忽略） */}
+                <Avatar avatar={bot.avatar} name={bot.name} size={40} active={active} />
                 {/* 角标钉在头像左上角 —— 只在下拉列表里看，不抢名字的位置 */}
                 {badge > 0 ? (
                   <span className={s.badge} title={badgeTitle}>

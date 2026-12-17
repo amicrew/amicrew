@@ -12,6 +12,7 @@ import { paths, readJsonFile, writeJsonFile, ensureDir } from "../paths.ts";
 import { ProtocolError } from "../protocol/errors.ts";
 import { shortId, now } from "../protocol/ids.ts";
 import type { Bot, BotStatus, ChannelState, ThinkingLevel } from "../protocol/types.ts";
+import { DEFAULT_AVATAR_ID } from "./avatars.ts";
 import type { MemoryBudgetFile } from "../memory/budget.ts";
 
 /** 主 Bot 的固定 id。 */
@@ -21,6 +22,8 @@ export const PRIMARY_BOT_ID = "amy";
 type BotFile = {
   id: string;
   name: string;
+  /** 头像预设 id（见 bots/avatars.ts）；缺省 = 用名称首字 */
+  avatar?: string;
   icon?: string;
   tag?: string;
   is_primary: boolean;
@@ -76,6 +79,7 @@ function toFile(
     is_del: false,
   };
   if (bot.sessionId !== undefined) base.session_id = bot.sessionId;
+  if (bot.avatar !== undefined) base.avatar = bot.avatar;
   if (bot.icon !== undefined) base.icon = bot.icon;
   if (bot.tag !== undefined) base.tag = bot.tag;
   if (bot.modelId !== undefined) base.model_id = bot.modelId;
@@ -102,6 +106,7 @@ function fromFile(f: BotFile): Bot {
     status: f.status ?? "idle",
   };
   if (f.session_id !== undefined) bot.sessionId = f.session_id;
+  if (f.avatar !== undefined) bot.avatar = f.avatar;
   if (f.icon !== undefined) bot.icon = f.icon;
   if (f.tag !== undefined) bot.tag = f.tag;
   if (f.model_id !== undefined) bot.modelId = f.model_id;
@@ -118,6 +123,7 @@ export type BotPatch = Partial<
   Pick<
     Bot,
     | "name"
+    | "avatar"
     | "icon"
     | "tag"
     | "workspacePath"
@@ -182,6 +188,7 @@ export class BotRegistry {
   create(input: {
     name: string;
     workspacePath: string;
+    avatar?: string;
     icon?: string;
     tag?: string;
     modelId?: string;
@@ -202,6 +209,7 @@ export class BotRegistry {
       cronTaskIds: [],
       status: "idle",
     };
+    if (input.avatar !== undefined) bot.avatar = input.avatar;
     if (input.icon !== undefined) bot.icon = input.icon;
     if (input.tag !== undefined) bot.tag = input.tag;
     if (input.modelId !== undefined) bot.modelId = input.modelId;
@@ -225,6 +233,11 @@ export class BotRegistry {
     const next: Bot = { ...current };
     if (patch.name !== undefined) next.name = patch.name;
     if (patch.sessionId !== undefined) next.sessionId = patch.sessionId;
+    // 空串 = 清掉头像，回到「名称首字」兜底（toFile 只写有值的字段，故此处删掉即可）
+    if (patch.avatar !== undefined) {
+      if (patch.avatar === "") delete next.avatar;
+      else next.avatar = patch.avatar;
+    }
     if (patch.icon !== undefined) next.icon = patch.icon;
     if (patch.tag !== undefined) next.tag = patch.tag;
     if (patch.workspacePath !== undefined) next.workspacePath = patch.workspacePath;
@@ -321,7 +334,7 @@ export class BotRegistry {
     const bot = this.create({
       id: PRIMARY_BOT_ID,
       name: "Amy",
-      icon: "🦁",
+      avatar: DEFAULT_AVATAR_ID,
       tag: "主 bot",
       workspacePath,
     });

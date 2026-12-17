@@ -16,6 +16,7 @@ import { TasksPage } from "./TasksPage";
 import { ShapingPage } from "./ShapingPage";
 import { ModelsPage } from "./ModelsPage";
 import { Icon, type IconName } from "./Icon";
+import { AvatarPicker } from "./avatars";
 import s from "./config.module.css";
 import ui from "./chat.module.css";
 
@@ -321,7 +322,7 @@ function BotBasePage({
 }) {
   const { state, toast, refreshBots, selectBot } = useApp();
   const [name, setName] = useState(bot.name);
-  const [icon, setIcon] = useState(bot.icon ?? "");
+  const [avatar, setAvatar] = useState(bot.avatar ?? "");
   const [workspacePath, setWorkspacePath] = useState(bot.workspacePath);
   const [modelId, setModelId] = useState(bot.modelId ?? "");
   const [thinkingLevel, setThinkingLevel] = useState<string>(bot.thinkingLevel ?? "follow");
@@ -336,12 +337,15 @@ function BotBasePage({
         botId: bot.id,
         patch: {
           name: name.trim() || bot.name,
-          ...(icon ? { icon } : {}),
+          // 空串 = 清掉头像（服务端删字段，界面回到名称首字）
+          avatar,
           ...(workspacePath ? { workspacePath } : {}),
           ...(modelId ? { modelId } : {}),
           thinkingLevel: thinkingLevel as Bot["thinkingLevel"],
         },
       });
+      // 回读一次列表，以服务端为准 —— 事件可能丢，字段也可能被服务端规范化 / 丢弃
+      await refreshBots();
       onSaved();
     } catch (err) {
       toast(`保存失败：${err instanceof Error ? err.message : String(err)}`, "error");
@@ -374,7 +378,7 @@ function BotBasePage({
   return (
     <>
       <h2>基础</h2>
-      <div className={s.sub}>Bot 的名称、图标与工作目录。这个 Bot 的角色与规则写在自己的提示词里（「提示词」页）。</div>
+      <div className={s.sub}>Bot 的名称、头像与工作目录。这个 Bot 的角色与规则写在自己的提示词里（「提示词」页）。</div>
       <div className={`${s.card} ${s.cardSec}`}>
         <div className={s.pad}>
           <div className={s.frow}>
@@ -384,15 +388,10 @@ function BotBasePage({
             </div>
           </div>
           <div className={s.frow}>
-            <label>图标</label>
+            <label>头像</label>
             <div className={s.fld}>
-              <input
-                type="text"
-                value={icon}
-                placeholder="🦁"
-                style={{ width: 120 }}
-                onChange={(e) => setIcon(e.target.value)}
-              />
+              <AvatarPicker value={avatar} name={name || bot.name} onChange={setAvatar} />
+              <div className={s.hint}>预设小角色；选「首字」则用 Bot 名称的第一个字。</div>
             </div>
           </div>
           <div className={s.frow}>

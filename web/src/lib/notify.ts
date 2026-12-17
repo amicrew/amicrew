@@ -20,6 +20,7 @@
  * 所以首次点击 / 按键时解锁；没解锁过就静默跳过（不弹错误、不刷控制台警告）。
  */
 import type { MessageSource } from "./rpc";
+import logoSvg from "../../../assets/logo.svg?raw";
 
 const BASE_TITLE = "amicrew";
 /** 存 "off" 可静音（暂无 UI 开关，先留这个逃生口）。 */
@@ -110,7 +111,7 @@ function playSound(failed: boolean): void {
 // ── tab 标题 + 图标提醒 ────────────────────────────────────
 /**
  * 「高亮」在浏览器里只能靠**换内容**落地：tab 本身的颜色改不了。
- * 所以标题在「🔔 名字(n) amicrew」和「amicrew」之间切，图标在红 / 蓝两版 A 字标之间切，两者同相位闪。
+ * 所以标题在「🔔 名字(n) amicrew」和「amicrew」之间切，图标在红 / 橙两版 Logo 之间切，两者同相位闪。
  * 后台 tab 的定时器会被浏览器节流到 ~1s，间隔取 800ms 实际会慢一点，无所谓。
  */
 const BLINK_MS = 800;
@@ -120,21 +121,18 @@ const BLINK_TIMES = 8;
 const NAME_MAX = 16;
 const ICON_LINK_ID = "amicrew-icon";
 
-/** A 字标图标：圆角方块 + 白色 A（用路径画，不依赖字体）。 */
-function iconDataUrl(fill: string): string {
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">` +
-    `<rect width="32" height="32" rx="8" fill="${fill}"/>` +
-    `<path d="M9.5 22.5 16 9.5l6.5 13M12 18h8" fill="none" ` +
-    `stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>` +
-    `</svg>`;
+/** SVG 源码 → data URL（favicon 用，不依赖打包后的资源路径）。 */
+function svgDataUrl(svg: string): string {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
-/** 常态：主题强调色（tokens.css 的 --accent）。 */
-const ICON_PLAIN = iconDataUrl("#3b5bdb");
-/** 提醒：换成红色 —— 16px 下比加个红点显眼得多。 */
-const ICON_ALERT = iconDataUrl("#e5484d");
+/** 常态：品牌 Logo（与顶栏 / README 同一张 assets/logo.svg）。 */
+const ICON_PLAIN = svgDataUrl(logoSvg);
+/**
+ * 提醒：同一张 Logo，底色渐变换成红色 —— 16px 下比加个红点显眼得多。
+ * 只动 `stop-color`（logo.svg 里只有背景渐变的三个 stop 用它），角色本身不变形。
+ */
+const ICON_ALERT = svgDataUrl(logoSvg.replace(/stop-color="#[0-9A-Fa-f]{6}"/g, 'stop-color="#e5484d"'));
 
 let awayCount = 0;
 /** 最近一次答完的 Bot 名字（高亮态标题里显示）。 */

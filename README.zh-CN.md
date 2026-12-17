@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo-256.png" width="128" alt="AmiCrew">
+</p>
+
 # AmiCrew
 
 **你本机的 Super-Agents，打造和你一起成长的机器人伙伴。**

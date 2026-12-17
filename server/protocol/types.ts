@@ -13,6 +13,13 @@ export type ChannelState = "connected" | "reconnecting" | "disconnected";
 export type Bot = {
   id: string;
   name: string;
+  /**
+   * 头像预设 id（内置 SVG 小角色，见 `bots/avatars.ts` 的白名单）。
+   *
+   * 缺省 / 空串 = 没有头像，界面用**名称首字**兜底。
+   * `icon`（emoji）保留在协议里只为读得动老配置 —— 界面不再用它代表头像。
+   */
+  avatar?: string;
   icon?: string;
   tag?: string;
   isPrimary: boolean;

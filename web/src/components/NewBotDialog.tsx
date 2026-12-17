@@ -1,7 +1,7 @@
 /**
  * 新建 Bot 弹窗 —— 迁移自原型 `#newBot` 弹窗。
  *
- * 只填基本信息（名称 / 图标 / 提示词 / 工作目录）；
+ * 只填基本信息（名称 / 头像 / 提示词 / 工作目录）；
  * **模型与思考强度不在表单里** —— 创建时不下发这两个字段，
  * 后端按「未覆盖 → 继承全局」处理（bot.json 里不写 model_id / thinking_level）。
  * 需要单独指定时，创建后在「Bot 配置 › 基础」里改。
@@ -11,11 +11,13 @@ import { rpc } from "../lib/rpc";
 import { useApp } from "../state/store";
 import s from "./newBot.module.css";
 import { Icon } from "./Icon";
+import { AvatarPicker, DEFAULT_AVATAR_ID } from "./avatars";
 
 export function NewBotDialog({ onClose }: { onClose: () => void }) {
   const { toast, refreshBots, selectBot } = useApp();
   const [name, setName] = useState("");
-  const [icon, setIcon] = useState("");
+  // 默认选中一个预设（不让用户面对一片空白）；可以手动改成「名称首字」
+  const [avatar, setAvatar] = useState(DEFAULT_AVATAR_ID);
   const [prompt, setPrompt] = useState("");
   const [workspacePath, setWorkspacePath] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,7 +46,7 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
       // 注意：**不传** modelId / thinkingLevel —— 由后端继承全局默认。
       const { bot } = await rpc.botCreate({
         name: name.trim(),
-        ...(icon.trim() ? { icon: icon.trim() } : {}),
+        ...(avatar ? { avatar } : {}),
         ...(prompt.trim() ? { prompt: prompt.trim() } : {}),
         ...(workspacePath.trim() ? { workspacePath: workspacePath.trim() } : {}),
       });
@@ -90,14 +92,11 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
           </div>
 
           <div className={s.frow}>
-            <label>图标</label>
-            <input
-              type="text"
-              value={icon}
-              placeholder="🧩"
-              maxLength={8}
-              onChange={(e) => setIcon(e.target.value)}
-            />
+            <label>头像</label>
+            <div className={s.fldWrap}>
+              <AvatarPicker value={avatar} name={name} onChange={setAvatar} />
+              <div className={s.hint}>选一个预设小角色；选「首字」则用 Bot 名称的第一个字。</div>
+            </div>
           </div>
 
           <div className={s.frow}>
