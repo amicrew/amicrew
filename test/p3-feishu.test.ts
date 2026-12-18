@@ -164,7 +164,7 @@ test("P3 · 凭证配置：合并语义 + 不回显 secret + 0600", () => {
     }
     // 文件里明文存 secret（服务端需要用它建连），但 RPC 视图不暴露
     const raw = JSON.parse(fs.readFileSync(file, "utf8"));
-    assert.equal(raw.appSecret, "secret_a");
+    assert.equal(raw.credentials.appSecret, "secret_a");
   });
 });
 
@@ -178,7 +178,7 @@ test("P3 · 渠道视图不含 appSecret", () => {
       allowedUsers: ["ou_1"],
     });
     const view = h.manager.view(botId);
-    assert.equal(view.hasCredentials, true);
+    assert.equal(view.configured, true);
     assert.equal(view.enabled, true);
     assert.deepEqual(view.allowedUsers, ["ou_1"]);
     assert.equal(JSON.stringify(view).includes("secret_a"), false, "视图不得包含 secret");

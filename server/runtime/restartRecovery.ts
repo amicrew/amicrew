@@ -131,7 +131,7 @@ export interface RestartSubmitter {
   submit(
     origin: "restart",
     input: { botId: string; text: string; source: MessageSource },
-    opts?: { delivery?: { botId: string; chatId: string } },
+    opts?: { delivery?: { botId: string; chatId: string; channelId?: string } },
   ): Promise<{ turnId: string }>;
 }
 
@@ -362,7 +362,15 @@ export class RestartRecovery {
           text,
           source: { kind: "restart", reason: "服务重启，恢复被中断的回合" },
         },
-        chat ? { delivery: { botId: candidate.botId, chatId: chat.chatId } } : undefined,
+        chat
+          ? {
+              delivery: {
+                botId: candidate.botId,
+                chatId: chat.chatId,
+                channelId: chat.channelId,
+              },
+            }
+          : undefined,
       );
       return;
     }

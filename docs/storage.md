@@ -25,7 +25,7 @@
 
 | 路径 | 作用 |
 |---|---|
-| `bot.json` | 配置（snake_case）：`model_id`、`thinking_level`、`workspace_path`、`channel`、`mcp_ids`、`cron_task_ids`、`session_id`、`status`、`last_input_at`、`last_duration_ms`。**没有 `identity`** —— 角色与规则在 `AGENT.md` |
+| `bot.json` | 配置（snake_case）：`model_id`、`thinking_level`、`workspace_path`、`channels`、`mcp_ids`、`cron_task_ids`、`session_id`、`status`、`last_input_at`、`last_duration_ms`。**没有 `identity`** —— 角色与规则在 `AGENT.md` |
 | `AGENT.md` | Bot 级提示词段。用**单数**（pi 只认复数 `AGENTS.md`） |
 | `MEMORY.md` / `memory-state.json` / `memory-backup/` | 长期记忆（两区）/ 提取游标与上次复盘结果 / 变更备份 |
 | `tasks.json` | 任务列表 + 运行时状态（`state.last_turn_end_at` 静默锚点、`state.runner_disabled_reason`） |
@@ -33,10 +33,10 @@
 | `sessions/` | 会话转录（JSONL，pi 格式，`<时间>_<sessionId>.jsonl`）+ 每日对话导出 `YYYY-MM-DD.chat.txt`（记忆原料）+ 每日主线摘要 `YYYY-MM-DD.summary.txt`（跨天复盘产物；索引只认 `.jsonl`） |
 | `cron/` | 定时任务**独立会话**转录（`c_<taskId>.jsonl`）。故意不放 `sessions/` —— 索引只扫那边，所以它不进主对话视图 |
 | `blobs/` | 附件索引 `_index.json`（名字 / MIME / 大小 / 落盘绝对路径）。附件本体在工作目录（老附件仍是 `<id>.bin`，索引有兼容读法） |
-| `feishu.json` | 飞书凭证（0600） |
+| `<platform>.json` | 渠道凭证（0600）：`feishu.json` / `telegram.json` / `discord.json` / `slack.json` / `mattermost.json` / `dingtalk.json`；形状 `{ platform, enabled, allowedUsers, credentials }`（旧的扁平飞书形状仍可读） |
 | `cron.json` / `cron_runs.jsonl` | 定时任务配置 / 执行记录（append-only） |
 | `bot_dispatches.jsonl` | Bot 派发记录（按**发起方**存） |
-| `last-chat.json` | 最近一次入站所在会话 —— 必须落盘，否则重启后回不了飞书 |
+| `last-chat.json` | 最近一次入站所在会话（带 `channel_id`）—— 必须落盘，否则重启后回不了渠道 |
 
 ## 工作目录（不在 agentDir 内）
 

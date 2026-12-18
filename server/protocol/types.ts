@@ -30,10 +30,13 @@ export type Bot = {
   mcpIds: string[];
   /** v1：每 Bot 一条会话（UI 与渠道共用）。对应 sessions/ 下的唯一真相文件。 */
   sessionId?: string;
-  /** v1：一个 Bot 最多一个飞书渠道（凭证存该 Bot 目录），故为单值而非数组。 */
-  channel?: { platform: "feishu"; enabled: boolean; state: ChannelState };
   /**
-   * 渠道消息的来源标注前缀（默认「飞书」）。
+   * 这个 Bot 配了哪些渠道、各自什么状态（凭证存在该 Bot 目录的 `<platform>.json`）。
+   * 只列**配过**的平台；未配置的平台不在里面。
+   */
+  channels?: { platform: string; enabled: boolean; state: ChannelState }[];
+  /**
+   * 渠道消息的来源标注前缀（默认 = 平台显示名，如「飞书」「Telegram」）。
    * 标注格式：`[<前缀> · <发送者>]`。置空字符串则**关闭**来源标注。
    */
   channelSourceLabel?: string;

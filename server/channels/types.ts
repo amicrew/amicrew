@@ -1,36 +1,48 @@
 /**
- * 渠道层 —— 飞书单聊（v1）。
+ * 渠道层 —— 平台消息 ↔ 统一会话。
  *
  * 分层原则：**渠道只服务单个 Bot，不感知 pi / AgentSession**。
  * 渠道的职责只有三件：
- *   1. 平台事件归一化（飞书原始事件 → 统一入站消息）
+ *   1. 平台事件归一化（平台原始事件 → 统一入站消息）
  *   2. 准入与去重（白名单 + 跨重启幂等）
  *   3. 结果投递（把回合输出发回平台）
  *
- * 渠道不设全局注册表、不做跨 Bot 路由、不设默认 Bot —— 每个 Bot 的渠道
- * 由 ChannelManager 按 botId 独立持有。
+ * 渠道不设全局注册表、不做跨 Bot 路由、不设默认 Bot —— 每个 Bot 的每条渠道
+ * 由 ChannelManager 按 `botId + platform` 独立持有。
+ *
+ * v1 边界（所有平台一致）：**只做单聊 + 白名单准入 + 文本消息**。
+ * 群聊 / @ 门控 / 附件（飞书除外）都不做 —— 平台规格见 `platforms.ts`。
  */
-import type { MessageSource } from "../protocol/types.ts";
+import type { ChannelState, MessageSource } from "../protocol/types.ts";
+import type { ChannelConfig } from "./config.ts";
+import type { FieldSpec, PlatformId } from "./platforms.ts";
 
-/** 飞书渠道配置（存 `~/.amicrew/bots/{botId}/feishu.json`，权限 0600）。 */
-export type FeishuConfig = {
-  appId: string;
-  appSecret: string;
-  /** 单聊白名单（open_id 列表）。**空数组 = 拒绝所有人**（安全默认）。 */
-  allowedUsers: string[];
-  /** 是否启用该渠道。 */
-  enabled: boolean;
-};
+export type { ChannelConfig };
 
-/** 对外暴露的渠道视图 —— **绝不包含 appSecret**。 */
+/**
+ * 对外暴露的渠道视图 —— **绝不包含密钥**。
+ *
+ * 前端渠道页按 `fields` 自动渲染表单：非密钥字段带 `value`（回显），
+ * 密钥字段只带 `set: true/false`（留空 = 不修改）。
+ */
 export type ChannelView = {
-  platform: "feishu";
-  state: "connected" | "reconnecting" | "disconnected";
+  platform: PlatformId;
+  /** 平台显示名（也是来源标注的默认前缀）。 */
+  label: string;
+  blurb: string;
+  state: ChannelState;
   enabled: boolean;
-  /** 是否已配置凭证（不暴露内容）。 */
-  hasCredentials: boolean;
-  /** 白名单（open_id）—— 这不是密钥，可以回显。 */
+  /** 凭证是否齐全（缺必填项 = 通道不会启动）。 */
+  configured: boolean;
+  /** 表单字段（含回显值）。 */
+  fields: (FieldSpec & { value?: string; set?: boolean })[];
+  /** 单聊白名单（平台用户 id）—— 不是密钥，可以回显。 */
   allowedUsers: string[];
+  allowlistLabel: string;
+  allowlistHint: string;
+  allowlistPlaceholder: string;
+  /** 接入步骤。 */
+  setup: string[];
   /** 单聊准入模式：v1 固定 allowlist。 */
   dmMode: "allowlist";
   /** 最近一次错误详情（供 UI 提示）。 */
@@ -41,7 +53,7 @@ export type ChannelView = {
  * 入站附件 —— 渠道已经把内容从平台下载下来了，**尚未落盘**。
  *
  * 落盘由 ChannelManager 做（那里才知道 botId 与工作目录）。
- * 渠道层只负责「把 fileKey 变成字节」，不碰文件系统。
+ * 渠道层只负责「把平台的文件 id 变成字节」，不碰文件系统。
  */
 export type InboundAttachment = {
   kind: "image" | "file" | "audio" | "video";
@@ -55,16 +67,16 @@ export type InboundAttachment = {
 export type InboundMessage = {
   /** 平台事件 id —— 幂等键，跨重启有效。 */
   platformEventId: string;
-  /** 平台会话 id（飞书 chat_id）—— 回复时用。 */
+  /** 平台会话 id —— 回复时用。 */
   chatId: string;
-  /** 发送者 id（飞书 open_id）。 */
+  /** 发送者 id（平台用户 id）。 */
   senderId: string;
   /**
    * 发送者显示名。
    *
-   * **查不到真名时留空**（不降级成 open_id 短码）——
-   * 一个 Bot 只配一条专用渠道，来源标注退化成 `[飞书]` 即可，
-   * 不把 open_id 短码混进 LLM 上下文。
+   * **查不到真名时留空**（不降级成 id 短码）——
+   * 一个 Bot 只配专用渠道，来源标注退化成 `[平台名]` 即可，
+   * 不把一串 id 短码混进 LLM 上下文。
    */
   senderName?: string;
   /** 消息正文（不含来源标注）。 */
@@ -86,7 +98,7 @@ export type InboundMessage = {
 export type OutboundDelivery = {
   channelId: string;
   chatId: string;
-  /** 回复到哪条消息（飞书 replyTo）。 */
+  /** 回复到哪条消息。 */
   replyTo?: string;
   text: string;
 };
@@ -94,19 +106,33 @@ export type OutboundDelivery = {
 /**
  * 渠道的最小能力集。
  *
- * 抽成接口是为了可测 —— 测试注入假通道，不必连真实飞书。
+ * 抽成接口是为了可测 —— 测试注入假通道，不必连真实平台。
+ * `markProcessing` / `clearProcessing` / `verify` 是可选能力：
+ * 不是每个平台都有「处理中」表情，凭证自检也只有需要时才实现。
  */
 export interface ChannelLike {
-  readonly state: "connected" | "reconnecting" | "disconnected";
+  readonly state: ChannelState;
   readonly detail?: string;
   connect(): Promise<void>;
   disconnect(): Promise<void>;
   send(chatId: string, text: string, replyTo?: string): Promise<void>;
-  /** 加「处理中」表情。 */
-  markProcessing(messageId: string): Promise<void>;
-  /** 去掉「处理中」表情；失败时换 CrossMark。 */
-  clearProcessing(messageId: string, failed?: boolean): Promise<void>;
+  /** 加「处理中」表情 / 状态。 */
+  markProcessing?(messageId: string): Promise<void>;
+  /** 去掉「处理中」表情；失败时换一个失败标记。 */
+  clearProcessing?(messageId: string, failed?: boolean): Promise<void>;
+  /**
+   * 凭证自检（不建长连接）：成功返回一句说明（如机器人名字），失败抛错。
+   * 给「测试连接」用 —— 通道没跑起来时也能验证凭证对不对。
+   */
+  verify?(): Promise<string | undefined>;
 }
+
+/** 通道工厂的入参（测试注入假通道用）。 */
+export type ChannelHandlers = {
+  onMessage: (msg: InboundMessage) => void | Promise<void>;
+  onState: (state: ChannelState, detail?: string) => void;
+  log: (level: "info" | "warn" | "error", message: string) => void;
+};
 
 /** 渠道提交回合所需的最小能力（TurnScheduler 已符合）。 */
 export interface SchedulerLike {
@@ -118,7 +144,7 @@ export interface SchedulerLike {
       source: MessageSource;
       platformEventId?: string;
     },
-    opts?: { delivery?: { botId: string; chatId: string; replyTo?: string } },
+    opts?: { delivery?: { botId: string; chatId: string; channelId?: string; replyTo?: string } },
   ): Promise<{
     messageId: string;
     turnId: string;

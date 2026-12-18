@@ -28,7 +28,8 @@ import {
   type ResourceDescriptor,
 } from "@larksuiteoapi/node-sdk";
 import type { ChannelState } from "../protocol/types.ts";
-import type { FeishuConfig, InboundAttachment, InboundMessage } from "./types.ts";
+import type { ChannelOptions } from "./common.ts";
+import type { InboundAttachment, InboundMessage } from "./types.ts";
 
 /** 处理中表情（飞书 reaction_key）。 */
 export const REACTION_IN_PROGRESS = "Typing";
@@ -46,18 +47,12 @@ const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 /** 一条消息最多处理几个资源 —— 防止一条消息塞十几个文件把回合拖死。 */
 const MAX_RESOURCES_PER_MESSAGE = 10;
 
-export type FeishuChannelOptions = {
-  config: FeishuConfig;
-  onMessage: (msg: InboundMessage) => void | Promise<void>;
-  /** 通道状态变化（用于回写 Bot.channel.state）。 */
-  onState?: (state: ChannelState, detail?: string) => void;
-  /** 日志输出。 */
-  log?: (level: "info" | "warn" | "error", message: string) => void;
-};
+/** 飞书通道的构造入参（与其他平台同形）。 */
+export type FeishuChannelOptions = ChannelOptions;
 
 export class FeishuChannel {
   readonly botId: string;
-  readonly #config: FeishuConfig;
+  readonly #config: ChannelOptions["config"];
   readonly #channel: LarkChannel;
   readonly #onMessage: (msg: InboundMessage) => void | Promise<void>;
   readonly #onState?: (state: ChannelState, detail?: string) => void;
@@ -79,8 +74,8 @@ export class FeishuChannel {
     this.#log = opts.log ?? (() => {});
 
     this.#channel = createLarkChannel({
-      appId: opts.config.appId,
-      appSecret: opts.config.appSecret,
+      appId: opts.config.credentials.appId ?? "",
+      appSecret: opts.config.credentials.appSecret ?? "",
       transport: "websocket",
       source: "amicrew",
       includeRawEvent: false,

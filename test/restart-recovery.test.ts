@@ -262,7 +262,11 @@ test("主会话：delivery 沿用 resolveChat（原来在哪聊就回哪）", as
       resolveChat: () => ({ channelId: "feishu", chatId: "oc_1" }),
     });
     await recovery.run();
-    assert.deepEqual(h.submitter.calls[0]?.opts?.delivery, { botId: h.botId, chatId: "oc_1" });
+    assert.deepEqual(h.submitter.calls[0]?.opts?.delivery, {
+      botId: h.botId,
+      chatId: "oc_1",
+      channelId: "feishu",
+    });
   });
 });
 

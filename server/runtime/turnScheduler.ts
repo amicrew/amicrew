@@ -93,6 +93,8 @@ export type SubmitInput = {
 export type DeliveryTarget = {
   botId: string;
   chatId: string;
+  /** 哪个平台的会话（缺省由渠道层按会话 id 推断）。 */
+  channelId?: string;
   /** 回复到哪条消息；定时任务的结果一般留空（作为新消息发到会话）。 */
   replyTo?: string;
 };
