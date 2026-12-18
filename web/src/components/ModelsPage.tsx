@@ -125,6 +125,8 @@ export function ModelsPage() {
       ]);
       setProviders(list);
       dispatch({ type: "models/loaded", models });
+      // 同步给左栏：接上 / 删掉凭证之后，那枚「先配模型」提醒要立刻消失 / 出现
+      dispatch({ type: "providers/configured", configured: list.some((p) => p.configured) });
     } catch (err) {
       toast(`读取失败：${err instanceof Error ? err.message : String(err)}`, "error");
     } finally {

@@ -217,9 +217,6 @@ export function Composer() {
 
       <div className={s.cbar}>
         <div className={s.sp} />
-        <span className={s.hint} title="选择结果会保存到当前 Bot，之后与该 Bot 的对话默认沿用">
-          本 Bot 默认
-        </span>
         <ModelPicker />
         <ThinkingPicker />
         <button

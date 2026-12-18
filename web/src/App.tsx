@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { AppProvider, useApp } from "./state/store";
 import { TopBar } from "./components/TopBar";
 import { Sidebar } from "./components/Sidebar";
@@ -24,7 +24,22 @@ export function App() {
 
 function Shell() {
   const { state } = useApp();
-  const [rightOpen, setRightOpen] = useState(true);
+  /**
+   * 右栏默认收起，开了 / 关了都记住（localStorage）。
+   *
+   * 默认不写 key = 收起 —— 新用户进来先看对话，文件树是「需要才展开」的东西。
+   * 存的是 "1" / "0"，不是布尔：localStorage 里只有字符串。
+   */
+  const [rightOpen, setRightOpen] = useState(
+    () => window.localStorage.getItem("amicrew.rightOpen") === "1",
+  );
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("amicrew.rightOpen", rightOpen ? "1" : "0");
+    } catch {
+      // 隐私模式写不进去：本次会话内仍然生效
+    }
+  }, [rightOpen]);
 
   // 右栏宽度：拖拽改，记在 localStorage。
   const MIN_RIGHT = 240;

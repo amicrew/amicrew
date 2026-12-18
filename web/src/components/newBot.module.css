@@ -112,6 +112,20 @@
   line-height: 1.7;
 }
 
+/* 输入框 + 「浏览…」按钮并排（工作目录那一行）。
+   写在 .frow input 规则之后且多一层 class，否则 width:100% 会把按钮挤下去。 */
+.pathRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fldWrap .pathRow input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
 .hint {
   margin-top: 6px;
   color: var(--fg3);

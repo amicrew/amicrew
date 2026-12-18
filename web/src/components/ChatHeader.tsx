@@ -17,14 +17,11 @@ export function ChatHeader() {
 
   return (
     <div className={s.chead}>
+      {/* 头部只留「名称 + 状态」：标签（主 bot / 自定义 Bot）与 botId 都不展示。 */}
       <span className={s.t}>{bot?.name ?? "—"}</span>
-      <span className={s.s}>{bot?.tag ?? "自定义 Bot"}</span>
-      <span className={s.pill ?? ""}>
+      <span className={s.pill}>
         <span className={`${s.dot} ${dotCls}`} />
         {status === "running" ? "运行中" : "空闲"}
-      </span>
-      <span className={s.wd} title={bot?.id ?? ""}>
-        <span>{bot?.id ?? "—"}</span>
       </span>
       <div className={s.sp} />
     </div>

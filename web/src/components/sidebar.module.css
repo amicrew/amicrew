@@ -44,6 +44,27 @@
   font-weight: 600;
 }
 
+/* 还没接模型：整行换成警告色 + 右侧胶囊。
+   新装用户第一眼就该看到这里 —— 不配模型，发消息只会报错。 */
+.fitemWarn {
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.fitemWarn .ic {
+  color: var(--warn);
+}
+
+.fitemWarn:hover {
+  background: var(--warn-line);
+  color: var(--warn);
+}
+
+.fitemWarn:hover .ic {
+  color: var(--warn);
+}
+
 .sep {
   height: 1px;
   background: var(--line);

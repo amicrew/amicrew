@@ -130,6 +130,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       dispatch({ type: "bots/loaded", bots });
       dispatch({ type: "models/loaded", models });
       dispatch({ type: "settings/loaded", settings });
+      // 有没有接上模型 —— 左栏「配置」靠它提醒。辅助信息，不阻断引导。
+      void rpc
+        .modelProviders()
+        .then(({ providers }) => {
+          if (mountedRef.current) {
+            dispatch({
+              type: "providers/configured",
+              configured: providers.some((p) => p.configured),
+            });
+          }
+        })
+        .catch(() => {
+          // 拉不到就不提醒：宁可少一个提醒，也不要误报「没配模型」
+        });
       // 侧栏聚合（未读 / 角标 / 排序）不阻断引导：拉不到就等事件再补
       void loadInbox();
       const first = bots[0];
@@ -384,6 +398,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
               : {}),
             ...(typeof data.elapsedMs === "number"
               ? { lastDurationMs: data.elapsedMs }
+              : {}),
+            ...(Array.isArray(data.channels)
+              ? { channels: data.channels as Bot["channels"] }
               : {}),
           },
         });

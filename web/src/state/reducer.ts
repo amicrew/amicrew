@@ -17,6 +17,20 @@ export type AppState = {
   /** 更早一页的游标（成对分页用）：null = 已经到头 */
   historyBefore: number | null;
   models: ModelInfo[];
+  /**
+   * 有没有接上任何 LLM 提供商。
+   *
+   * null = 还不知道（引导没跑完）；false = 一个都没配 —— 左栏「配置」要在这时提醒。
+   * 只在引导和模型页改动后刷新，别处不轮询。
+   */
+  providerConfigured: boolean | null;
+  /**
+   * 当前 Bot 的历史是否已加载完。
+   *
+   * 空态欢迎页要等它为 true 才显示 —— 否则切到有历史的 Bot 时，
+   * 请求还没回来就先闪一下「有什么我可以帮你的」。
+   */
+  historyLoaded: boolean;
   /** 全局配置（settings.json）—— 目前只有默认思考强度。 */
   settings: { defaultThinkingLevel?: string };
   /** 当前 Bot 是否有进行中的回合 */
@@ -87,6 +101,8 @@ export const initialState: AppState = {
   historyHasMore: false,
   historyBefore: null,
   models: [],
+  providerConfigured: null,
+  historyLoaded: false,
   settings: {},
   running: false,
   runningTurnId: null,
@@ -131,6 +147,7 @@ export type Action =
   | { type: "run/started"; turnId: string; botId: string }
   | { type: "run/finished"; turnId: string; botId: string }
   | { type: "models/loaded"; models: ModelInfo[] }
+  | { type: "providers/configured"; configured: boolean }
   | { type: "settings/loaded"; settings: { defaultThinkingLevel?: string } }
   | { type: "cron/changed" }
   /** 独立会话定时任务开始 / 结束某一个（只影响侧栏转圈） */
@@ -220,7 +237,14 @@ export function reducer(state: AppState, action: Action): AppState {
         bots,
         currentBotId,
         ...(state.currentBotId === action.botId
-          ? { messages: [], turns: [], running: false, runningTurnId: null, pendingSends: [] }
+          ? {
+              messages: [],
+              turns: [],
+              running: false,
+              runningTurnId: null,
+              pendingSends: [],
+              historyLoaded: false,
+            }
           : {}),
       };
     }
@@ -236,6 +260,7 @@ export function reducer(state: AppState, action: Action): AppState {
         currentBotId: action.botId,
         messages: [],
         turns: [],
+        historyLoaded: false,
         historyHasMore: false,
         historyBefore: null,
         running,
@@ -253,6 +278,7 @@ export function reducer(state: AppState, action: Action): AppState {
         ...state,
         messages: action.messages,
         turns: action.turns,
+        historyLoaded: true,
         historyHasMore: action.hasMore ?? false,
         historyBefore: action.before ?? null,
         // 没有活跃回合 → 运行态清掉（bot.json 里的 status 可能是上次残留的）
@@ -384,6 +410,9 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "models/loaded":
       return { ...state, models: action.models };
+
+    case "providers/configured":
+      return { ...state, providerConfigured: action.configured };
 
     case "settings/loaded":
       return { ...state, settings: action.settings };

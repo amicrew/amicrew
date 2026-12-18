@@ -1,0 +1,229 @@
+/* 目录选择器弹窗 —— 样式对齐 newBot.module.css（同一套弹窗语汇）。 */
+
+.mask {
+  position: fixed;
+  inset: 0;
+  /* 高于配置浮层（100）与新建 Bot 弹窗（200）：它是从那两层里弹出来的。 */
+  z-index: 300;
+  background: var(--mask-bg);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.dlg {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-xl);
+  box-shadow: var(--sh3);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.head h3 {
+  margin: 0;
+  flex: 1;
+  font-size: 14.5px;
+  font-weight: 650;
+}
+
+.close {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-sm);
+  color: var(--fg3);
+}
+
+.close:hover {
+  background: var(--panel3);
+  color: var(--fg);
+}
+
+/* ── 工具条：上一级 / 主目录 / 地址栏 / 跳转 ─────────────────────── */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  flex: none;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--fg2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.tool:hover:not([disabled]) {
+  border-color: var(--accent-line);
+  color: var(--accent-fg);
+  background: var(--accent-soft);
+}
+
+.tool[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.jump {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  font-size: 12.5px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  outline: none;
+}
+
+.jump:focus {
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.note {
+  padding: 8px 14px;
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ── 目录列表（自己滚动，头尾都固定） ─────────────────────────────── */
+.list {
+  flex: 1;
+  min-height: 180px;
+  max-height: 46vh;
+  overflow: auto;
+  padding: 6px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  font-size: 13px;
+  color: var(--fg);
+}
+
+.row:hover {
+  background: var(--panel3);
+}
+
+/* 目录图标与右栏文件树同一套橙色实心文件夹 —— 两处看着是同一个东西。 */
+.folder {
+  display: inline-flex;
+  flex: none;
+  color: #f0a020;
+}
+
+.folder svg {
+  fill: currentColor;
+  stroke-width: 1.4;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.go {
+  flex: none;
+  color: var(--fg3);
+}
+
+.empty {
+  padding: 26px 12px;
+  text-align: center;
+  color: var(--fg3);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+/* ── 底栏：当前路径 + 取消 / 选择此目录 ───────────────────────────── */
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+  background: var(--panel2);
+  border-radius: 0 0 var(--r-xl) var(--r-xl);
+}
+
+.cur {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+  color: var(--fg3);
+  font-size: 12px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.btn,
+.primary {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: var(--r);
+  font-size: 12.5px;
+  white-space: nowrap;
+  border: 1px solid var(--line2);
+  color: var(--fg2);
+  background: var(--panel);
+  flex: none;
+}
+
+.btn:hover {
+  border-color: var(--accent-line);
+  color: var(--accent-fg);
+  background: var(--accent-soft);
+}
+
+.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
+}
+
+.primary:hover:not([disabled]) {
+  background: var(--accent-h);
+  border-color: var(--accent-h);
+}
+
+.primary[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

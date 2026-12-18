@@ -231,6 +231,20 @@
   margin-top: 6px;
 }
 
+/* 输入框 + 「浏览…」按钮并排（工作目录那一行）。
+   比 `.fld input[type="text"]` 多一层 class，否则 width:100% 会把按钮挤下去。 */
+.pathRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fld .pathRow input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
 /* ── 模型网格 ─────────────────────────────────────────── */
 .pgrid {
   display: grid;
@@ -570,4 +584,193 @@
   width: 13px;
   height: 13px;
   cursor: pointer;
+}
+
+/* ── 渠道页：左列表 + 右详情 ─────────────────────────────────────── */
+.chWrap {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+/* 列表跟着滚动吸顶 —— 右边表单再长，左边也始终看得见。 */
+.chList {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh1);
+}
+
+.chItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  background: transparent;
+  text-align: left;
+}
+
+.chItem:hover {
+  background: var(--panel3);
+}
+
+.chItemOn {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+.chItemText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.chItemName {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.chItemState {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--fg4);
+}
+
+/* 未保存标记。 */
+.chDirty {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+/* 渠道标识：品牌色 16% 底 + 单色字形（无字形时用首字）。 */
+.chLogo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.chLogo svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* 官方彩色 logo：细节多，比单色字形放大一点。 */
+.chLogoSvg {
+  width: 18px;
+  height: 18px;
+}
+
+/* 官方位图 logo（钉钉 app icon，本身是圆角圆形图标）。 */
+.chImg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+.chMono {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.chDetail {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 底栏吸底：保存按钮永远在右下角，不用滚到表单末尾。 */
+.chFoot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+
+.chFootInfo {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--fg3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--fg4);
+}
+
+.dotOn {
+  background: var(--ok, #2f9e63);
+}
+
+.dotWarn {
+  background: var(--warn, #d99a1e);
+}
+
+.dotOff {
+  background: var(--line2);
+}
+
+.platHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.platTitle {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--fg);
+  margin-bottom: 2px;
+}
+
+.setup {
+  margin: 10px 0 6px;
+  font-size: 12.5px;
+  color: var(--fg2);
+}
+
+.setup summary {
+  cursor: pointer;
+  color: var(--fg3);
+}
+
+.setup ol {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  line-height: 1.8;
 }

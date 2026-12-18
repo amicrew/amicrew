@@ -12,6 +12,7 @@ import { useApp } from "../state/store";
 import s from "./newBot.module.css";
 import { Icon } from "./Icon";
 import { AvatarPicker, DEFAULT_AVATAR_ID } from "./avatars";
+import { DirPickerDialog } from "./DirPickerDialog";
 
 export function NewBotDialog({ onClose }: { onClose: () => void }) {
   const { toast, refreshBots, selectBot } = useApp();
@@ -20,6 +21,7 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
   const [avatar, setAvatar] = useState(DEFAULT_AVATAR_ID);
   const [prompt, setPrompt] = useState("");
   const [workspacePath, setWorkspacePath] = useState("");
+  const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
 
@@ -62,6 +64,7 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
+    <>
     <div className={s.mask} onClick={onClose}>
       <div
         className={s.dlg}
@@ -117,13 +120,20 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
           <div className={s.frow}>
             <label>工作目录</label>
             <div className={s.fldWrap}>
-              <input
-                type="text"
-                value={workspacePath}
-                placeholder="留空则用用户主目录"
-                onChange={(e) => setWorkspacePath(e.target.value)}
-              />
-              <div className={s.hint}>Bot 的工具默认在这个目录里执行。</div>
+              <div className={s.pathRow}>
+                <input
+                  type="text"
+                  value={workspacePath}
+                  placeholder="留空则用默认目录（~/.amicrew/bots/<botId>/workspace）"
+                  onChange={(e) => setWorkspacePath(e.target.value)}
+                />
+                <button className={s.btn} type="button" onClick={() => setPicking(true)}>
+                  浏览…
+                </button>
+              </div>
+              <div className={s.hint}>
+                Bot 的工具默认在这个目录里执行；留空则用该 Bot 自己的默认目录。填写的目录必须已存在。
+              </div>
             </div>
           </div>
 
@@ -142,5 +152,19 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
         </div>
       </div>
     </div>
+
+    {/* 选择器放在弹窗外面（兄弟节点）：放在里面的话，点它的遮罩会冒泡到外层遮罩，
+        把新建 Bot 弹窗一起关掉。 */}
+    {picking ? (
+      <DirPickerDialog
+        initialPath={workspacePath}
+        onPick={(p) => {
+          setWorkspacePath(p);
+          setPicking(false);
+        }}
+        onClose={() => setPicking(false)}
+      />
+    ) : null}
+    </>
   );
 }

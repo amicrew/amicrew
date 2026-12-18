@@ -85,12 +85,12 @@ export function ConfigBar() {
 
   if (!bot) return null;
 
-  const channelOn = !!bot.channel?.enabled;
+  const enabledChannels = (bot.channels ?? []).filter((c) => c.enabled);
   const cronCount = bot.cronTaskIds?.length ?? 0;
 
   return (
     <div className={s.cfgbar}>
-      <span className={s.lb}>本 Bot 生效</span>
+      {/* 「本 Bot 生效」标签已去掉 —— 顶部只留 Bot 名称 + 状态。 */}
       {/* 模型与思考强度不在这里展示 —— 发送按钮旁已经显示，避免同一信息出现两处。 */}
       {/* 高亮口径：只有「有活要干」的任务 / 提案才亮，其余一律白底 ——
           满屏彩色的 tag 等于没有重点。 */}
@@ -109,7 +109,7 @@ export function ConfigBar() {
       <Cap
         icon="chat"
         label="渠道"
-        value={channelOn ? (bot.channel?.platform ?? "已接入") : "未接入"}
+        value={enabledChannels.length > 0 ? `${enabledChannels.length} 个已接入` : "未接入"}
         onClick={() => openConfig({ section: "channels", botId: bot.id })}
       />
       <Cap

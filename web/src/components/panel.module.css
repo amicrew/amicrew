@@ -110,6 +110,17 @@
   color: var(--fg3);
 }
 
+/* 目录：橙色实心文件夹。
+   满屏灰线图标里，一眼能分出「这是文件夹」—— 文件树里最好认的那个就是它。 */
+.nodeIconDir {
+  color: #f0a020;
+}
+
+.nodeIconDir svg {
+  fill: currentColor;
+  stroke-width: 1.4;
+}
+
 .nodeName {
   flex: 1;
   min-width: 0;

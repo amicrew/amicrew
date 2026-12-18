@@ -137,7 +137,7 @@ export function RightPanel({ onClose }: { onClose: () => void }) {
                 <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={12} stroke={3} />
               ) : null}
             </span>
-            <span className={panel.nodeIcon}>
+            <span className={isDir ? `${panel.nodeIcon} ${panel.nodeIconDir}` : panel.nodeIcon}>
               <Icon name={isDir ? "folder" : "file"} size={14} />
             </span>
             <span className={panel.nodeName}>{e.name}</span>

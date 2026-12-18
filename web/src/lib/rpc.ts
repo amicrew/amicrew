@@ -22,6 +22,24 @@ export type WorkspaceEntry = {
   broken?: boolean;
 };
 
+/** 目录选择器里的一个子目录（`fs.listDirs` 返回）。 */
+export type DirEntry = {
+  name: string;
+  /** 绝对路径。 */
+  path: string;
+};
+
+/** `fs.listDirs` 的返回：当前目录 + 上一级 + 一层子目录。 */
+export type DirListing = {
+  path: string;
+  /** 上一级；已在文件系统根时为 null。 */
+  parent: string | null;
+  entries: DirEntry[];
+  /** 子目录太多被截断（前端提示用地址栏跳）。 */
+  truncated: boolean;
+  home: string;
+};
+
 export class RpcFailure extends Error {
   readonly code: string;
   readonly data: unknown;
@@ -127,7 +145,8 @@ export type Bot = {
   skillIds: string[];
   mcpIds: string[];
   sessionId?: string;
-  channel?: { platform: "feishu"; enabled: boolean; state: ChannelState };
+  /** 配过的渠道（每个平台一条；未配置的平台不在里面）。 */
+  channels?: { platform: string; enabled: boolean; state: ChannelState }[];
   /** 渠道消息的来源标注前缀（默认「飞书」；置空则关闭标注） */
   channelSourceLabel?: string;
   cronTaskIds: string[];
@@ -540,12 +559,39 @@ export type BotDispatch = {
 
 // ── 方法封装 ────────────────────────────────────────────────────────────
 
+/** 渠道平台 id（与后端 `server/channels/platforms.ts` 一致）。 */
+export type PlatformId = "feishu" | "telegram" | "discord" | "slack" | "mattermost" | "dingtalk";
+
+/** 渠道表单的一个字段（后端规格；前端照着渲染，不写死）。 */
+export type ChannelField = {
+  key: string;
+  label: string;
+  /** 密钥：不回显，留空 = 不修改。 */
+  secret?: boolean;
+  required?: boolean;
+  placeholder?: string;
+  help?: string;
+  /** 非密钥字段的回显值。 */
+  value?: string;
+  /** 密钥字段是否已配置。 */
+  set?: boolean;
+};
+
+/** 一个平台的渠道视图（含表单规格，密钥永不回显）。 */
 export type ChannelView = {
-  platform: "feishu";
+  platform: PlatformId;
+  label: string;
+  blurb: string;
   state: ChannelState;
   enabled: boolean;
-  hasCredentials: boolean;
+  /** 凭证是否齐全。 */
+  configured: boolean;
+  fields: ChannelField[];
   allowedUsers: string[];
+  allowlistLabel: string;
+  allowlistHint: string;
+  allowlistPlaceholder: string;
+  setup: string[];
   dmMode: "allowlist";
   detail?: string;
 };
@@ -796,19 +842,24 @@ export const rpc = {
         costUsd: number;
       }[];
     }>("usage.query", botId ? { botId } : {}),
-  channelList: (botId: string) => call<{ channel: ChannelView }>("channel.list", { botId }),
+  /** 列出该 Bot 全部平台的渠道（含未配置的）。 */
+  channelList: (botId: string) => call<{ channels: ChannelView[] }>("channel.list", { botId }),
   channelConfigure: (params: {
     botId: string;
-    appId?: string;
-    appSecret?: string;
+    platform: PlatformId;
+    /** 凭证补丁：密钥留空 = 不修改（不传该键）；非密钥字段传 null = 显式清空。 */
+    credentials?: Record<string, string | null>;
     allowedUsers?: string[];
     sourceLabel?: string;
     enabled?: boolean;
   }) => call<{ channel: ChannelView }>("channel.configure", params),
-  channelSetEnabled: (botId: string, enabled: boolean) =>
-    call<{ ok: true; channel: ChannelView }>("channel.setEnabled", { botId, enabled }),
-  channelTest: (botId: string) =>
-    call<{ state: ChannelState; detail?: string }>("channel.test", { botId }),
+  channelSetEnabled: (botId: string, platform: PlatformId, enabled: boolean) =>
+    call<{ ok: true; channel: ChannelView }>("channel.setEnabled", { botId, platform, enabled }),
+  channelTest: (botId: string, platform: PlatformId) =>
+    call<{ state: ChannelState; detail?: string; verified?: boolean }>("channel.test", {
+      botId,
+      platform,
+    }),
 
   // ── 消息与回合─────────────────────────────────────
   /**
@@ -918,6 +969,8 @@ export const rpc = {
   /** 在系统文件管理器里打开该 Bot 的工作目录（服务端 spawn，浏览器做不到）。 */
   fileReveal: (params: { botId: string }) =>
     call<{ ok: true; path: string }>("file.reveal", params),
+  /** 列任意目录下的一层子目录（工作目录选择器用）；不传 path = 用户主目录。 */
+  fsListDirs: (params?: { path?: string }) => call<DirListing>("fs.listDirs", params ?? {}),
 
   // ── 技能─────────────────────────────────────────────
   /** 列技能；传 botId → 该 Bot 可见的（全局 + 专属）。 */

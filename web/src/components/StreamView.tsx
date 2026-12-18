@@ -196,10 +196,23 @@ export function StreamView() {
   );
 
   const items = buildTimeline(state.messages, state.turns, state.pendingSends);
+  /**
+   * 空态：历史已加载完、且一条消息都没有 → 居中欢迎页。
+   *
+   * 必须等 `historyLoaded`：切到有历史的 Bot 时请求还在路上，
+   * 这时 messages 是空的，直接判空会先闪一下欢迎页再被消息顶掉。
+   */
+  const empty = state.historyLoaded && items.length === 0;
 
   return (
-    <div className={s.stream} ref={scrollerRef} onScroll={handleScroll}>
-      <div className={s.sinner} ref={innerRef}>
+    <div
+      className={empty ? `${s.stream} ${s.streamEmpty}` : s.stream}
+      ref={scrollerRef}
+      onScroll={handleScroll}
+    >
+      {/* sinner 始终渲染：ResizeObserver 在它上面，卸载了就再也接不上 */}
+      <div className={empty ? `${s.sinner} ${s.sinnerEmpty}` : s.sinner} ref={innerRef}>
+        {empty ? <div className={s.welcome}>Hi，有什么我可以帮你的。</div> : null}
         {items.map((item) =>
           item.kind === "message" ? (
             <UserBubble

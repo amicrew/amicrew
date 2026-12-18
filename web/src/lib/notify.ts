@@ -13,7 +13,7 @@
  *   - tab 标题 + 图标：只在**人不在这个窗口**（页面不可见或窗口失焦）时提醒 ——
  *     标题和图标一起闪，闪够次数后**停在高亮态**（不无限闪下去招人烦），
  *     人回到窗口（聚焦 / 点进页面）立刻取消高亮并清零。
- *     高亮态标题带上**刚答完的 Bot 名字**（`🔔 Amy(2) amicrew`），暗相位只有 `amicrew` ——
+ *     高亮态标题带上**刚答完的 Bot 名字**（`🔔 Amy(2) AmiCrew`），暗相位只有 `AmiCrew` ——
  *     长度一长一短，整条标签栏跟着抖，比只换图标抓眼（tab 本身的颜色网页改不了）。
  *
  * 声音用 WebAudio 现场合成，不引入音频文件。浏览器要求先有用户手势才允许出声，
@@ -22,7 +22,7 @@
 import type { MessageSource } from "./rpc";
 import logoSvg from "../../../assets/logo.svg?raw";
 
-const BASE_TITLE = "amicrew";
+const BASE_TITLE = "AmiCrew";
 /** 存 "off" 可静音（暂无 UI 开关，先留这个逃生口）。 */
 const SOUND_KEY = "amicrew.notify.sound";
 
@@ -111,7 +111,7 @@ function playSound(failed: boolean): void {
 // ── tab 标题 + 图标提醒 ────────────────────────────────────
 /**
  * 「高亮」在浏览器里只能靠**换内容**落地：tab 本身的颜色改不了。
- * 所以标题在「🔔 名字(n) amicrew」和「amicrew」之间切，图标在红 / 橙两版 Logo 之间切，两者同相位闪。
+ * 所以标题在「🔔 名字(n) AmiCrew」和「AmiCrew」之间切，图标在红 / 橙两版 Logo 之间切，两者同相位闪。
  * 后台 tab 的定时器会被浏览器节流到 ~1s，间隔取 800ms 实际会慢一点，无所谓。
  */
 const BLINK_MS = 800;

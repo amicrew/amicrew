@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import {
   rpc,
   type Bot,
+  type ChannelState,
   type ChannelView,
   type GlobalPromptMode,
+  type PlatformId,
   type PromptScope,
 } from "../lib/rpc";
 import { useApp } from "../state/store";
@@ -17,6 +19,8 @@ import { ShapingPage } from "./ShapingPage";
 import { ModelsPage } from "./ModelsPage";
 import { Icon, type IconName } from "./Icon";
 import { AvatarPicker } from "./avatars";
+import { ChannelLogo, sortChannels } from "./channelLogos";
+import { DirPickerDialog } from "./DirPickerDialog";
 import s from "./config.module.css";
 import ui from "./chat.module.css";
 
@@ -111,6 +115,7 @@ export function ConfigOverlay() {
         : overlay.kind === "dispatch"
           ? "派发记录"
           : `Bot 配置 · ${bot?.name ?? ""}`;
+  // Bot 配置页右上角那句说明去掉了（用户嫌多余）；其它浮层保留各自的副标题。
   const hint =
     overlay.kind === "global"
       ? "全局配置 · 对所有 Bot 生效"
@@ -118,7 +123,7 @@ export function ConfigOverlay() {
         ? "按回合累计的 token 用量"
         : overlay.kind === "dispatch"
           ? "主 Bot 派给其它 Bot 的任务与结果"
-          : "各页独立保存，修改立即生效；未覆盖的项继承全局配置";
+          : "";
 
   return (
     <div className={`${s.layer} ${s.layerShow}`}>
@@ -128,7 +133,7 @@ export function ConfigOverlay() {
         </button>
         <span className={s.ltitle}>{title}</span>
         <div className={s.sp} />
-        <span className={s.hint}>{hint}</span>
+        {hint ? <span className={s.hint}>{hint}</span> : null}
       </div>
 
       {overlay.kind === "usage" ? (
@@ -324,6 +329,7 @@ function BotBasePage({
   const [name, setName] = useState(bot.name);
   const [avatar, setAvatar] = useState(bot.avatar ?? "");
   const [workspacePath, setWorkspacePath] = useState(bot.workspacePath);
+  const [picking, setPicking] = useState(false);
   const [modelId, setModelId] = useState(bot.modelId ?? "");
   const [thinkingLevel, setThinkingLevel] = useState<string>(bot.thinkingLevel ?? "follow");
   const [saving, setSaving] = useState(false);
@@ -339,7 +345,8 @@ function BotBasePage({
           name: name.trim() || bot.name,
           // 空串 = 清掉头像（服务端删字段，界面回到名称首字）
           avatar,
-          ...(workspacePath ? { workspacePath } : {}),
+          // 空串 = 恢复默认工作目录（服务端按 botId 算），所以这里总是下发
+          workspacePath: workspacePath.trim(),
           ...(modelId ? { modelId } : {}),
           thinkingLevel: thinkingLevel as Bot["thinkingLevel"],
         },
@@ -435,13 +442,20 @@ function BotBasePage({
           <div className={s.frow}>
             <label>工作目录</label>
             <div className={s.fld}>
-              <input
-                type="text"
-                value={workspacePath}
-                onChange={(e) => setWorkspacePath(e.target.value)}
-              />
+              <div className={s.pathRow}>
+                <input
+                  type="text"
+                  value={workspacePath}
+                  placeholder="留空则用默认目录"
+                  onChange={(e) => setWorkspacePath(e.target.value)}
+                />
+                <button className={ui.btn} type="button" onClick={() => setPicking(true)}>
+                  浏览…
+                </button>
+              </div>
               <div className={s.hint}>
                 Bot 的工具默认在这个目录里执行；目录未被信任时 pi 会静默忽略项目级资源。
+                清空并保存 = 回到默认目录（~/.amicrew/bots/{bot.id}/workspace）。
               </div>
             </div>
           </div>
@@ -467,37 +481,85 @@ function BotBasePage({
           </button>
         </div>
       </div>
+
+      {picking ? (
+        <DirPickerDialog
+          initialPath={workspacePath}
+          onPick={(p) => {
+            setWorkspacePath(p);
+            setPicking(false);
+          }}
+          onClose={() => setPicking(false)}
+        />
+      ) : null}
     </>
   );
 }
 
+/** 单个平台的未保存修改：只有用户动过的项才有值。 */
+type PlatformDraft = {
+  fields: Record<string, string>;
+  allowed?: string;
+  enabled?: boolean;
+};
+
 /**
- * 渠道页（Bot 级）—— 飞书单聊。
+ * 渠道页（Bot 级）—— 多平台单聊。
  *
- * 凭证存 `~/.amicrew/bots/{botId}/feishu.json`（0600），**不回显**；
- * 来源标注前缀存在 bot.json，是 Bot 级展示配置。
+ * 表单结构由后端下发（`channel.list` 里每个平台带 `fields` / `setup`），
+ * 这里只负责渲染 —— 加平台不用改这个文件。
+ *
+ * 凭证存 `~/.amicrew/bots/{botId}/<platform>.json`（0600），**密钥不回显**；
+ * 来源标注前缀存在 bot.json，是 Bot 级展示配置（所有平台共用）。
  */
 function ChannelPage({ bot, onSaved }: { bot: Bot; onSaved: () => void }) {
   const { toast } = useApp();
-  const [view, setView] = useState<ChannelView | undefined>();
-  const [appId, setAppId] = useState("");
-  const [appSecret, setAppSecret] = useState("");
-  const [allowed, setAllowed] = useState("");
-  const [sourceLabel, setSourceLabel] = useState(bot.channelSourceLabel ?? "飞书");
-  const [enabled, setEnabled] = useState(true);
+  const [channels, setChannels] = useState<ChannelView[]>([]);
+  const [selected, setSelected] = useState<PlatformId>("telegram");
+  /** 每个平台一份草稿：切走不清空，切回来输入还在。 */
+  const [drafts, setDrafts] = useState<Record<string, PlatformDraft>>({});
+  const [sourceLabel, setSourceLabel] = useState(bot.channelSourceLabel ?? "");
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<string | undefined>();
 
+  const ordered = sortChannels(channels);
+  const current = channels.find((c) => c.platform === selected);
+  const draft = drafts[selected];
+  // 表单值 = 草稿优先，没动过就回落到后端下发的值。
+  const allowed = draft?.allowed ?? (current ? current.allowedUsers.join("\n") : "");
+  const enabled = draft?.enabled ?? current?.enabled ?? true;
+
+  /** 拉全量列表（保存后也走它，保证各平台状态一致）。 */
+  async function reload(): Promise<void> {
+    const res = await rpc.channelList(bot.id);
+    setChannels(res.channels);
+    return;
+  }
+
+  function patchDraft(patch: Partial<PlatformDraft>): void {
+    setDrafts((prev) => ({
+      ...prev,
+      [selected]: { fields: {}, ...prev[selected], ...patch },
+    }));
+  }
+
+  /** 该平台有未保存的修改（列表项右侧的小圆点）。 */
+  function isDirty(platform: string): boolean {
+    const d = drafts[platform];
+    if (!d) return false;
+    return Object.keys(d.fields).length > 0 || d.allowed !== undefined || d.enabled !== undefined;
+  }
+
   useEffect(() => {
     let alive = true;
+    // 换 Bot = 另一套凭证，草稿不能带过去。
+    setDrafts({});
     void rpc
       .channelList(bot.id)
       .then((res) => {
         if (!alive) return;
-        setView(res.channel);
-        setEnabled(res.channel.enabled);
-        setAllowed(res.channel.allowedUsers.join("\n"));
+        setChannels(res.channels);
       })
       .catch(() => undefined);
     return () => {
@@ -505,13 +567,32 @@ function ChannelPage({ bot, onSaved }: { bot: Bot; onSaved: () => void }) {
     };
   }, [bot.id]);
 
+  // 切平台只清测试结果；表单值由草稿 + 后端值派生，所以切走不会丢输入。
+  useEffect(() => {
+    setTestResult(undefined);
+  }, [selected]);
+
   async function save(): Promise<void> {
+    if (!current) return;
+    const platform = current.platform;
     setBusy(true);
     try {
-      const res = await rpc.channelConfigure({
+      const credentials: Record<string, string | null> = {};
+      for (const f of current.fields) {
+        if (f.secret) {
+          // 密钥留空 = 不修改（后端保留原值）。
+          const v = (draft?.fields[f.key] ?? "").trim();
+          if (v) credentials[f.key] = v;
+        } else {
+          // 非密钥字段原样回传；清空 = 显式清除（必填项缺失时后端会报错，不会静默保留旧值）。
+          const v = (draft?.fields[f.key] ?? f.value ?? "").trim();
+          credentials[f.key] = v === "" ? null : v;
+        }
+      }
+      await rpc.channelConfigure({
         botId: bot.id,
-        ...(appId.trim() ? { appId: appId.trim() } : {}),
-        ...(appSecret.trim() ? { appSecret: appSecret.trim() } : {}),
+        platform,
+        credentials,
         allowedUsers: allowed
           .split(/[\n,;\s]+/)
           .map((u) => u.trim())
@@ -519,9 +600,12 @@ function ChannelPage({ bot, onSaved }: { bot: Bot; onSaved: () => void }) {
         sourceLabel,
         enabled,
       });
-      setView(res.channel);
-      setAppId("");
-      setAppSecret("");
+      await reload();
+      setDrafts((prev) => {
+        const next = { ...prev };
+        delete next[platform];
+        return next;
+      });
       onSaved();
     } catch (err) {
       toast(`保存失败：${err instanceof Error ? err.message : String(err)}`, "error");
@@ -531,11 +615,13 @@ function ChannelPage({ bot, onSaved }: { bot: Bot; onSaved: () => void }) {
   }
 
   async function test(): Promise<void> {
+    if (!current) return;
     setTesting(true);
     setTestResult(undefined);
     try {
-      const res = await rpc.channelTest(bot.id);
-      setTestResult(res.detail ? `${res.state} · ${res.detail}` : res.state);
+      const res = await rpc.channelTest(bot.id, current.platform);
+      setTestResult(res.detail ? `${stateText(res.state)} · ${res.detail}` : stateText(res.state));
+      await reload();
     } catch (err) {
       setTestResult(`失败：${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -543,105 +629,164 @@ function ChannelPage({ bot, onSaved }: { bot: Bot; onSaved: () => void }) {
     }
   }
 
-  const stateLabel = view?.state ?? "disconnected";
-  const stateText =
-    stateLabel === "connected" ? "已连接" : stateLabel === "reconnecting" ? "重连中" : "未连接";
-
   return (
     <>
       <h2>渠道</h2>
       <div className={s.sub}>
-        飞书单聊。凭证只保存在本机（<code>~/.amicrew/bots/{bot.id}/feishu.json</code>
-        ，权限 0600），不会回显。白名单为空时拒绝所有人。
+        每个平台一条单聊渠道，可以同时配多个。凭证只保存在本机（<code>~/.amicrew/bots/{bot.id}/</code>
+        下的 <code>&lt;平台&gt;.json</code>，权限 0600），密钥不会回显。白名单为空时拒绝所有人。
       </div>
-      <div className={`${s.card} ${s.pad}`}>
-        <div className={s.frow}>
-          <label>状态</label>
-          <div className={s.fld}>
-            <div className={s.hint}>
-              {stateText}
-              {view?.detail ? ` · ${view.detail}` : ""}
-              {view?.hasCredentials ? "" : " · 未配置凭证"}
-            </div>
-            <button className={s.btn} type="button" onClick={test} disabled={testing}>
-              {testing ? "测试中…" : "测试连接"}
+
+      <div className={s.chWrap}>
+        {/* 左：渠道列表 */}
+        <nav className={s.chList} aria-label="渠道列表">
+          {ordered.map((c) => (
+            <button
+              key={c.platform}
+              type="button"
+              className={`${s.chItem} ${c.platform === selected ? s.chItemOn : ""}`}
+              onClick={() => setSelected(c.platform)}
+            >
+              <ChannelLogo platform={c.platform} label={c.label} />
+              <span className={s.chItemText}>
+                <span className={s.chItemName}>{c.label}</span>
+                <span className={s.chItemState}>
+                  <span className={`${s.dot} ${dotClass(c)}`} />
+                  {stateText(c.state, c)}
+                </span>
+              </span>
+              {isDirty(c.platform) ? <span className={s.chDirty} title="有未保存的修改" /> : null}
             </button>
-            {testResult ? <div className={s.hint}>{testResult}</div> : null}
-          </div>
-        </div>
-        <div className={s.frow}>
-          <label>App ID</label>
-          <div className={s.fld}>
-            <input
-              type="text"
-              value={appId}
-              placeholder={view?.hasCredentials ? "已配置（留空则不修改）" : "cli_xxxxxxxx"}
-              onChange={(e) => setAppId(e.target.value)}
-            />
-          </div>
-        </div>
-        <div className={s.frow}>
-          <label>App Secret</label>
-          <div className={s.fld}>
-            <input
-              type="password"
-              value={appSecret}
-              placeholder={view?.hasCredentials ? "已配置（留空则不修改）" : "••••••••"}
-              onChange={(e) => setAppSecret(e.target.value)}
-            />
-            <div className={s.hint}>
-              在飞书开放平台创建应用后获取；需开启「使用长连接接收事件」并订阅{" "}
-              <code>im.message.receive_v1</code>。
+          ))}
+        </nav>
+
+        {/* 右：当前渠道的详细配置 */}
+        {current ? (
+          <section className={s.chDetail}>
+            <div className={`${s.card} ${s.pad}`}>
+              <div className={s.platHead}>
+                <div>
+                  <div className={s.platTitle}>{current.label}</div>
+                  <div className={s.hint}>{current.blurb}</div>
+                </div>
+              </div>
+
+              <details className={s.setup}>
+                <summary>怎么接</summary>
+                <ol>
+                  {current.setup.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+              </details>
+
+              {current.fields.map((f) => (
+                <div className={s.frow} key={f.key}>
+                  <label>{f.label}</label>
+                  <div className={s.fld}>
+                    <input
+                      type={f.secret ? "password" : "text"}
+                      value={draft?.fields[f.key] ?? (f.secret ? "" : (f.value ?? ""))}
+                      placeholder={
+                        f.secret
+                          ? f.set
+                            ? "已配置（留空则不修改）"
+                            : "••••••••"
+                          : (f.placeholder ?? "")
+                      }
+                      onChange={(e) =>
+                        patchDraft({ fields: { ...(draft?.fields ?? {}), [f.key]: e.target.value } })
+                      }
+                    />
+                    {f.help ? <div className={s.hint}>{f.help}</div> : null}
+                  </div>
+                </div>
+              ))}
+
+              <div className={s.frow}>
+                <label>{current.allowlistLabel}</label>
+                <div className={s.fld}>
+                  <textarea
+                    value={allowed}
+                    placeholder={current.allowlistPlaceholder}
+                    onChange={(e) => patchDraft({ allowed: e.target.value })}
+                  />
+                  <div className={s.hint}>{current.allowlistHint}</div>
+                </div>
+              </div>
+
+              <div className={s.frow}>
+                <label>来源标注</label>
+                <div className={s.fld}>
+                  <input
+                    type="text"
+                    value={sourceLabel}
+                    placeholder={current.label}
+                    onChange={(e) => setSourceLabel(e.target.value)}
+                  />
+                  <div className={s.hint}>
+                    渠道消息进入会话时加前缀，例如{" "}
+                    <code>
+                      [{sourceLabel || current.label} · 张三]
+                    </code>
+                    。留空则关闭来源标注（所有平台共用这一个前缀）。
+                  </div>
+                </div>
+              </div>
+
+              <div className={s.frow}>
+                <label>启用</label>
+                <div className={s.fld}>
+                  <label className={s.check}>
+                    <input
+                      type="checkbox"
+                      checked={enabled}
+                      onChange={(e) => patchDraft({ enabled: e.target.checked })}
+                    />
+                    <span>启用该 Bot 的{current.label}渠道</span>
+                  </label>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-        <div className={s.frow}>
-          <label>允许用户</label>
-          <div className={s.fld}>
-            <textarea
-              value={allowed}
-              placeholder={"每行一个 open_id\nou_xxxxxxxxxxxxxxxx"}
-              onChange={(e) => setAllowed(e.target.value)}
-            />
-            <div className={s.hint}>单聊白名单（open_id）。为空则拒绝所有人。</div>
-          </div>
-        </div>
-        <div className={s.frow}>
-          <label>来源标注</label>
-          <div className={s.fld}>
-            <input
-              type="text"
-              value={sourceLabel}
-              placeholder="飞书"
-              onChange={(e) => setSourceLabel(e.target.value)}
-            />
-            <div className={s.hint}>
-              飞书消息进入会话时加前缀，例如{" "}
-              <code>[{sourceLabel || "飞书"} · 张三]</code>。留空则关闭来源标注。
+
+            {/* 底栏：状态在左、操作在右下；sticky 贴底，表单再长也不用滚到底。 */}
+            <div className={s.chFoot}>
+              <span className={s.chFootInfo}>
+                状态：{stateText(current.state, current)}
+                {current.detail ? ` · ${current.detail}` : ""}
+                {current.configured ? "" : " · 凭证未配齐"}
+                {testResult ? ` ｜ ${testResult}` : ""}
+              </span>
+              <button className={s.btn} type="button" onClick={test} disabled={testing}>
+                {testing ? "测试中…" : "测试连接"}
+              </button>
+              <button className={s.primary} type="button" onClick={save} disabled={busy}>
+                {busy ? "保存中…" : "保存"}
+              </button>
             </div>
-          </div>
-        </div>
-        <div className={s.frow}>
-          <label>启用</label>
-          <div className={s.fld}>
-            <label className={s.check}>
-              <input
-                type="checkbox"
-                checked={enabled}
-                onChange={(e) => setEnabled(e.target.checked)}
-              />
-              <span>启用该 Bot 的飞书渠道</span>
-            </label>
-          </div>
-        </div>
-        <div className={s.actions}>
-          <button className={s.primary} type="button" onClick={save} disabled={busy}>
-            {busy ? "保存中…" : "保存"}
-          </button>
-        </div>
+          </section>
+        ) : (
+          <div className={s.hint}>正在读取渠道配置…</div>
+        )}
       </div>
     </>
   );
+}
+
+/** 状态文案。 */
+function stateText(state: ChannelState, view?: ChannelView): string {
+  if (state === "connected") return "已连接";
+  if (state === "reconnecting") return "重连中";
+  if (!view) return "未连接";
+  if (!view.configured) return "未配置";
+  return view.enabled ? "未连接" : "已停用";
+}
+
+/** 状态点颜色。 */
+function dotClass(view: ChannelView) {
+  if (view.state === "connected") return s.dotOn;
+  if (view.state === "reconnecting") return s.dotWarn;
+  return view.configured && view.enabled ? s.dotWarn : s.dotOff;
 }
 
 function PromptPage({

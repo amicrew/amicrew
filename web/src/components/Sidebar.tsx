@@ -50,6 +50,8 @@ export function Sidebar() {
   const { state, selectBot } = useApp();
   const [newBotOpen, setNewBotOpen] = useState(false);
   const [readAt, setReadAt] = useState<Record<string, number>>(loadReadAt);
+  /** 一个模型提供商都没接上 —— 「配置」要跳出来提醒。null = 还不知道，不提醒。 */
+  const needsModel = state.providerConfigured === false;
 
   /**
    * 把「当前正在看的 Bot」标记为已读。
@@ -90,18 +92,13 @@ export function Sidebar() {
           <Icon name="plus" size={16} className={`${s.ic} ico`} />新建 Bot
         </button>
         <button
-          className={s.fitem}
+          className={needsModel ? `${s.fitem} ${s.fitemWarn}` : s.fitem}
           type="button"
           onClick={() => openConfig({ section: "models" })}
+          title={needsModel ? "还没有配置任何模型提供商 —— 先在这里接一个" : undefined}
         >
           <Icon name="sliders" size={16} className={`${s.ic} ico`} />配置
-        </button>
-        <button
-          className={s.fitem}
-          type="button"
-          onClick={() => openConfig({ section: "usage" })}
-        >
-          <Icon name="chart" size={16} className={`${s.ic} ico`} />用量
+          {needsModel ? <span className={s.badge}>未配置模型</span> : null}
         </button>
         <button
           className={s.fitem}
