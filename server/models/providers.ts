@@ -22,6 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { paths, readJsonFile } from "../paths.ts";
 import { clearDefaultModelIfProvider } from "./credentials.ts";
+import { buildModelEntry, resolveModelSpec } from "./catalog.ts";
 import { getModelRuntime } from "../runtime/modelRuntime.ts";
 
 /** 自定义端点支持的两种协议 —— 与 pi 的 api id 一一对应。 */
@@ -412,7 +413,9 @@ export async function addCustomProvider(input: CustomProviderInput): Promise<Pro
     name: input.name?.trim() || input.id,
     baseUrl: input.baseUrl.trim().replace(/\/+$/, ""),
     api: input.api,
-    models: models.map((id) => ({ id, name: id })),
+    // 规格（窗口 / 最大输出 / 官方价）从 pi 内置目录回填 —— 不写的话 pi 会
+    // 兜底成 128k / 16k / 零价，页脚的上下文占用就是假数。见 catalog.ts。
+    models: models.map((id) => buildModelEntry(id)),
   };
   writeModelsJson({ ...catalog, providers });
 
@@ -423,6 +426,78 @@ export async function addCustomProvider(input: CustomProviderInput): Promise<Pro
   const info = await describe(input.id, true);
   if (!info) throw new Error(`写入后读不到自定义端点：${input.id}`);
   return info;
+}
+
+export type BackfillResult = { changed: boolean; filled: string[] };
+
+/** 数值是否「没写 / 写坏了」（写坏了 pi 加载时会直接抛 invalid contextWindow）。 */
+function needsNumber(value: unknown): boolean {
+  return typeof value !== "number" || !Number.isFinite(value) || value <= 0;
+}
+
+/**
+ * 给 `models.json` 里**缺规格**的模型补上窗口 / 最大输出 / 官方价。
+ *
+ * 只补缺的：用户手写的合法值一律不覆盖（他可能知道这个中转站的真实上限）。
+ * 启动时跑一次，让老配置（加端点时还没有回填逻辑）也能拿到正确分母。
+ *
+ * `models.json` 解析失败时**什么都不做**（返回 changed=false）—— 那是用户手写的
+ * 配置，坏了要他自己修，不能因为一次回填把服务启动搞崩。
+ */
+export function backfillCustomModels(): BackfillResult {
+  let catalog: ModelsJson | undefined;
+  try {
+    catalog = readModelsJson();
+  } catch {
+    return { changed: false, filled: [] };
+  }
+  if (!catalog?.providers) return { changed: false, filled: [] };
+
+  const filled: string[] = [];
+  let changed = false;
+  const providers = { ...catalog.providers } as Record<string, unknown>;
+
+  for (const [providerId, raw] of Object.entries(providers)) {
+    if (!raw || typeof raw !== "object") continue;
+    const provider = { ...(raw as Record<string, unknown>) };
+    const models = provider["models"];
+    if (!Array.isArray(models)) continue;
+
+    let touched = false;
+    provider["models"] = models.map((item) => {
+      if (!item || typeof item !== "object") return item;
+      const model = { ...(item as Record<string, unknown>) };
+      const id = model["id"];
+      if (typeof id !== "string" || id === "") return item;
+
+      const spec = resolveModelSpec(id);
+      const parts: string[] = [];
+      if (needsNumber(model["contextWindow"])) {
+        model["contextWindow"] = spec.contextWindow;
+        parts.push(`窗口 ${spec.contextWindow}`);
+      }
+      if (needsNumber(model["maxTokens"])) {
+        model["maxTokens"] = spec.maxTokens;
+        parts.push(`输出 ${spec.maxTokens}`);
+      }
+      if (model["cost"] === undefined && spec.cost) {
+        model["cost"] = spec.cost;
+        parts.push("官方价");
+      }
+      if (parts.length === 0) return item;
+      touched = true;
+      filled.push(`${providerId}/${id}：${parts.join("、")}`);
+      return model;
+    });
+
+    if (touched) {
+      providers[providerId] = provider;
+      changed = true;
+    }
+  }
+
+  if (changed) writeModelsJson({ ...catalog, providers });
+  return { changed, filled };
 }
 
 /** 移除自定义端点（连同它的凭证）。内置提供商不能这样删。 */

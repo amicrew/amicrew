@@ -10,7 +10,6 @@
 // 必须第一个 import：把 PI_CODING_AGENT_DIR 指向 amicrew 的 agentDir，
 // 否则 pi 生态的扩展会把配置写到 ~/.pi/agent（见 agentEnv.ts 头注）。
 import "./agentEnv.ts";
-import os from "node:os";
 import { createServer } from "./http.ts";
 import { EventBus } from "./events/bus.ts";
 import { BotRegistry } from "./bots/registry.ts";
@@ -58,7 +57,7 @@ import {
   defaultSourceDir,
   importCredentials,
 } from "./models/credentials.ts";
-import { listModels } from "./models/providers.ts";
+import { backfillCustomModels, listModels } from "./models/providers.ts";
 
 const VERSION = "0.1.0";
 
@@ -107,8 +106,8 @@ async function serve(args: ServeArgs): Promise<void> {
     );
   }
 
-  // 首次启动：确保主 Bot 存在
-  const primary = bots.ensurePrimary(os.homedir());
+  // 首次启动：确保主 Bot 存在（工作目录缺省 = bots/amy/workspace）
+  const primary = bots.ensurePrimary();
   log(`[amicrew] primary bot: ${primary.id} (${primary.name}) @ ${primary.workspacePath}`);
 
   // 启动对账：上次进程若在回合中途被杀，bot.json 里会残留 running ——
@@ -116,6 +115,14 @@ async function serve(args: ServeArgs): Promise<void> {
   const staleRunning = bots.resetStaleRunning();
   if (staleRunning.length > 0) {
     log(`[amicrew] 复位残留 running 状态：${staleRunning.join(", ")}`);
+  }
+
+  // 模型规格回填：自定义端点的模型若没写窗口 / 最大输出 / 价格，按 pi 内置目录补上
+  // （缺省时 pi 兜底成 128k / 16k / 零价，页脚上下文占用会算错）。必须在任何
+  // ModelRuntime 创建之前 —— 运行时读的是启动时的 models.json 快照。
+  const backfilled = backfillCustomModels();
+  if (backfilled.changed) {
+    log(`[amicrew] 模型规格已回填：${backfilled.filled.join("；")}`);
   }
 
   // 凭证检查：没有模型凭证时对话不可用，明确提示而不是等到发消息才报错
@@ -455,7 +462,9 @@ async function serve(args: ServeArgs): Promise<void> {
       await scheduler.submit(
         "restart",
         { botId, text, source: { kind: "restart", reason: "服务重启完成" } },
-        chat ? { delivery: { botId, chatId: chat.chatId } } : undefined,
+        chat
+          ? { delivery: { botId, chatId: chat.chatId, channelId: chat.channelId } }
+          : undefined,
       );
     },
     log: (level, message) => log(`[amicrew:selfupdate:${level}] ${message}`),
