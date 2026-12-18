@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "amicrew — 自建 AI Agent，多 Bot 编排 + 飞书渠道",
+  "description": "amicrew — 自建 AI Agent，多 Bot 编排 + 多平台渠道（飞书 / Telegram / Discord / Slack / Mattermost / 钉钉）",
   "engines": {
     "node": ">=22.19.0"
   },
@@ -11,6 +11,9 @@
     "amicrew": "./server/index.ts"
   },
   "scripts": {
+    "postinstall": "node scripts/ensure-web.mjs install",
+    "preserve": "node scripts/ensure-web.mjs build",
+    "predev": "node scripts/ensure-web.mjs build",
     "serve": "node server/index.ts serve",
     "supervisor": "node scripts/supervisor.mjs",
     "dev": "node --watch server/index.ts serve",

@@ -2,25 +2,27 @@
   <img src="assets/logo-256.png" width="128" alt="AmiCrew">
 </p>
 
-# AmiCrew
+<h1 align="center">AmiCrew</h1>
 
-**你本机的 Super-Agents，打造和你一起成长的机器人伙伴。**
+<p align="center"><b>你本机的 Super-Agents —— 打造和你一起成长的机器人伙伴。</b></p>
 
-[English](README.md) | 简体中文
+<p align="center">[English](README.md) | 简体中文</p>
+
+接上 IM，把电脑交给它 —— 好了，你拥有了自己的 personal agent。
 
 ## 功能
 
-**简化沟通心智** —— 以 Bot 为核心的设计，每个 Bot 都是独立的、可独当一面的个体。像与人沟通那样与 Bot 沟通，支持无限上下文。
+**简化沟通心智** —— 以 Bot 为核心：每个 Bot 都是一个独立的个体，有自己的脾气、记忆和职责。像和人聊天那样和它聊，上下文不设上限，不用每次从头交代背景。需要个前端开发？建一个前端 Bot。需要个外语老师？建一个外教 Bot。你需要什么角色，就建什么伙伴。
 
-**非常轻量** —— 独特的消息塑形机制，加上轻量的记忆机制，满足日常沟通，同时非常节省 token。
+**非常轻量** —— 消息塑形只把结论和证据留在对话里，记忆只留真正要紧的事。日常够用，token 账单也好看。
 
-**自由透明** —— 没有任何东西藏在预设后面。开箱即用，也支持你自定义各种功能设置。
+**自由透明** —— 没有任何东西藏在预设后面。开箱即用，每一项也都能自己改。
 
-**数据安全** —— 完全运行在本地，没有遥测、不回传任何数据。唯一的网络请求，是发往**你自己配置**的模型服务和 MCP 服务器。
+**数据安全** —— 完全跑在本机，没有遥测，不回传任何数据。唯一的网络请求，是发往**你自己配置**的模型服务和 MCP 服务器。
 
-## 演示
+## 界面
 
-*演示视频即将上线。*
+![AmiCrew 主界面](assets/screenshot-home.png)
 
 ## 快速开始
 
@@ -29,20 +31,31 @@
 ```bash
 git clone https://github.com/amicrew/amicrew.git
 cd amicrew
-npm install && npm --prefix web install
-npm run web:build
-npm run serve
+npm install
+npm run dev
 ```
 
 打开 <http://127.0.0.1:5175>，主 Bot 会在首次启动时自动创建。
 
-**接入模型** —— 打开 **配置 › 模型**，从名单里选一个提供商（内置 43 个）填入 API key；没有你用的那家，就在同一页底部填自定义端点（OpenAI 兼容或 Anthropic 兼容）。密钥只写在本机的 `~/.amicrew/auth.json`。
+**接入模型** —— 打开 **配置 › 模型**，从名单里选一个提供商（内置 43 个）填入 API key；没有你用的那家，就在同一页底部加一个自定义端点（OpenAI 兼容或 Anthropic 兼容）。
 
-**不设沙箱** —— Bot 以你的身份运行：能读写文件、执行命令。这是刻意的取舍 —— 一个不能动手的搭档帮不上忙。请只接入你信任的模型服务和 MCP 服务器。
+## 本地开发
+
+```bash
+npm run web:dev
+```
+
+前端跑在 <http://127.0.0.1:5176>，改代码即时生效；后端还是上面那个 5175，两个要一起开着。
+
+## 关于沙箱
+
+没有沙箱。我自己每天都在用 AmiCrew，从没觉得需要它 —— Bot 守则里写清楚了边界，现在的旗舰模型也足够聪明、足够克制。再说了，真要失控的模型，也不是几行简单的读写权限约束代码能拴住的 🤷
+
+所以请把它当成「你本机的另一个你」：只接入你信任的模型服务和 MCP 服务器。
 
 ## 文档
 
-`docs/`：[功能行为](docs/features.md) · [页面与交互](docs/pages.md) · [技能与 MCP](docs/integrations.md) · [RPC](docs/rpc.md) · [目录布局](docs/storage.md)
+`docs/`：[功能行为](docs/features.md) · [页面与交互](docs/pages.md) · [上下文与记忆](docs/context.md) · [技能与 MCP](docs/integrations.md) · [RPC](docs/rpc.md) · [目录布局](docs/storage.md)
 
 ## 许可
 

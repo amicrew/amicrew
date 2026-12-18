@@ -2,47 +2,60 @@
   <img src="assets/logo-256.png" width="128" alt="AmiCrew">
 </p>
 
-# AmiCrew
+<h1 align="center">AmiCrew</h1>
 
-**Super-Agents on your own machine — robot partners that grow with you.**
+<p align="center"><b>Super-Agents on your own machine — robot partners that grow with you.</b></p>
 
-English | [简体中文](README.zh-CN.md)
+<p align="center">English | [简体中文](README.zh-CN.md)</p>
+
+Connect it to your IM, hand it your computer — and you have your own personal agent.
 
 ## Features
 
-**A simpler mental model** — bot-centric by design. Every bot is an independent individual that can hold its own. Talk to a bot the way you talk to a person, with unlimited context.
+**A simpler mental model** — bots are the center of the design. Every bot is an individual, with its own temperament, memory and responsibilities. Talk to it the way you talk to a person, with no limit on context, so you never have to explain the background all over again. Need a frontend developer? Create a frontend bot. Need a language tutor? Create a tutor bot. Whatever role you need, you build a partner for it.
 
-**Featherweight** — a unique message-shaping mechanism plus a lightweight memory layer: enough for everyday work, and very cheap in tokens.
+**Featherweight** — message shaping keeps only the conclusions and the evidence in the conversation, and memory keeps only what actually matters. Enough for everyday work, and kind to your token bill.
 
-**Free and transparent** — nothing is hidden behind presets. It works out of the box, and every part of it can be customized.
+**Open by default** — nothing is hidden behind presets. It works out of the box, and every part of it can be changed.
 
-**Your data stays yours** — runs entirely on your machine. No telemetry, nothing sent back. The only network requests go to the model services and MCP servers **you** configure.
+**Your data stays yours** — everything runs on your own machine. No telemetry, nothing sent back. The only network requests go to the model services and MCP servers **you** configure.
 
-## Demo
+## Interface
 
-*Demo video coming soon.*
+![AmiCrew main window](assets/screenshot-home.png)
 
-## Quick start
+## Getting started
 
 Requires Node.js 22.19+.
 
 ```bash
 git clone https://github.com/amicrew/amicrew.git
 cd amicrew
-npm install && npm --prefix web install
-npm run web:build
-npm run serve
+npm install
+npm run dev
 ```
 
-Then open <http://127.0.0.1:5175>. The primary bot is created on first launch.
+Open <http://127.0.0.1:5175>. The primary bot is created on first launch.
 
-**Connect a model** — open **Config › Models**, pick a provider from the list (43 built in) and paste its API key. If yours isn't there, add a custom endpoint (OpenAI- or Anthropic-compatible) at the bottom of the same page. Keys are written only to `~/.amicrew/auth.json` on your machine.
+**Connect a model** — open **Config › Models**, pick a provider from the list (43 built in) and paste its API key. If yours isn't there, add a custom endpoint (OpenAI- or Anthropic-compatible) at the bottom of the same page.
 
-**No sandbox** — bots run as you: they can read and write files, run commands. A deliberate trade-off — a partner that can't get its hands dirty isn't much help. Only connect model services and MCP servers you trust.
+## Local development
+
+```bash
+npm run web:dev
+```
+
+The frontend runs on <http://127.0.0.1:5176> and reloads as you edit; the backend is still the 5175 above, so keep both running.
+
+## On sandboxing
+
+There is no sandbox. I use AmiCrew every day and have never felt the need for one — the bot guidelines spell out the boundaries, and today's flagship models are smart and restrained enough to respect them. Besides, a model that has truly gone off the rails isn't going to be held back by a few lines of code that check which files it may read or write 🤷
+
+So treat it as another you on your own machine: only connect model services and MCP servers you trust.
 
 ## Docs
 
-`docs/`: [Features](docs/features.md) · [Pages & UI](docs/pages.md) · [Skills & MCP](docs/integrations.md) · [RPC](docs/rpc.md) · [Storage layout](docs/storage.md)
+`docs/`: [Features](docs/features.md) · [Pages & UI](docs/pages.md) · [Context & memory](docs/context.md) · [Skills & MCP](docs/integrations.md) · [RPC](docs/rpc.md) · [Storage layout](docs/storage.md)
 
 ## License
 
