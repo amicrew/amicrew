@@ -63,7 +63,7 @@ export function writeGlobalPromptMode(mode: GlobalPromptMode): void {
 export type ContinuitySettings = {
   /** 总开关：false → 退回旧行为（web 忙时报 BOT_BUSY，渠道忙时纯排队）。 */
   enabled: boolean;
-  /** 判定用的模型 `provider/modelId`；缺省用 {@link DEFAULT_JUDGE_MODEL}。 */
+  /** 判定用的模型 `provider/modelId`；缺省 = Bot 自己的模型。 */
   judgeModel?: string;
   /**
    * 判定模型的思考等级；缺省 {@link DEFAULT_JUDGE_THINKING}。
@@ -87,22 +87,21 @@ export type ContinuitySettings = {
 export type JudgeThinking = "off" | "minimal" | "low" | "medium" | "high";
 
 /**
- * 默认判定模型。
+ * 判定模型：**默认不指定**，直接用被判定 Bot 自己的模型。
  *
- * 选它的理由：**快**。2026-12-10 同一句判定实测 deepseek-v4.1-flash 1.6-2.1s，
- * haiku 3.9-5.1s（有一次顶到 5s 超时线上）—— 判定在 send 的那条路径上同步阻塞，
- * 用户每多发一条消息就多等这么久，越短越好。
- * 不可用时自动回退到 Bot 自己的模型（见 continuityJudge.ts）。
+ * 早先有个写死的默认（某个中转站的快模型），理由是「判定要快」——
+ * 但那等于把一个私有端点烤进公开代码，而且新装用户每发一条消息都要先试一次
+ * 不存在的 provider、白等一个超时才回退。现在缺省 = Bot 自己的模型：
+ * 少一次失败尝试、少一个私有依赖，代价是判定可能比专用快模型慢一点
+ * （实测快模型 1.6-2.1s，通用模型 3.9-5.1s，所以 `judgeTimeoutMs` 留 5s）。
+ *
+ * 想要专用判定模型，在 `settings.json` 的 `continuity.judgeModel` 里写 `provider/modelId`。
  */
-export const DEFAULT_JUDGE_MODEL = "opendesign/deepseek-v4.1-flash";
-
-/** 默认思考等级：low（够用又不至于把 512 token 的预算花光）。 */
 export const DEFAULT_JUDGE_THINKING: JudgeThinking = "low";
 
-/** 连续对话的默认配置（开启；判定用 deepseek-flash 低思考，不可用回退 Bot 自己的模型）。 */
+/** 连续对话的默认配置（开启；判定用 Bot 自己的模型、低思考）。 */
 export const DEFAULT_CONTINUITY: ContinuitySettings = {
   enabled: true,
-  judgeModel: DEFAULT_JUDGE_MODEL,
   judgeThinking: DEFAULT_JUDGE_THINKING,
   // 5s：实测 deepseek-flash 1.6-2.1s、haiku 3.9-5.1s；5s 对两者都不至于硬卡
   judgeTimeoutMs: 5000,

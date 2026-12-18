@@ -8,22 +8,21 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_CONTINUITY,
-  DEFAULT_JUDGE_MODEL,
   DEFAULT_JUDGE_THINKING,
   normalizeContinuity,
 } from "../server/settings.ts";
 
-test("默认判定模型是 deepseek-v4.1-flash、思考 low", () => {
-  assert.equal(DEFAULT_JUDGE_MODEL, "opendesign/deepseek-v4.1-flash");
+test("默认不指定判定模型（用 Bot 自己的）、思考 low", () => {
+  // 不能写死任何具体 provider：公开代码里不该带一个别人装不上的端点
+  assert.equal(DEFAULT_CONTINUITY.judgeModel, undefined);
   assert.equal(DEFAULT_JUDGE_THINKING, "low");
-  assert.equal(DEFAULT_CONTINUITY.judgeModel, DEFAULT_JUDGE_MODEL);
   assert.equal(DEFAULT_CONTINUITY.judgeThinking, DEFAULT_JUDGE_THINKING);
 });
 
 test("缺省配置 → 走默认值（不用自己填 judgeModel / judgeThinking）", () => {
   const c = normalizeContinuity({});
   assert.ok(c);
-  assert.equal(c.judgeModel, DEFAULT_JUDGE_MODEL);
+  assert.equal(c.judgeModel, undefined);
   assert.equal(c.judgeThinking, DEFAULT_JUDGE_THINKING);
   assert.equal(c.judgeMaxTokens, 512);
 });
@@ -37,7 +36,7 @@ test("配了 judgeThinking 就用配置值；写错的话回落到默认", () =>
   assert.equal(normalizeContinuity({ judgeThinking: 3 })?.judgeThinking, DEFAULT_JUDGE_THINKING);
 });
 
-test("judgeModel 可以覆盖；空串当作没配", () => {
+test("judgeModel 可以覆盖；空串当作没配（= 用 Bot 自己的模型）", () => {
   assert.equal(normalizeContinuity({ judgeModel: "a/b" })?.judgeModel, "a/b");
-  assert.equal(normalizeContinuity({ judgeModel: "" })?.judgeModel, DEFAULT_JUDGE_MODEL);
+  assert.equal(normalizeContinuity({ judgeModel: "" })?.judgeModel, undefined);
 });

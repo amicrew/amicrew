@@ -42,7 +42,7 @@ export interface ContinuityService {
 /** 判定参数（可由 settings.json 覆盖）。 */
 export type ContinuityOptions = {
   enabled: boolean;
-  /** 判定用的模型 `provider/modelId`；缺省用 {@link DEFAULT_JUDGE_MODEL}。 */
+  /** 判定用的模型 `provider/modelId`；缺省 = Bot 自己的模型。 */
   judgeModel?: string;
   /** 判定模型的思考等级；`off` = 不传 `reasoning`（模型自己定）。 */
   judgeThinking?: JudgeThinking;
@@ -70,8 +70,9 @@ function toJudgeReasoning(
 /**
  * 基于 RuntimePool 的连续对话服务。
  *
- * 判定用哪个模型：默认用 {@link DEFAULT_JUDGE_MODEL}（快），
- * **不可用时回退到被判定 Bot 自己的模型** —— 判定是分流的关键路径，
+ * 判定用哪个模型：缺省用**被判定 Bot 自己的模型**（在 `settings.json` 里写
+ * `continuity.judgeModel` 可以换成专用的快模型）—— 判定是分流的关键路径，
+ * 配了专用模型但它不可用时，自动回退到 Bot 自己的模型，
  * 「换了个没配置的模型就静默关掉分流」不可接受。
  */
 export class RuntimeContinuity implements ContinuityService {

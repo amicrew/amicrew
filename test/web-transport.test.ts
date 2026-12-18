@@ -6,6 +6,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
 import { withTempHome } from "./helpers.ts";
 import { createServer } from "../server/http.ts";
 import { EventBus } from "../server/events/bus.ts";
@@ -285,10 +287,10 @@ function rawGet(
 }
 
 test("事件总线：RPC 触发的 bot.created 进入 SSE 流", async () => {
-  await withTempHome(async () => {
+  await withTempHome(async (home) => {
     const { server, base, bots } = await startServer();
     try {
-      bots.ensurePrimary("/tmp/ws");
+      bots.ensurePrimary(home);
       const res = await fetch(`${base}/events`);
       const reader = res.body!.getReader();
       const decoder = new TextDecoder();
@@ -298,14 +300,38 @@ test("事件总线：RPC 触发的 bot.created 进入 SSE 流", async () => {
       };
       await readSome(); // 首帧 : connected
 
-      await rpc(base, "bot.create", { name: "T", workspacePath: "/tmp/ws" });
+      // 工作目录必须已存在（见 bot.create 的入参校验），所以用临时 home 而不是 "/tmp/ws"。
+      const created = await rpc(base, "bot.create", { name: "T", workspacePath: home });
+      const body = (await created.json()) as { result?: unknown; error?: { code: string; message: string } };
+      // 先断言 RPC 本身成功：否则这里会退化成「读满 5 帧心跳（≈50s）后断言失败」，
+      // 报错信息里只有心跳，看不出真正原因。
+      assert.equal(body.error, undefined, `bot.create 失败：${body.error?.code} ${body.error?.message}`);
 
       let buf = "";
-      for (let i = 0; i < 5 && !buf.includes("bot.created"); i++) {
+      const deadline = Date.now() + 5000;
+      while (!buf.includes("bot.created") && Date.now() < deadline) {
         buf += await readSome();
       }
       await reader.cancel();
       assert.match(buf, /event: bot\.created/);
+    } finally {
+      server.close();
+    }
+  });
+});
+
+test("bot.create：工作目录不存在 → INVALID_ARGUMENT（不悄悄建目录）", async () => {
+  await withTempHome(async (home) => {
+    const { server, base, bots } = await startServer();
+    try {
+      bots.ensurePrimary(home);
+      const missing = path.join(home, "does-not-exist");
+      const res = await rpc(base, "bot.create", { name: "T", workspacePath: missing });
+      const body = (await res.json()) as { error?: { code: string; data?: { field?: string } } };
+      assert.equal(body.error?.code, "INVALID_ARGUMENT");
+      assert.equal(body.error?.data?.field, "workspacePath");
+      // 目录不能被顺手建出来
+      assert.equal(fs.existsSync(missing), false);
     } finally {
       server.close();
     }

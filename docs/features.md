@@ -21,8 +21,8 @@
   浏览器要求先有用户手势，首次点击 / 按键时解锁，没解锁就静默跳过。
   `localStorage` 的 `amicrew.notify.sound` 置 `off` 可静音（暂无 UI 开关）。
 - **tab 标题 + 图标**：只在人不在这个窗口（页面不可见或失焦）时提醒 ——
-  高亮态 `🔔 <Bot名>(n) amicrew`（n = 还没看的回合数，名字是最近答完的那个 Bot，超 16 字截断）、
-  暗相位只有 `amicrew`，图标在红色 / 蓝色 A 字标之间切，两者同相位闪；闪 8 次（约 6 秒）后**停在高亮态**，
+  高亮态 `🔔 <Bot名>(n) AmiCrew`（n = 还没看的回合数，名字是最近答完的那个 Bot，超 16 字截断）、
+  暗相位只有 `AmiCrew`，图标在红色 / 蓝色 A 字标之间切，两者同相位闪；闪 8 次（约 6 秒）后**停在高亮态**，
   人回到窗口立刻取消并清零。没失焦时只出声音（同时和多个 Bot 聊时靠它分辨谁答完了）。
   tab 背景色网页改不了，只能靠换标题 / 图标内容。
 
@@ -30,17 +30,16 @@
 
 「＋」选文件或粘贴截图 → 先 `POST /upload?botId=` 拿句柄，发送时只传 `{ref}`。
 图片以 base64 图片块**直接进上下文**；其它文件只把绝对路径告诉模型。单文件 ≤ 20MB。
-落在 Bot 工作目录（`bot.json` 的 `workspace_path`）、**保持原文件名**，重名改 `main (2).ts`（不覆盖）；
-落盘名洗掉路径分隔符（`../../evil.txt` → `evil.txt`）。索引在 `bots/<id>/blobs/_index.json` ——
-客户端只有不透明句柄，没法指定服务端读哪个文件。
-
+落 Bot 工作目录、**保持原文件名**（重名改 `main (2).ts`，不覆盖），落盘名洗掉路径分隔符
+（`../../evil.txt` → `evil.txt`）。索引 `bots/<id>/blobs/_index.json`；客户端只有不透明句柄，
+没法指定服务端读哪个文件。
 ## 连续对话（轮内补充 vs 下一轮）
 
 Bot 忙时发消息不报忙，走 `server/runtime/continuity.ts`：小模型单字符判定相关性
 （`continuityJudge.ts`，默认 `judgeMaxTokens=512`、单次 5 秒 / 总预算 8 秒、不重试）。
 
-判定模型默认 `opendesign/deepseek-v4.1-flash`（`judgeThinking: "low"`，实测 1.6-2.1s），
-**不可用时回退到该 Bot 自己的模型**。
+判定模型**缺省 = 该 Bot 自己的模型**（`judgeThinking: "low"`）；在 `settings.json` 的
+`continuity.judgeModel` 里写 `provider/modelId` 可换成专用快模型，配了但不可用时回退到 Bot 自己的。
 每次判定打一行 `[continuity] judge ...`（verdict / 模型 / 耗时 / stopReason / 输出 token / 正文）；
 **失败也单独打一行**并带模型报错原文（429 / 鉴权 / 模型名写错跟超时长得一样），
 最终降级时再汇总一行带全部原因。
@@ -55,20 +54,23 @@ Bot 忙时发消息不报忙，走 `server/runtime/continuity.ts`：小模型单
 开关 `settings.json` 的 `continuity.enabled`，关掉退回旧行为（web 报 `BOT_BUSY`、渠道纯排队）。
 
 「下一轮」队列**落盘**在 `~/.amicrew/state/pending-queue.json`，重启（含自更新）后自动接回
-（超过 24h 的项丢弃）。面板上点 X 撤回会同步从盘里抹掉。
+（超过 24h 的项丢弃）；面板上点 X 撤回会同步从盘里抹掉。
 **一条起不来不连坐**：某个回合启动失败（运行时 dispose / 模型不可用 / 429 等）只影响它自己，
-后面排队的气泡原样留存、接着跑（旧实现会把整条队列一起 `#queues.delete`，落盘后连「已清空」都写进盘）。
+后面排队的原样留存、接着跑。
 
 ## 上下文管理（消息塑形 / 记忆）
 
-细节在 context.md：请求前怎么折叠历史、何时摘要、记忆两区与预算、跨天复盘。
+细节见 context.md（折叠历史 / 摘要时机 / 记忆两区与预算 / 跨天复盘）。
 
-## 渠道（飞书）
+## 渠道（多平台）
 
-长连接，入站消息与 web 输入走同一个调度器，因此同样有连续对话分流。
-插入当前回合**不改该回合已有的投递目标**，否则答复会发到别的会话。
-图片 / 文件 / 语音 / 视频**落盘到 `工作目录/channels/<渠道id>/`**（飞书即 `workspacePath/channels/feishu/`，
-保持原名，重名加 `(2)`），提示词里给绝对路径让模型自己读，不做 base64 内联。
+支持飞书 / Telegram / Discord / Slack / Mattermost / 钉钉，**一个 Bot 可同时配多条**、各自独立启停。
+所有平台都是**长连接**（本机不需要公网地址）、**只做单聊 + 白名单**（白名单为空 = 拒绝所有人）、v1 只处理文本。
+表单结构由 `server/channels/platforms.ts` 的平台规格下发，前端照着渲染 —— 加平台不用改前端。
+
+入站消息与 web 输入走同一个调度器，因此同样有连续对话分流；插入当前回合**不改该回合已有的投递目标**，
+否则答复会发到别的会话。图片 / 文件 / 语音 / 视频**落盘到 `工作目录/channels/<渠道id>/`**
+（保持原名，重名加 `(2)`），提示词里给绝对路径让模型自己读，不做 base64 内联；
 >20MB 不落盘，清单里标「保存失败」。单聊附件下载需应用有 `im:resource` 权限。
 
 ## 定时任务
@@ -83,8 +85,8 @@ Bot 忙时发消息不报忙，走 `server/runtime/continuity.ts`：小模型单
   - `session`：独立会话，转录 `bots/<id>/cron/c_<taskId>.jsonl`，上下文累积、与主会话并发。
     语义是**不干预主会话**：不写 `bot.status`、不推回合事件，摘要进 `cron_runs.jsonl`。
   - **两种位置都不自动发渠道**：任务只管「到点触发 + 交什么指令」，不存投递目标
-    （早期版本的 `delivery` 字段已废弃，读时忽略）。要让用户收到消息，在 prompt 里让 Bot 自己调
-    `amicrew_message` —— 它缺省发到该 Bot 最近一次入站的会话，换群 / 换渠道不用重建任务。
+    （旧的 `delivery` 字段已废弃）。要让用户收到消息，在 prompt 里让 Bot 自己调 `amicrew_message`
+    —— 缺省发到该 Bot 最近一次入站的会话，换群 / 换渠道不用重建任务。
   - 内部任务（目前只有任务 runner）只能 `main`。
 - 触发时正文前统一加 `本次任务由定时任务「<名字>」触发。` + 空行（`internal` 不加；头里不带时刻，由 runtime 注入）。
 - 后台结论告知用户：`amicrew_message` `to:"main"`（本 Bot 主会话）/ `to:"<botId>"`（指定 Bot）——
@@ -101,16 +103,15 @@ Bot 忙时发消息不报忙，走 `server/runtime/continuity.ts`：小模型单
 
 Bot 的「要干什么」清单（有审批与生命周期）；定时任务是「几点干什么」的闹钟。存 `bots/<id>/tasks.json`。
 
-- 唯一正文 `description`（无 title，旧数据的 `title` 读取时拼进正文）。
+- 唯一正文 `description`（旧数据的 `title` 读取时拼进正文）。
 - 状态：`proposed` → `approved` → `running` → `done` / `failed`；`rejected` 是拒绝 / 撤回终态。
-- 审批（`server/tasks/service.ts`）：用户回合里建或提案 → 直接 `approved`；Bot 在**自治回合**（cron / 重启通知）提案 → `proposed`。不许 Bot 自己给自己批活。
+- 审批（`server/tasks/service.ts`）：用户回合里提案 → 直接 `approved`；Bot 在**自治回合**（cron / 重启通知）提案 → `proposed`（不许自己给自己批活）。
 - 来源看「谁要的」：界面里让 Bot 拆解 → `{kind:"user",byBot:true}`；自治 / 派发回合自己提 → `{kind:"bot"}`。
 - 可用队列：`approved` 按 `(priority 降序, proposedAt 升序)`，三档 `blocked` / `normal` / `backlog`。
 - **任务 runner**（`server/tasks/runner.ts`）：一条 `internal + taskRunner` 内部定时任务
   （固定 id `cron_taskrunner_<botId>`，每 2 分钟），四级纯代码闸门：
-  1. 队列空 → 停用（**零 tick、零落盘**）
-  2. Bot 忙 → 退避
-  3. 距上回合结束 < 10 分钟 → 退避；**例外**上一回合本身就是任务 prompt → 按 2 分钟连跑（标志只在内存，重启后当没有）
+  1. 队列空 → 停用（**零 tick、零落盘**）；2. Bot 忙 → 退避；
+  3. 距上回合结束 < 10 分钟 → 退避（例外：上一回合本身就是任务 prompt → 按 2 分钟连跑，标志只在内存）；
   4. 取队首 → 标 `running`（`attempts+1`、打心跳）→ 正文换成任务内容
 - **绝不 create/delete**：始终同一个 id，只 `patch({enabled})`，否则会留孤儿任务。
 - 心跳 reconcile：启动时与每次同步前，心跳超 30 分钟且 Bot 不忙的 `running` 退回 `approved`；
@@ -130,19 +131,18 @@ Bot 的「要干什么」清单（有审批与生命周期）；定时任务是�
 | `user_profile` | `~/.amicrew/USER.md` |
 | `memory` | `bots/<id>/MEMORY.md`（两区 + 预算，见 context.md） |
 
-四段按上表顺序注入 —— 顺序就是 prompt cache 的前缀顺序，越靠后越易变，改动时不影响前面的段。
+四段按上表顺序注入 —— 顺序就是 prompt cache 的前缀顺序，越靠后越易变，改动时不影响前面的段；
 用 section 注入而不是拼成一个字符串，就是为了让**只有变化的段失效缓存**。
-
-无 `bot_identity` 段：身份就是 `AGENT.md`，名字与工作目录由代码补在 `bot_prompt` 最前，`bot.json` 也没有 `identity`。
+无 `bot_identity` 段：身份就是 `AGENT.md`，名字与工作目录由代码补在 `bot_prompt` 最前。
 `settings.json` 的 `globalPromptMode`：`append`（缺省，合进 pi 的 sections）/ `replace`（顶掉 pi 的提示词）。
 
 ## 斜杠命令
 
-在建回合之前拦下，不进上下文、不消耗模型调用 —— 额度耗尽时照样能用。
-只接管 `model` / `status` / `stop`，其它 `/xxx` 交给 pi 扩展命令或正常回合；cron 与派发不走这条旁路。
+在建回合之前拦下，不进上下文、不消耗模型调用（额度耗尽时照样能用）。
+只接管 `model` / `status` / `stop`，其它 `/xxx` 交给 pi；cron 与派发不走这条旁路。
 
 - `/model` 列已启用模型（标出当前）；`/model <序号|provider/id|名字片段>` 切换，下一轮生效
-- `/status` 首行状态摘要，次行 `↑上传 ↓下发 缓存（命中率） · 上下文 23%（11.8k/51.2k） · 工具 7 次 · 3 次请求`，口径与回合脚注一致；空闲时报主会话上一轮 + 排队条数
+- `/status` 首行状态摘要，次行 `↑上传 ↓下发 缓存 · 上下文 23%（11.8k/51.2k） · 工具 7 次 · 3 次请求`，口径与回合脚注一致；空闲时报上一轮 + 排队条数
 - `/stop` 停当前回合（与界面停止按钮同一个 abort 通道，不清队列）
 
 远程（飞书）价值在此：web 才有回合脚注与停止按钮；两者都只读快照 / 只调 abort。
@@ -159,8 +159,8 @@ Bot 的「要干什么」清单（有审批与生命周期）；定时任务是�
 
 ## 自更新
 
-只有主 Bot 有 `amicrew_selfupdate`：独立分支 → 提交 → 工具内验证（单测 / 服务端类型检查 / 前端类型检查 / 前端构建）→ 快进合并 → 重启。
-验证不过不重启；定时任务回合里禁用（重启会打断所有会话）。服务必须由 `npm run supervisor` 启动，否则被拒。
+只有主 Bot 有 `amicrew_selfupdate`：独立分支 → 提交 → 工具内验证（单测 / 服务端与前端类型检查 / 前端构建）→ 快进合并 → 重启。
+验证不过不重启；定时任务回合里禁用（会打断所有会话）。服务须由 `npm run supervisor` 启动，否则被拒。
 
 ## 重启与消息同步
 

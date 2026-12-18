@@ -56,7 +56,7 @@ export type JudgeOptions = {
  * 默认单次超时。
  *
  * 3 秒对**不带思考**的快模型够用，但对带 thinking 的模型卡在临界线（2026-12-10 实测
- * opendesign/claude-haiku-5.5 回一个字符耗时 2.4-4.1s）。判定卡掉就是降级成「下一轮」，
+ * claude-haiku-5.5 回一个字符耗时 2.4-4.1s）。判定卡掉就是降级成「下一轮」，
  * 而「下一轮」的语义完全错误 —— 宁可多等两秒，也不能把补充当新事。
  */
 const DEFAULT_TIMEOUT_MS = 5000;
@@ -72,7 +72,7 @@ const DEFAULT_TOTAL_TIMEOUT_MS = 8000;
  *
  * 早先给 16（「一个字符够了」）—— 对**不带思考**的模型成立，对带 thinking 的模型
  * 就是灾难：思考块先把 16 个 token 吃光，正文永远不出现，`stopReason` 还是 error，
- * 于是判定恒定降级成 `next`（2026-12-10 实测 opendesign/deepseek-v4.1-flash
+ * 于是判定恒定降级成 `next`（2026-12-10 实测一个 deepseek-v4.1-flash 中转端点
  * 连续 8 次全部如此）。512 够思考块 + 一个字符，成本仍可忽略。
  */
 const DEFAULT_MAX_TOKENS = 512;

@@ -63,7 +63,7 @@ test("首选模型不可用 → 回退模型顶上（不直接降级成 next）"
 test("超时预算为 0 → 不发请求，直接 next", async () => {
   const started = Date.now();
   const verdict = await judgeContinuity({
-    modelRef: "opendesign/claude-haiku-5.5",
+    modelRef: "example/claude-haiku-5.5",
     taskSummary: "t",
     newText: "x",
     timeoutMs: 0,
