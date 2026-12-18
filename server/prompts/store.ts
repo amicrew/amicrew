@@ -13,15 +13,20 @@
  * 这三个文件都不会被 pi 原生加载，不会与 section 注入重复。
  *
  * 全局文件**有初值**：仓库根的 `GLOBAL.md` 是模板，`~/.amicrew/GLOBAL.md` 缺失时
- * 复制过去（`{{REPO_ROOT}}` → 仓库路径）—— 否则新装用户拿到一个空页面，
- * 而模型又少了那段「amicrew 说明书在哪」的索引。
+ * 复制过去 —— 否则新装用户拿到一个空页面，而模型又少了那段「amicrew 说明书在哪」的索引。
+ *
+ * 模板里的路径是**占位符**（`{{DOCS_DIR}}` / `{{REPO_ROOT}}`），注入时才换成运行时算出的
+ * 真实路径（`resolvePromptPlaceholders`）。文件里因此不烤死绝对路径：安装目录搬了、
+ * 换了机器、用了 `AMICREW_REPO_ROOT`，提示词自己跟着走。
+ * `{{DATE}}` 同理：注入时换成**当天**日期（本地时区，YYYY-MM-DD），跨零点自动跟着走。
+ * 编辑器（`readPrompt`）返回的也是**原文**—— 否则用户在页面上存一次就把路径写死了。
  *
  * 内容为**空**时：文件保留（空文件），运行时不产生对应 section。
  */
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { ensureDir, paths, writeFileAtomic } from "../paths.ts";
+import { repoRoot } from "../selfupdate/repo.ts";
 import { ProtocolError } from "../protocol/errors.ts";
 import {
   readGlobalSettings,
@@ -48,33 +53,76 @@ export type PromptFile = {
   mode?: GlobalPromptMode;
 };
 
-/** 仓库根：本文件位于 `<repo>/server/prompts/store.ts`。 */
-function repoRoot(): string {
-  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+/** 文档目录占位符：注入时才换成真实路径，文件里不烤死。 */
+export const DOCS_DIR_PLACEHOLDER = "{{DOCS_DIR}}";
+
+/** 文档目录（运行时算出来的真实路径，统一正斜杠）。 */
+export function docsDir(): string {
+  return path.join(repoRoot(), "docs").replace(/\\/g, "/");
+}
+
+/** 当天日期占位符：注入时才换成今天，文件里不烤死日期。 */
+export const DATE_PLACEHOLDER = "{{DATE}}";
+
+/** 今天（本地时区，YYYY-MM-DD）。参数仅供测试固定时刻。 */
+export function todayDate(now: Date = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/** 把提示词里的占位符换成运行时路径 / 当天日期；没有占位符时原样返回。 */
+export function resolvePromptPlaceholders(text: string): string {
+  return text
+    .replace(/\{\{DOCS_DIR\}\}/g, docsDir())
+    .replace(/\{\{REPO_ROOT\}\}/g, repoRoot().replace(/\\/g, "/"))
+    .replace(/\{\{DATE\}\}/g, todayDate());
 }
 
 /**
- * 仓库根的默认全局提示词（模板）。
+ * 仓库根的默认全局提示词（模板，**原文**，占位符不替换）。
  *
  * 把这段内容放文件而不是常量：用户要能在「系统提示词」页看到并维护它。
- * `{{REPO_ROOT}}` 是唯一占位符 —— 模板里写不出运行时才知道的绝对路径。
  */
 export function globalPromptTemplate(): string | undefined {
-  let raw: string;
   try {
-    raw = fs.readFileSync(path.join(repoRoot(), "GLOBAL.md"), "utf8");
+    return fs.readFileSync(path.join(repoRoot(), "GLOBAL.md"), "utf8");
   } catch {
     return undefined;
   }
-  return raw.replace(/\{\{REPO_ROOT\}\}/g, repoRoot().replace(/\\/g, "/"));
 }
 
-/** `~/.amicrew/GLOBAL.md` 不存在时用模板生成一份（已存在一律不动）。 */
+/**
+ * 老版本把文档目录的绝对路径烤进了 `~/.amicrew/GLOBAL.md`；这里改回占位符，
+ * 路径交给运行时解析（安装目录搬了也不用改文件）。
+ *
+ * 只动「文档目录：…/docs」这一行 —— 指向别处的自定义路径原样保留。
+ */
+export function migrateBakedDocsDir(): void {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(paths.globalPromptFile, "utf8");
+  } catch {
+    return;
+  }
+  const next = raw.replace(
+    /(文档目录[：:])[ \t]*(\S+)[ \t]*(?=\r?$)/gm,
+    (line, head: string, value: string) =>
+      /[\\/]docs[\\/]?$/.test(value) ? `${head}${DOCS_DIR_PLACEHOLDER}` : line,
+  );
+  if (next !== raw) writeFileAtomic(paths.globalPromptFile, next);
+}
+
+/** `~/.amicrew/GLOBAL.md` 不存在时用模板生成一份（已存在一律不动，只做占位符迁移）。 */
 export function ensureGlobalPromptFile(): void {
-  if (fs.existsSync(paths.globalPromptFile)) return;
-  const template = globalPromptTemplate();
-  if (template === undefined) return;
-  writeFileAtomic(paths.globalPromptFile, template);
+  if (!fs.existsSync(paths.globalPromptFile)) {
+    const template = globalPromptTemplate();
+    if (template === undefined) return;
+    writeFileAtomic(paths.globalPromptFile, template);
+    return;
+  }
+  migrateBakedDocsDir();
 }
 
 /** 读文本文件；不存在或为空返回 undefined。 */
@@ -87,10 +135,11 @@ export function readTextFile(file: string): string | undefined {
   }
 }
 
-/** 全局提示词（~/.amicrew/GLOBAL.md；缺失时先按模板生成）。 */
+/** 全局提示词（~/.amicrew/GLOBAL.md；缺失时先按模板生成；占位符已换成真实路径）。 */
 export function loadGlobalPrompt(): string | undefined {
   ensureGlobalPromptFile();
-  return readTextFile(paths.globalPromptFile);
+  const raw = readTextFile(paths.globalPromptFile);
+  return raw === undefined ? undefined : resolvePromptPlaceholders(raw);
 }
 
 /** 全局提示词的注入方式（settings.json；缺省 `append`）。 */
@@ -112,7 +161,7 @@ export function resolvePromptPath(scope: PromptScope, botId?: string): string {
   }
 }
 
-/** 读提示词文件；不存在返回空串（不是错误）。 */
+/** 读提示词文件；不存在返回空串（不是错误）。返回**原文**（占位符不替换），存回去才不会把路径写死。 */
 export function readPrompt(scope: PromptScope, botId?: string): PromptFile {
   if (scope === "global") ensureGlobalPromptFile();
   const file = resolvePromptPath(scope, botId);
@@ -129,6 +178,24 @@ export function readPrompt(scope: PromptScope, botId?: string): PromptFile {
     text,
     ...(scope === "global" ? { mode: globalPromptMode() } : {}),
   };
+}
+
+/**
+ * 主 Bot（amy）的初始提示词 —— `bots/amy/AGENT.md` 缺失时写入。
+ *
+ * 放文件而不是 bot.json 字段：用户在「Bot 配置 › 提示词」页能直接看到并维护它。
+ * 具体职责后续再补，这里只给一句身份定位。
+ */
+export const PRIMARY_BOT_PROMPT = "你是主Bot，拥有调度其他Bot的能力";
+
+/**
+ * 主 Bot 提示词文件缺失时写入初值；**已存在一律不动**（用户在页面上改过的不覆盖）。
+ *
+ * 幂等：每次启动 `ensurePrimary` 都会调，老安装（升级前没有 AGENT.md）也能补上。
+ */
+export function ensurePrimaryBotPrompt(botId: string): void {
+  if (fs.existsSync(paths.botPromptFile(botId))) return;
+  writePrompt("bot", botId, PRIMARY_BOT_PROMPT);
 }
 
 /**
