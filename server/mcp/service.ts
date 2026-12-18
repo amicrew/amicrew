@@ -485,6 +485,11 @@ export class McpService {
       try {
         parsed = JSON.parse(fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, ""));
       } catch (err) {
+        // 文件不存在 = 还没配过 MCP，**不是错误**。
+        // 全新安装的第一次对话会撞上它：只要 errors 非空，pi 就会弹
+        // 「MCP servers need attention … Run /mcp to fix」。
+        // 只静默 ENOENT —— 权限不足 / 是目录 / JSON 坏了仍然要报。
+        if ((err as { code?: string } | null)?.code === "ENOENT") return;
         errors.push(`${filePath}: ${err instanceof Error ? err.message : String(err)}`);
         return;
       }
@@ -551,7 +556,7 @@ export class McpService {
       const raw = JSON.parse(fs.readFileSync(this.file, "utf8").replace(/^\uFEFF/, "")) as McpFile;
       if (typeof raw.autoEnableCodemode === "boolean") autoEnableCodemode = raw.autoEnableCodemode;
     } catch {
-      /* 已在上报 */
+      /* 读不到就不管：不存在 = 没配过；解析失败已在上面报过 */
     }
 
     return {

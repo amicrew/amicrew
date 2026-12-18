@@ -193,3 +193,23 @@ test("per-Bot 过滤：项目级 mcp.json 在信任时被读取，未信任时�
     assert.deepEqual(untrusted.servers.map((s) => s.name), ["a"]);
   });
 });
+
+test("全新安装：没有 mcp.json 时 loader 不报错；文件坏掉仍然要报", async () => {
+  await withTempHome((home) => {
+    const svc = new McpService();
+    const loader = svc.createLoader(() => ({ id: "b1", mcpIds: [] }));
+    const ctx = { cwd: home, isProjectTrusted: () => false } as never;
+
+    // 全新安装：全局 mcp.json 根本不存在 → 没有 server，也**没有错误**
+    // （errors 非空会让 pi 在第一次对话时弹「MCP servers need attention」）
+    const fresh = loader(ctx);
+    assert.deepEqual(fresh.servers, []);
+    assert.deepEqual(fresh.errors, []);
+
+    // 边界：文件存在但坏了 → 必须报出来，不能静默吞掉
+    fs.writeFileSync(path.join(home, "mcp.json"), "{ not json");
+    const broken = loader(ctx);
+    assert.equal(broken.servers.length, 0);
+    assert.equal(broken.errors.length, 1);
+  });
+});
