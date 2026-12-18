@@ -109,6 +109,16 @@ export const paths = {
   botDir(botId: string): string {
     return path.join(agentDir(), "bots", botId);
   },
+  /**
+   * Bot 的默认工作目录（`bots/<botId>/workspace`）。
+   *
+   * 新建 Bot 不该把用户家目录当工作区 —— 每个 Bot 的东西收在自己的目录下，
+   * 右侧文件树也只看到自己的地盘。目录名保持小写 `bots`：Windows 不分大小写，
+   * 但 Linux / macOS 分 —— 改成 `Bots` 会让已有安装的数据看起来全丢。
+   */
+  botWorkspaceDir(botId: string): string {
+    return path.join(this.botDir(botId), "workspace");
+  },
   /** Bot 配置 */
   botConfigFile(botId: string): string {
     return path.join(agentDir(), "bots", botId, "bot.json");
@@ -126,9 +136,13 @@ export const paths = {
   botMcpFile(botId: string): string {
     return path.join(this.botDir(botId), "mcp.json");
   },
-  /** 飞书凭证（0600） */
+  /** 渠道凭证（0600）：每个平台一个文件，`bots/<botId>/<platform>.json`。 */
+  channelConfigFile(botId: string, platform: string): string {
+    return path.join(agentDir(), "bots", botId, `${platform}.json`);
+  },
+  /** 飞书凭证（0600）—— 旧路径，保留给还在用扁平接口的调用方。 */
   feishuConfigFile(botId: string): string {
-    return path.join(agentDir(), "bots", botId, "feishu.json");
+    return this.channelConfigFile(botId, "feishu");
   },
   /** 定时任务配置（按 Bot 存） */
   cronConfigFile(botId: string): string {

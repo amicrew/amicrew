@@ -13,6 +13,7 @@ import { ProtocolError } from "../protocol/errors.ts";
 import { shortId, now } from "../protocol/ids.ts";
 import type { Bot, BotStatus, ChannelState, ThinkingLevel } from "../protocol/types.ts";
 import { DEFAULT_AVATAR_ID } from "./avatars.ts";
+import { ensurePrimaryBotPrompt } from "../prompts/store.ts";
 import type { MemoryBudgetFile } from "../memory/budget.ts";
 
 /** 主 Bot 的固定 id。 */
@@ -35,9 +36,9 @@ type BotFile = {
   /** v1：每 Bot 一条会话 */
   session_id?: string;
   cron_task_ids: string[];
-  /** v1 只做飞书，故为单值 */
-  channel?: { platform: "feishu"; enabled: boolean; state: ChannelState };
-  /** 飞书消息来源标注格式，默认 `[飞书 · {sender}]`；置空则关闭标注 */
+  /** 配过的渠道（每个平台一条；凭证在同目录的 `<platform>.json`） */
+  channels?: { platform: string; enabled: boolean; state: ChannelState }[];
+  /** 渠道消息来源标注前缀，默认 `[<平台名> · {sender}]`；置空则关闭标注 */
   channel_source_label?: string;
   /** 记忆预算（不在协议 Bot 里，见 memory/budget.ts） */
   memory?: MemoryBudgetFile;
@@ -84,7 +85,7 @@ function toFile(
   if (bot.tag !== undefined) base.tag = bot.tag;
   if (bot.modelId !== undefined) base.model_id = bot.modelId;
   if (bot.thinkingLevel !== undefined) base.thinking_level = bot.thinkingLevel;
-  if (bot.channel !== undefined) base.channel = bot.channel;
+  if (bot.channels !== undefined) base.channels = bot.channels;
   if (bot.lastInputAt !== undefined) base.last_input_at = bot.lastInputAt;
   if (bot.lastDurationMs !== undefined) base.last_duration_ms = bot.lastDurationMs;
   if (bot.lastPromptPreview !== undefined) base.last_prompt_preview = bot.lastPromptPreview;
@@ -111,7 +112,7 @@ function fromFile(f: BotFile): Bot {
   if (f.tag !== undefined) bot.tag = f.tag;
   if (f.model_id !== undefined) bot.modelId = f.model_id;
   if (f.thinking_level !== undefined) bot.thinkingLevel = f.thinking_level;
-  if (f.channel !== undefined) bot.channel = f.channel;
+  if (f.channels !== undefined) bot.channels = f.channels;
   if (f.last_input_at !== undefined) bot.lastInputAt = f.last_input_at;
   if (f.last_duration_ms !== undefined) bot.lastDurationMs = f.last_duration_ms;
   if (f.last_prompt_preview !== undefined) bot.lastPromptPreview = f.last_prompt_preview;
@@ -134,7 +135,7 @@ export type BotPatch = Partial<
     | "lastDurationMs"
     | "lastPromptPreview"
     | "sessionId"
-    | "channel"
+    | "channels"
     | "channelSourceLabel"
     | "cronTaskIds"
     | "skillIds"
@@ -187,7 +188,12 @@ export class BotRegistry {
   /** 创建 Bot。 */
   create(input: {
     name: string;
-    workspacePath: string;
+    /**
+     * 工作目录；缺省 = 该 Bot 自己的 `bots/<id>/workspace`（自动创建）。
+     *
+     * 显式给的目录**不**在这里创建 —— 由调用方决定是校验存在（UI / 工具）还是照用。
+     */
+    workspacePath?: string;
     avatar?: string;
     icon?: string;
     tag?: string;
@@ -199,11 +205,12 @@ export class BotRegistry {
     if (fs.existsSync(paths.botConfigFile(botId))) {
       throw new ProtocolError("CONFLICT", `Bot already exists: ${botId}`, { botId });
     }
+    const workspacePath = input.workspacePath?.trim() || paths.botWorkspaceDir(botId);
     const bot: Bot = {
       id: botId,
       name: input.name,
       isPrimary: false,
-      workspacePath: input.workspacePath,
+      workspacePath,
       skillIds: [],
       mcpIds: [],
       cronTaskIds: [],
@@ -219,6 +226,8 @@ export class BotRegistry {
     ensureDir(paths.sessionsDir(botId));
     ensureDir(paths.botSkillsDir(botId));
     ensureDir(paths.blobsDir(botId));
+    // 默认工作目录建出来（会话与工具的 cwd）；显式指定的目录由调用方负责
+    if (!input.workspacePath?.trim()) ensureDir(workspacePath);
     writeJsonFile(paths.botConfigFile(botId), toFile(bot));
     return bot;
   }
@@ -241,13 +250,18 @@ export class BotRegistry {
     if (patch.icon !== undefined) next.icon = patch.icon;
     if (patch.tag !== undefined) next.tag = patch.tag;
     if (patch.workspacePath !== undefined) next.workspacePath = patch.workspacePath;
+    // 空串 = 回到默认工作目录（界面上清空输入框即恢复默认）
+    if (next.workspacePath === "") {
+      next.workspacePath = paths.botWorkspaceDir(botId);
+      ensureDir(next.workspacePath);
+    }
     if (patch.modelId !== undefined) next.modelId = patch.modelId;
     if (patch.thinkingLevel !== undefined) next.thinkingLevel = patch.thinkingLevel;
     if (patch.status !== undefined) next.status = patch.status;
     if (patch.lastInputAt !== undefined) next.lastInputAt = patch.lastInputAt;
     if (patch.lastDurationMs !== undefined) next.lastDurationMs = patch.lastDurationMs;
     if (patch.lastPromptPreview !== undefined) next.lastPromptPreview = patch.lastPromptPreview;
-    if (patch.channel !== undefined) next.channel = patch.channel;
+    if (patch.channels !== undefined) next.channels = patch.channels;
     if (patch.channelSourceLabel !== undefined) next.channelSourceLabel = patch.channelSourceLabel;
     if (patch.cronTaskIds !== undefined) next.cronTaskIds = patch.cronTaskIds;
     if (patch.skillIds !== undefined) next.skillIds = patch.skillIds;
@@ -326,9 +340,11 @@ export class BotRegistry {
    * 确保主 Bot 存在（首次启动时创建默认 Amy）。
    * 主 Bot 不可删除，其 id 固定为 `amy`。
    */
-  ensurePrimary(workspacePath: string): Bot {
+  ensurePrimary(workspacePath?: string): Bot {
     const existing = readJsonFile<BotFile>(paths.botConfigFile(PRIMARY_BOT_ID));
     if (existing && !existing.is_del) {
+      // 老安装升级上来时 AGENT.md 可能还没有 —— 缺失才补，已存在不动。
+      ensurePrimaryBotPrompt(PRIMARY_BOT_ID);
       return fromFile(existing);
     }
     const bot = this.create({
@@ -341,6 +357,7 @@ export class BotRegistry {
     const file = readJsonFile<BotFile>(paths.botConfigFile(PRIMARY_BOT_ID))!;
     file.is_primary = true;
     writeJsonFile(paths.botConfigFile(PRIMARY_BOT_ID), file);
+    ensurePrimaryBotPrompt(PRIMARY_BOT_ID);
     return fromFile(file);
   }
 

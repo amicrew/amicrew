@@ -7,7 +7,7 @@
  */
 import { BotRegistry, PRIMARY_BOT_ID } from "../bots/registry.ts";
 import { isAvatarId } from "../bots/avatars.ts";
-import os from "node:os";
+import fs from "node:fs";
 import { EventBus } from "../events/bus.ts";
 import {
   SessionIndex,
@@ -49,6 +49,8 @@ import type { Message, MessageSource, ThinkingLevel, Turn } from "../protocol/ty
 import type { RuntimePool } from "../runtime/runtimePool.ts";
 import type { TurnScheduler } from "../runtime/turnScheduler.ts";
 import type { ChannelManager } from "../channels/manager.ts";
+import { requirePlatform } from "../channels/config.ts";
+import type { PlatformId } from "../channels/platforms.ts";
 import type { CronService } from "../cron/service.ts";
 import type { CronBusy } from "../cron/types.ts";
 import type { TaskService } from "../tasks/service.ts";
@@ -61,6 +63,7 @@ import { SkillMarket } from "../skills/market.ts";
 import { McpService } from "../mcp/service.ts";
 import { McpMarket } from "../mcp/market.ts";
 import { listDirectory, WorkspaceError } from "../runtime/workspace.ts";
+import { listDirs, DirPickerError } from "../runtime/dirPicker.ts";
 import { assertDirectory, openInFileManager } from "../runtime/reveal.ts";
 import {
   listBackups,
@@ -153,9 +156,16 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
 
   registry.register("bot.create", (params) => {
     const name = requireString(params, "name");
-    // 工作目录缺省时用用户主目录 —— 用户不该被迫先找一个绝对路径
-    const workspacePath =
-      optionalString(params, "workspacePath")?.trim() || os.homedir();
+    // 工作目录缺省 = 该 Bot 自己的 `bots/<id>/workspace`（服务端自动创建）；
+    // 显式指定的目录必须已存在 —— 不替用户猜路径、也不悄悄建出拼错的目录。
+    const workspacePath = optionalString(params, "workspacePath")?.trim();
+    if (workspacePath && !fs.existsSync(workspacePath)) {
+      throw new ProtocolError(
+        "INVALID_ARGUMENT",
+        `工作目录不存在：${workspacePath}（先建好目录，或留空用默认目录）`,
+        { field: "workspacePath" },
+      );
+    }
     const icon = optionalString(params, "icon");
     const avatar = optionalString(params, "avatar");
     if (avatar !== undefined && avatar !== "" && !isAvatarId(avatar)) {
@@ -174,7 +184,7 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     }
     const bot = bots.create({
       name,
-      workspacePath,
+      ...(workspacePath ? { workspacePath } : {}),
       ...(icon !== undefined ? { icon } : {}),
       ...(avatar ? { avatar } : {}),
       ...(tag !== undefined ? { tag } : {}),
@@ -211,7 +221,18 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     if (typeof rawPatch.icon === "string") patch.icon = rawPatch.icon;
     if (typeof rawPatch.tag === "string") patch.tag = rawPatch.tag;
     if (typeof rawPatch.prompt === "string") writePrompt("bot", botId, rawPatch.prompt);
-    if (typeof rawPatch.workspacePath === "string") patch.workspacePath = rawPatch.workspacePath;
+    if (typeof rawPatch.workspacePath === "string") {
+      // 空串 = 恢复默认目录（registry 处理）；非空则必须已存在
+      const ws = rawPatch.workspacePath.trim();
+      if (ws && !fs.existsSync(ws)) {
+        throw new ProtocolError(
+          "INVALID_ARGUMENT",
+          `工作目录不存在：${ws}（先建好目录，或清空输入框用默认目录）`,
+          { field: "workspacePath" },
+        );
+      }
+      patch.workspacePath = ws;
+    }
     if (typeof rawPatch.modelId === "string") patch.modelId = rawPatch.modelId;
     if (typeof rawPatch.status === "string") patch.status = rawPatch.status as BotPatch["status"];
     if (typeof rawPatch.thinkingLevel === "string") {
@@ -856,36 +877,66 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     return { rows };
   });
 
-  // ── 6.7 渠道（P3：飞书单聊）───────────────────────────────────────────
+  // ── 6.7 渠道（多平台：飞书 / Telegram / Discord / Slack / Mattermost / 钉钉）──
+
+  const requireChannels = (method: string): ChannelManager => {
+    if (!deps.channels) {
+      throw new ProtocolError("UNSUPPORTED", "Channel not wired", { method });
+    }
+    return deps.channels;
+  };
+
+  /**
+   * 读 `credentials` 补丁：值只允许字符串（写入）或 null（清空）。
+   * 前端对密钥留空 = 不修改（不传该键）。
+   */
+  const credentialsOf = (
+    params: Record<string, unknown>,
+  ): Record<string, string | null> | undefined => {
+    const raw = optionalRecord(params, "credentials");
+    if (!raw) return undefined;
+    const out: Record<string, string | null> = {};
+    for (const [key, value] of Object.entries(raw)) {
+      if (value === null) out[key] = null;
+      else if (typeof value === "string") out[key] = value;
+      else {
+        throw new ProtocolError("INVALID_ARGUMENT", `credentials.${key} 必须是字符串`, {
+          field: `credentials.${key}`,
+        });
+      }
+    }
+    return out;
+  };
+
+  /** 平台 id（缺省 = 飞书，保持老调用方可用）。 */
+  const platformOf = (params: Record<string, unknown>): PlatformId => {
+    const raw = optionalString(params, "platform");
+    return raw === undefined ? "feishu" : requirePlatform(raw);
+  };
 
   registry.register("channel.list", (params) => {
     const botId = requireString(params, "botId");
-    if (!deps.channels) {
-      throw new ProtocolError("UNSUPPORTED", "Channel not wired", { method: "channel.list" });
-    }
-    return { channel: deps.channels.view(botId) };
+    const channels = requireChannels("channel.list");
+    return { channels: channels.views(botId) };
   });
 
   registry.register("channel.configure", async (params) => {
     const botId = requireString(params, "botId");
-    if (!deps.channels) {
-      throw new ProtocolError("UNSUPPORTED", "Channel not wired", { method: "channel.configure" });
-    }
-    const appId = optionalString(params, "appId");
-    const appSecret = optionalString(params, "appSecret");
+    const channels = requireChannels("channel.configure");
+    const platform = platformOf(params);
     const allowedUsers = optionalStringArray(params, "allowedUsers");
     const sourceLabel = optionalString(params, "sourceLabel");
     const enabled = optionalBoolean(params, "enabled");
-    if (!appId && !appSecret && !allowedUsers && sourceLabel === undefined && enabled === undefined) {
-      throw new ProtocolError("INVALID_ARGUMENT", "没有要更新的字段", { botId });
+    const credentials = credentialsOf(params);
+    if (!credentials && !allowedUsers && sourceLabel === undefined && enabled === undefined) {
+      throw new ProtocolError("INVALID_ARGUMENT", "没有要更新的字段", { botId, platform });
     }
     // 来源标注是 Bot 级配置（不是渠道凭证），单独写 bot.json
     if (sourceLabel !== undefined) {
       bots.update(botId, {}, { channelSourceLabel: sourceLabel });
     }
-    const view = await deps.channels.configure(botId, {
-      ...(appId ? { appId } : {}),
-      ...(appSecret ? { appSecret } : {}),
+    const view = await channels.configure(botId, platform, {
+      ...(credentials ? { credentials } : {}),
       ...(allowedUsers ? { allowedUsers } : {}),
       ...(enabled !== undefined ? { enabled } : {}),
     });
@@ -900,20 +951,20 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     if (enabled === undefined) {
       throw new ProtocolError("INVALID_ARGUMENT", "缺少 enabled", { botId });
     }
-    if (!deps.channels) {
-      throw new ProtocolError("UNSUPPORTED", "Channel not wired", { method: "channel.setEnabled" });
-    }
-    const view = await deps.channels.setEnabled(botId, enabled);
+    const channels = requireChannels("channel.setEnabled");
+    const view = await channels.setEnabled(botId, platformOf(params), enabled);
     return { ok: true, channel: view };
   });
 
   registry.register("channel.test", async (params) => {
     const botId = requireString(params, "botId");
-    if (!deps.channels) {
-      throw new ProtocolError("UNSUPPORTED", "Channel not wired", { method: "channel.test" });
-    }
-    const res = await deps.channels.test(botId);
-    return { state: res.state, ...(res.detail ? { detail: res.detail } : {}) };
+    const channels = requireChannels("channel.test");
+    const res = await channels.test(botId, platformOf(params));
+    return {
+      state: res.state,
+      ...(res.detail ? { detail: res.detail } : {}),
+      ...(res.verified !== undefined ? { verified: res.verified } : {}),
+    };
   });
 
   // ── 6.6 定时任务（P5）─────────────────────────────────────────────────
@@ -1790,6 +1841,32 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     }
     openInFileManager(bot.workspacePath);
     return { ok: true, path: bot.workspacePath };
+  });
+
+  // 目录选择器（新建 Bot / Bot 配置里的「浏览…」）。
+  //
+  // 与 file.tree 的区别：那个被钉在 Bot 工作目录里，这个要能走遍整台机器 ——
+  // 选工作目录本来就该能选到任何地方。它只读目录名，不读内容、不写任何东西。
+  registry.register("fs.listDirs", async (params) => {
+    const raw = optionalString(params, "path")?.trim();
+    try {
+      return await listDirs(raw);
+    } catch (err) {
+      if (err instanceof DirPickerError) {
+        throw new ProtocolError(
+          err.code === "DENIED"
+            ? "FORBIDDEN"
+            : err.code === "NOT_A_DIR"
+              ? "INVALID_ARGUMENT"
+              : "NOT_FOUND",
+          err.message,
+          { path: raw ?? "" },
+        );
+      }
+      throw new ProtocolError("INTERNAL", err instanceof Error ? err.message : String(err), {
+        path: raw ?? "",
+      });
+    }
   });
 
   // ── 已占位、待后续阶段实现的方法 ─────────────────────────────────────────

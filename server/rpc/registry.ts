@@ -71,6 +71,11 @@ export const METHOD_REGISTRY: readonly RpcMethod[] = [
   { name: "memory.source", phase: "v3", description: "看记忆来源" },
   // 6.5 文件
   { name: "file.tree", phase: "v1", description: "取工作目录树" },
+  {
+    name: "fs.listDirs",
+    phase: "v1",
+    description: "列任意目录下的一层子目录（工作目录选择器用；不传 path = 用户主目录）",
+  },
   { name: "file.stat", phase: "v1", description: "取文件信息" },
   { name: "file.read", phase: "v1", description: "读文件内容" },
   // 6.6 技能 / MCP / 定时任务 / 渠道
@@ -101,10 +106,10 @@ export const METHOD_REGISTRY: readonly RpcMethod[] = [
   { name: "cron.toggle", phase: "v1", description: "启停定时任务" },
   { name: "cron.delete", phase: "v1", description: "删除定时任务" },
   { name: "cron.runs", phase: "v1", description: "查定时任务执行记录" },
-  { name: "channel.list", phase: "v1", description: "取本 Bot 的渠道配置" },
-  { name: "channel.configure", phase: "v1", description: "配置本 Bot 的渠道" },
-  { name: "channel.setEnabled", phase: "v1", description: "启停本 Bot 的渠道" },
-  { name: "channel.test", phase: "v1", description: "测渠道连接状态" },
+  { name: "channel.list", phase: "v1", description: "取本 Bot 全部平台的渠道配置" },
+  { name: "channel.configure", phase: "v1", description: "配置本 Bot 某个平台的渠道" },
+  { name: "channel.setEnabled", phase: "v1", description: "启停本 Bot 某个平台的渠道" },
+  { name: "channel.test", phase: "v1", description: "测某个平台渠道的连接 / 凭证" },
   // 6.7 模型与用量
   { name: "model.list", phase: "v1", description: "列模型" },
   { name: "model.default", phase: "v1", description: "设默认模型" },

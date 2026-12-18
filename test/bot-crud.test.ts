@@ -8,6 +8,10 @@ import { withTempHome } from "./helpers.ts";
 import { BotRegistry, PRIMARY_BOT_ID } from "../server/bots/registry.ts";
 import { ProtocolError } from "../server/protocol/errors.ts";
 import { paths } from "../server/paths.ts";
+import {
+  ensurePrimaryBotPrompt,
+  PRIMARY_BOT_PROMPT,
+} from "../server/prompts/store.ts";
 
 test("创建 Bot 后落盘并可读回", async () => {
   await withTempHome(async () => {
@@ -89,6 +93,45 @@ test("主 Bot 不可删除 → PRIMARY_BOT_IMMUTABLE", async () => {
       assert.equal(err.code, "PRIMARY_BOT_IMMUTABLE");
       return true;
     });
+  });
+});
+
+test("ensurePrimary 给主 Bot 写入初始提示词", async () => {
+  await withTempHome(async () => {
+    const bots = new BotRegistry();
+    bots.ensurePrimary("/tmp/ws");
+    assert.equal(
+      fs.readFileSync(paths.botPromptFile(PRIMARY_BOT_ID), "utf8"),
+      `${PRIMARY_BOT_PROMPT}\n`,
+    );
+  });
+});
+
+test("主 Bot 提示词已存在时不覆盖（用户在页面上改过的不动）", async () => {
+  await withTempHome(async () => {
+    const bots = new BotRegistry();
+    bots.ensurePrimary("/tmp/ws");
+    fs.writeFileSync(paths.botPromptFile(PRIMARY_BOT_ID), "我自己写的职责\n");
+
+    bots.ensurePrimary("/tmp/ws");
+    assert.equal(
+      fs.readFileSync(paths.botPromptFile(PRIMARY_BOT_ID), "utf8"),
+      "我自己写的职责\n",
+    );
+  });
+});
+
+test("老安装升级：主 Bot 已存在但没有 AGENT.md 时补上", async () => {
+  await withTempHome(async () => {
+    const bots = new BotRegistry();
+    bots.ensurePrimary("/tmp/ws");
+    fs.rmSync(paths.botPromptFile(PRIMARY_BOT_ID));
+
+    bots.ensurePrimary("/tmp/ws");
+    assert.equal(
+      fs.readFileSync(paths.botPromptFile(PRIMARY_BOT_ID), "utf8"),
+      `${PRIMARY_BOT_PROMPT}\n`,
+    );
   });
 });
 

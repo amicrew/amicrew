@@ -13,7 +13,6 @@
  * 深度 1：派发进来的回合与结果回投的回合都不能再派发（见 server/bots/tool.ts 护栏）。
  */
 import fs from "node:fs";
-import path from "node:path";
 import { BotRegistry } from "../registry.ts";
 import { EventBus } from "../../events/bus.ts";
 import { ensureDir, paths } from "../../paths.ts";
@@ -232,7 +231,7 @@ export class BotDispatchService {
       lastInputAt: bot.lastInputAt,
       lastDurationMs: bot.lastDurationMs,
       lastPromptPreview: bot.lastPromptPreview,
-      channelEnabled: bot.channel?.enabled ?? false,
+      channelEnabled: (bot.channels ?? []).some((c) => c.enabled),
       cronTaskCount: bot.cronTaskIds.length,
       recentDispatch: recent
         ? {
@@ -504,7 +503,15 @@ export class BotDispatchService {
       .submit(
         "bot",
         { botId: dispatch.requesterBotId, text, source },
-        chat ? { delivery: { botId: dispatch.requesterBotId, chatId: chat.chatId } } : undefined,
+        chat
+          ? {
+              delivery: {
+                botId: dispatch.requesterBotId,
+                chatId: chat.chatId,
+                channelId: chat.channelId,
+              },
+            }
+          : undefined,
       )
       .catch((err: unknown) => {
         this.#log("error", `派发结果回投失败：${errText(err)}`);
@@ -559,7 +566,7 @@ export function formatDispatchResult(dispatch: BotDispatch): string {
 
 /** 新建 Bot 的默认工作目录（放在该 Bot 自己的目录下）。 */
 function defaultWorkspacePath(botId: string): string {
-  return path.join(paths.botDir(botId), "workspace");
+  return paths.botWorkspaceDir(botId);
 }
 
 function errText(err: unknown): string {

@@ -25,9 +25,10 @@
 | skill.market | `skill.market.search` / `categories` / `detail` / `install` / `uninstall` | 技能市场（ModelScope） |
 | mcp | `mcp.list` / `mcp.get` / `mcp.save` / `mcp.setEnabled` / `mcp.remove` / `mcp.setBotServers` | MCP 服务器与 Bot 级范围。前五个可选传 `botId`：传了=读写该 Bot 的 `bots/<id>/mcp.json`；`mcp.list` 传了返回**生效列表**（每条带 `scope: global\|bot`） |
 | mcp.market | `mcp.market.search` / `categories` / `variants` / `install` / `uninstall` | MCP 市场（ModelScope）。`search` / `install` / `uninstall` 可选传 `botId`：传了=装到该 Bot 专属文件 |
-| channel | `channel.list` / `channel.configure` / `channel.setEnabled` / `channel.test` | 渠道（飞书） |
+| channel | `channel.list` / `channel.configure` / `channel.setEnabled` / `channel.test` | 渠道（多平台：飞书 / Telegram / Discord / Slack / Mattermost / 钉钉；`platform` 缺省 = 飞书，`channel.list` 返回全部平台） |
 | cron | `cron.list` / `cron.create` / `cron.update` / `cron.delete` / `cron.toggle` / `cron.runs` | 定时任务与运行记录 |
 | file | `file.tree` / `file.reveal` | `tree` 列一层（`path` 相对工作目录，`""` = 根）；`reveal` 在系统文件管理器打开该 Bot 工作目录（**只收 `botId`，不收路径**） |
+| fs | `fs.listDirs` | 目录选择器（「工作目录」旁边的「浏览…」）。列**任意**目录下的一层**子目录**（文件不列）：返回 `{ path, parent, entries: [{name, path}], truncated, home }`；不传 `path` = 用户主目录，支持 `~` 展开；到文件系统根时 `parent` 为 `null`；超过 500 项截断并置 `truncated`。**只读目录名，不读内容、不写** —— 所以服务不要绑到公网地址（默认 `--host 127.0.0.1`） |
 | usage | `usage.query` | 用量统计 |
 | ui | `ui.respond` | 扩展弹的 `ui.request` 回包 |
 

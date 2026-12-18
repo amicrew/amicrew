@@ -31,7 +31,7 @@ class FakeSubmitter implements DispatchTurnSubmitter {
   calls: {
     origin: string;
     input: { botId: string; text: string; source: MessageSource };
-    opts?: { delivery?: { botId: string; chatId: string; replyTo?: string } };
+    opts?: { delivery?: { botId: string; chatId: string; channelId?: string; replyTo?: string } };
   }[] = [];
   failWith: Error | undefined;
   #seq = 0;
@@ -39,7 +39,7 @@ class FakeSubmitter implements DispatchTurnSubmitter {
   async submit(
     origin: "ui" | "channel" | "cron" | "bot",
     input: { botId: string; text: string; source: MessageSource },
-    opts?: { delivery?: { botId: string; chatId: string; replyTo?: string } },
+    opts?: { delivery?: { botId: string; chatId: string; channelId?: string; replyTo?: string } },
   ): Promise<{ messageId: string; turnId: string; queued: boolean }> {
     this.calls.push({ origin, input, ...(opts ? { opts } : {}) });
     if (this.failWith) throw this.failWith;
@@ -293,7 +293,11 @@ test("回合结束：记结果 + 发事件 + 回投主 bot（带投递目标）"
       fromBotName: "小明",
       dispatchId,
     });
-    assert.deepEqual(back.opts?.delivery, { botId: h.primaryId, chatId: `chat_${h.primaryId}` });
+    assert.deepEqual(back.opts?.delivery, {
+      botId: h.primaryId,
+      chatId: `chat_${h.primaryId}`,
+      channelId: "feishu",
+    });
     // 回投文本带目标名与结论
     assert.match(back.input.text, /小明/);
     assert.match(back.input.text, /构建通过/);

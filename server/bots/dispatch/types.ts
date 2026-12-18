@@ -16,7 +16,7 @@ export interface DispatchTurnSubmitter {
       source: MessageSource;
       platformEventId?: string;
     },
-    opts?: { delivery?: { botId: string; chatId: string; replyTo?: string } },
+    opts?: { delivery?: { botId: string; chatId: string; channelId?: string; replyTo?: string } },
   ): Promise<{ messageId: string; turnId: string; queued: boolean }>;
 }
 
