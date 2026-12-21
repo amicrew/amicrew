@@ -235,7 +235,11 @@ export const AVATAR_PRESETS: AvatarPreset[] = [
 
 const PRESET_BY_ID = new Map(AVATAR_PRESETS.map((p) => [p.id, p]));
 
-/** 新建 Bot 默认选中的预设 —— 与 `server/bots/avatars.ts` 的 DEFAULT_AVATAR_ID 一致。 */
+/**
+ * 主 Bot（Amy）首次创建时用的预设 —— 与 `server/bots/avatars.ts` 的 DEFAULT_AVATAR_ID 一致。
+ *
+ * 新建 Bot **不用**它：新建时默认「名称首字」（不传 avatar），见 `NewBotDialog`。
+ */
 export const DEFAULT_AVATAR_ID = "sunny";
 
 /** 名称首字：拉丁字母取大写，中文取第一个字；空名给个问号占位。 */
@@ -287,8 +291,9 @@ export function Avatar({
 }
 
 /**
- * 头像选择器 —— 预设网格 + 一个「首字」格（= 清空头像）。
+ * 头像选择器 —— 「首字」格（= 清空头像）单独一行，下面平铺全部预设。
  *
+ * 「首字」是兜底而不是第 11 个预设，混排时容易被当成小角色之一，所以独占一行。
  * 选中态用描边而不是缩放：40px 下缩放会让脸变形。
  */
 export function AvatarPicker({
@@ -317,18 +322,20 @@ export function AvatarPicker({
   ));
   return (
     <div className={s.picker} role="radiogroup" aria-label="头像">
-      {tiles}
-      <button
-        type="button"
-        role="radio"
-        aria-checked={value === ""}
-        aria-label="用名称首字"
-        title="用名称首字"
-        className={value === "" ? `${s.tile} ${s.tileOn}` : s.tile}
-        onClick={() => onChange("")}
-      >
-        <Avatar avatar="" name={name || "Bot"} />
-      </button>
+      <div className={s.initialRow}>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={value === ""}
+          aria-label="用名称首字"
+          title="用名称首字"
+          className={value === "" ? `${s.tile} ${s.tileOn}` : s.tile}
+          onClick={() => onChange("")}
+        >
+          <Avatar avatar="" name={name || "Bot"} />
+        </button>
+      </div>
+      <div className={s.presets}>{tiles}</div>
     </div>
   );
 }

@@ -29,8 +29,16 @@
 /* ── 选择器 ─────────────────────────────────────────────── */
 
 .picker {
-  display: grid;
-  grid-template-columns: repeat(6, 44px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* 「首字」格独占一行，下面平铺全部预设（放不下就自然换行） */
+.initialRow,
+.presets {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 

@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { withTempHome } from "./helpers.ts";
 import { createRegistry } from "../server/rpc/methods.ts";
-import { BotRegistry } from "../server/bots/registry.ts";
+import { BotRegistry, PRIMARY_BOT_ID } from "../server/bots/registry.ts";
 import { EventBus } from "../server/events/bus.ts";
 import { SessionIndex } from "../server/storage/index.ts";
 import { paths } from "../server/paths.ts";
@@ -141,7 +141,7 @@ test("主 Bot 首次创建就带默认头像", async () => {
   await withTempHome(() => {
     const bots = new BotRegistry();
     const primary = bots.ensurePrimary("/tmp/ws");
-    assert.equal(primary.id, "amy");
+    assert.equal(primary.id, PRIMARY_BOT_ID);
     assert.equal(primary.avatar, DEFAULT_AVATAR_ID);
     // 不再写 emoji 图标 —— 界面一律忽略 icon
     assert.equal(primary.icon, undefined);

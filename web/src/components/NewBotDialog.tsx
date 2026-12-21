@@ -11,14 +11,14 @@ import { rpc } from "../lib/rpc";
 import { useApp } from "../state/store";
 import s from "./newBot.module.css";
 import { Icon } from "./Icon";
-import { AvatarPicker, DEFAULT_AVATAR_ID } from "./avatars";
+import { AvatarPicker } from "./avatars";
 import { DirPickerDialog } from "./DirPickerDialog";
 
 export function NewBotDialog({ onClose }: { onClose: () => void }) {
   const { toast, refreshBots, selectBot } = useApp();
   const [name, setName] = useState("");
-  // 默认选中一个预设（不让用户面对一片空白）；可以手动改成「名称首字」
-  const [avatar, setAvatar] = useState(DEFAULT_AVATAR_ID);
+  // 默认「名称首字」（空串 = 不传 avatar，后端不写这个字段）；想用小角色自己点
+  const [avatar, setAvatar] = useState("");
   const [prompt, setPrompt] = useState("");
   const [workspacePath, setWorkspacePath] = useState("");
   const [picking, setPicking] = useState(false);
@@ -86,7 +86,7 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
               ref={nameRef}
               type="text"
               value={name}
-              placeholder="前端重构"
+              placeholder="前端开发"
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") void create();
@@ -98,7 +98,6 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
             <label>头像</label>
             <div className={s.fldWrap}>
               <AvatarPicker value={avatar} name={name} onChange={setAvatar} />
-              <div className={s.hint}>选一个预设小角色；选「首字」则用 Bot 名称的第一个字。</div>
             </div>
           </div>
 
@@ -107,13 +106,9 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
             <div className={s.fldWrap}>
               <textarea
                 value={prompt}
-                placeholder="你负责本仓库前端的重构与维护。改代码前先看 docs/pages.md。"
+                placeholder="你是经验丰富的前端开发工程师。"
                 onChange={(e) => setPrompt(e.target.value)}
               />
-              <div className={s.hint}>
-                写成这个 Bot 的 AGENT.md（它的系统提示词），之后在「Bot 配置 › 提示词」里改。
-                模型、技能、MCP、渠道在创建后由 Bot 配置补齐（默认继承全局）。
-              </div>
             </div>
           </div>
 
@@ -124,16 +119,14 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
                 <input
                   type="text"
                   value={workspacePath}
-                  placeholder="留空则用默认目录（~/.amicrew/bots/<botId>/workspace）"
+                  placeholder="~/.amicrew/bots/<botid>/workspace"
                   onChange={(e) => setWorkspacePath(e.target.value)}
                 />
                 <button className={s.btn} type="button" onClick={() => setPicking(true)}>
                   浏览…
                 </button>
               </div>
-              <div className={s.hint}>
-                Bot 的工具默认在这个目录里执行；留空则用该 Bot 自己的默认目录。填写的目录必须已存在。
-              </div>
+              <div className={s.hint}>Bot 的工具默认在这个目录里执行。</div>
             </div>
           </div>
 
