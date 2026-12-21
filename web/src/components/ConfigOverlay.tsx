@@ -226,8 +226,10 @@ export function ConfigOverlay() {
                 scope="bot"
                 botId={bot.id}
                 title="Bot 提示词"
-                sub="该 Bot 专属的规则与职责，只有它自己的会话生效。"
+                sub="该 Bot 专属的身份与职责，只有他自己的会话生效。"
                 hint="进入 bot_prompt 段；留空则不注入。"
+                placeholder="Bot 的身份设定、岗位职责等"
+                hideMeta
               />
             ) : null}
             {overlay.kind === "bot" && overlay.section === "memory" && bot ? (
@@ -384,7 +386,6 @@ function BotBasePage({
   return (
     <>
       <h2>基础</h2>
-      <div className={s.sub}>Bot 的名称、头像与工作目录。这个 Bot 的角色与规则写在自己的提示词里（「提示词」页）。</div>
       <div className={`${s.card} ${s.cardSec}`}>
         <div className={s.pad}>
           <div className={s.frow}>
@@ -411,7 +412,7 @@ function BotBasePage({
                   </option>
                 ))}
               </select>
-              <div className={s.hint}>该 Bot 固定使用的模型；每个 Bot 可以用不同的模型。</div>
+              <div className={s.hint}>该 Bot 默认使用模型，可在对话框快捷调整</div>
             </div>
           </div>
           <div className={s.frow}>
@@ -450,8 +451,7 @@ function BotBasePage({
                 </button>
               </div>
               <div className={s.hint}>
-                Bot 的工具默认在这个目录里执行；目录未被信任时 pi 会静默忽略项目级资源。
-                清空并保存 = 回到默认目录（~/.amicrew/bots/{bot.id}/workspace）。
+                Bot 的工具默认在这个目录里执行。清空并保存则回到默认目录。
               </div>
             </div>
           </div>
@@ -628,10 +628,7 @@ function ChannelPage({ bot, onSaved }: { bot: Bot; onSaved: () => void }) {
   return (
     <>
       <h2>渠道</h2>
-      <div className={s.sub}>
-        每个平台一条单聊渠道，可以同时配多个。凭证只保存在本机（<code>~/.amicrew/bots/{bot.id}/</code>
-        下的 <code>&lt;平台&gt;.json</code>，权限 0600），密钥不会回显。白名单为空时拒绝所有人。
-      </div>
+      <div className={s.sub}>每个平台一条单聊渠道，可以同时配多个。</div>
 
       <div className={s.chWrap}>
         {/* 左：渠道列表 */}

@@ -357,13 +357,6 @@ export function McpPage({ botId }: Props) {
     return new Set(globalNames.filter((n) => ids.includes(n)));
   })();
 
-  const scopeLabel = (() => {
-    const ids = bot?.mcpIds ?? [];
-    if (ids.length === 0) return "继承全部";
-    if (ids.includes("*")) return "不继承";
-    return `自选 ${allowed.size} 个`;
-  })();
-
   /**
    * 拨一个继承来的服务器：把「继承集合」写回 `mcpIds`。
    *
@@ -476,13 +469,6 @@ export function McpPage({ botId }: Props) {
     return (
       <>
         <h2>MCP</h2>
-        <div className={s.sub}>
-          Bot <b>{bot?.name ?? botId}</b> 会连的 MCP（{servers.length} 个）。
-          上面是从全局继承来的（只能开关 —— 开关就是「这个 Bot 要不要用它」）；
-          下面是本 Bot 专属的，可以改、可以删（写{" "}
-          <code>~/.amicrew/bots/{botId}/mcp.json</code>，不影响其它 Bot）。
-        </div>
-
         <Tabs tab={tab} onChange={setTab} />
 
         {tab === "market" ? (
@@ -493,15 +479,13 @@ export function McpPage({ botId }: Props) {
               <div className={s.sech}>
                 <h3>继承自全局</h3>
                 <div className={s.sp} />
-                <span className={s.kd}>{scopeLabel}</span>
+                <span className={s.kd}>{inherited.length} 个</span>
               </div>
               <div className={s.pad}>
                 {loading ? (
                   <div className={s.hint}>读取中…</div>
                 ) : inherited.length === 0 ? (
-                  <div className={s.hint}>
-                    全局没有可继承的 MCP 服务器（<code>~/.amicrew/mcp.json</code> 里没有启用的条目）。
-                  </div>
+                  <div className={s.hint}>全局没有可继承的 MCP 服务器</div>
                 ) : (
                   inherited.map((server) => {
                     const on = allowed.has(server.name);
@@ -524,9 +508,6 @@ export function McpPage({ botId }: Props) {
                     );
                   })
                 )}
-                <div className={s.hint}>
-                  开关只改本 Bot 的继承范围，不动全局配置。改动在下一个回合开始时生效。
-                </div>
               </div>
             </div>
 
@@ -540,16 +521,14 @@ export function McpPage({ botId }: Props) {
                   type="button"
                   onClick={() => setDraft({ ...EMPTY_DRAFT })}
                 >
-                  + 新增
+                  <Icon name="plus" size={14} className="ico" /> 新增
                 </button>
               </div>
               <div className={s.pad}>
                 {loading ? (
                   <div className={s.hint}>读取中…</div>
                 ) : own.length === 0 ? (
-                  <div className={s.hint}>
-                    还没有专属的 MCP。点「+ 新增」或去「市场」装一个 —— 都只属于本 Bot。
-                  </div>
+                  <div className={s.hint}>还没有专属的 MCP。点「+ 新增」或去「市场」安装一个。</div>
                 ) : (
                   own.map((server) => (
                     <ServerRow
@@ -606,7 +585,7 @@ export function McpPage({ botId }: Props) {
                 type="button"
                 onClick={() => setDraft({ ...EMPTY_DRAFT })}
               >
-                + 新增
+                <Icon name="plus" size={14} className="ico" /> 新增
               </button>
             </div>
 
@@ -615,7 +594,7 @@ export function McpPage({ botId }: Props) {
                 <div className={s.hint}>读取中…</div>
               ) : servers.length === 0 ? (
                 <div className={s.hint}>
-                  还没有 MCP 服务器。点「+ 新增」加一个（stdio 本地进程 / http 远程服务）。
+                  还没有 MCP 服务器。点「+ 新增」或去「市场」安装一个。
                 </div>
               ) : (
                 servers.map((server) => (

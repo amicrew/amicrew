@@ -220,7 +220,6 @@ export function SkillsPage({ botId }: Props) {
   const botName = (id?: string): string =>
     id ? (state.bots.find((b) => b.id === id)?.name ?? id) : "";
 
-  const bot = state.bots.find((b) => b.id === botId);
   /** 从全局继承的（只能启停）与本 Bot 专属的（可增删改）。 */
   const inherited = skills.filter((x) => x.scope === "global");
   const own = skills.filter((x) => x.scope === "bot");
@@ -305,12 +304,6 @@ export function SkillsPage({ botId }: Props) {
   return (
     <>
       <h2>技能</h2>
-      {botId ? (
-        <div className={s.sub}>
-          上面是从全局继承来的（只能开关，开关只对本 Bot 生效）；下面是本 Bot 专属的，可以改、可以删。
-        </div>
-      ) : null}
-
       <div className={s.mtabs}>
         <button
           className={`${s.mtab} ${tab === "installed" ? s.mtabOn : ""}`}
@@ -342,9 +335,7 @@ export function SkillsPage({ botId }: Props) {
               {loading ? (
                 <div className={s.hint}>读取中…</div>
               ) : inherited.length === 0 ? (
-                <div className={s.hint}>
-                  全局还没有技能（<code>~/.amicrew/skills/</code> 是空的），所以这里没东西可继承。
-                </div>
+                <div className={s.hint}>全局还没有技能</div>
               ) : (
                 inherited.map((skill) => (
                   <SkillRow
@@ -355,9 +346,6 @@ export function SkillsPage({ botId }: Props) {
                   />
                 ))
               )}
-              <div className={s.hint}>
-                开关只影响 Bot <b>{bot?.name ?? botId}</b>（写的是该 Bot 的启停配置），不改全局技能原文。
-              </div>
             </div>
           </div>
 
@@ -379,10 +367,7 @@ export function SkillsPage({ botId }: Props) {
               {loading ? (
                 <div className={s.hint}>读取中…</div>
               ) : own.length === 0 ? (
-                <div className={s.hint}>
-                  还没有专属技能。点「+ 新建」会建在{" "}
-                  <code>~/.amicrew/bots/{botId}/skills/</code>，只有这个 Bot 看得到。
-                </div>
+                <div className={s.hint}>还没有专属技能。点「+ 新建」或去「市场」安装一个</div>
               ) : (
                 own.map((skill) => (
                   <SkillRow
@@ -429,7 +414,7 @@ export function SkillsPage({ botId }: Props) {
               {loading ? (
                 <div className={s.hint}>读取中…</div>
               ) : skills.length === 0 ? (
-                <div className={s.hint}>还没有技能</div>
+                <div className={s.hint}>还没有技能，点「+ 新建」或去「市场」安装一个。</div>
               ) : (
                 skills.map((skill) => (
                   <SkillRow
