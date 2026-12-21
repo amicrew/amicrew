@@ -94,6 +94,7 @@ test("target=session：会话文件落在 cron/ 目录，主会话状态与事�
       schedule: "daily 09:00",
       prompt: "检查构建",
       target: "session",
+      fresh: false,
     });
     await h.service.fire(task);
     await waitIdle(h, task.id);
@@ -129,6 +130,7 @@ test("第二次触发复用同一个会话文件（上下文累积）", async ()
       schedule: "daily 09:00",
       prompt: "检查构建",
       target: "session",
+      fresh: false,
     });
 
     await h.service.fire(task);

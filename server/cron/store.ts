@@ -31,9 +31,9 @@ type CronTaskFile = {
   task_runner?: boolean;
   /** 只在 `target === "session"` 时落盘（缺字段 = 主会话）。 */
   target?: CronTarget;
-  /** 独立会话「每天一份」；只在 `true` 时落盘（缺字段 = 跨天累积）。 */
+  /** 独立会话「每天一份」；只在 `true` 时落盘（缺字段 = 跨天累积的老任务）。 */
   fresh?: boolean;
-  /** 只在 `mode === "defer"` 时落盘（缺字段 = 到点直接跑）。 */
+  /** 只在 `mode === "defer"` 且**主会话**时落盘（缺字段 = 到点直接跑）。 */
   busy?: CronBusy;
   last_run?: CronRunFile;
   next_run_at?: number;
@@ -88,8 +88,9 @@ function taskToFile(task: CronTask): CronTaskFile {
   if (task.fresh === true && task.target === "session" && task.schedule.kind === "cron") {
     file.fresh = true;
   }
-  // `run` 不落盘 —— 缺字段即「到点直接跑」，老 cron.json 零迁移
-  if (task.busy?.mode === "defer") file.busy = task.busy;
+  // `run` 不落盘 —— 缺字段即「到点直接跑」，老 cron.json 零迁移；
+  // 独立会话不落 busy（退避只对主会话生效，见 types.ts 的 CronBusy）
+  if (task.busy?.mode === "defer" && task.target !== "session") file.busy = task.busy;
   if (task.lastRun) file.last_run = runToFile(task.lastRun);
   if (task.nextRunAt !== undefined) file.next_run_at = task.nextRunAt;
   return file;
@@ -123,7 +124,8 @@ function taskFromFile(file: CronTaskFile): CronTask {
   if (file.target === "session") task.target = "session";
   // 一次性任务没有「下一次」，`fresh` 没有意义 —— 老数据里残留的也按未设处理
   if (file.fresh === true && file.schedule.kind === "cron") task.fresh = true;
-  if (file.busy?.mode === "defer") task.busy = file.busy;
+  // 独立会话的 busy 一律不认（老数据里残留的也按未设处理）—— 退避只对主会话生效
+  if (file.busy?.mode === "defer" && task.target !== "session") task.busy = file.busy;
   if (file.last_run) task.lastRun = runFromFile(file.last_run);
   if (file.next_run_at !== undefined) task.nextRunAt = file.next_run_at;
   return task;

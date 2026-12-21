@@ -175,13 +175,39 @@
   color: var(--fg3);
 }
 
-.on {
-  color: var(--ok);
-  font-weight: 600;
+/* 任务卡状态徽标 —— 启用 / 停用。
+   停用要一眼看得见：实心墨色（原来是最浅的灰字，几乎看不见）。 */
+.stateTag {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px 1px 7px;
+  border-radius: var(--r-pill);
+  border: 1px solid transparent;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 17px;
+  white-space: nowrap;
 }
 
-.off {
-  color: var(--fg4);
+.stateDot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: currentColor;
+}
+
+.stateOn {
+  border-color: var(--ok-line);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.stateOff {
+  border-color: var(--fg2);
+  background: var(--fg2);
+  color: var(--panel);
 }
 
 .ok {
@@ -777,7 +803,8 @@
   white-space: nowrap;
 }
 
-/* 退避的两个分钟输入 */
+/* 退避的两个分钟输入。外观与本弹窗其它输入框完全一致（描边 / 圆角 / 34px 高 / 白底 /
+   焦点环），只是宽度收窄 —— 后面还跟着「分钟」单位。 */
 .minField {
   display: inline-flex;
   align-items: center;
@@ -786,7 +813,19 @@
   font-size: 12px;
 }
 .minField input {
-  width: 64px;
+  width: 76px;
+  height: 34px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-sm);
+  padding: 7px 11px;
+  background: var(--panel);
+  outline: none;
+  font-size: 13px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.minField input:focus {
+  border-color: var(--accent);
+  box-shadow: var(--ring);
 }
 
 /* 运行中：任务卡 / 详情标题旁的小转圈（独立会话不写 bot.status，只能靠它） */

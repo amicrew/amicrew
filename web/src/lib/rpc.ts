@@ -470,9 +470,9 @@ export type CronTask = {
   updatedBy?: { kind: "user" | "channel" | "bot"; name?: string };
   /** 执行位置：缺省 = 主会话；session = 任务专属的独立会话（后台跑，不影响主对话）。 */
   target?: "main" | "session";
-  /** 独立会话「每天一份」：true = 每次触发按日期换会话（仅 target=session 有意义）。 */
+  /** 独立会话「每天一份」：缺省就是 true（每次触发按日期换会话）；显式 false = 跨天累积。仅 target=session 有意义。 */
   fresh?: boolean;
-  /** 忙时退避（只有开启时才有该字段）。 */
+  /** 忙时退避（只有开启时才有该字段）。**只对主会话生效**，独立会话不会有。 */
   busy?: { mode: "defer"; retryMs?: number; idleMs?: number };
   lastRun?: CronRun;
   /**
@@ -911,9 +911,9 @@ export const rpc = {
     enabled?: boolean;
     /** 执行位置；缺省主会话。 */
     target?: "main" | "session";
-    /** 独立会话每天一份；仅 target=session 时生效。 */
+    /** 独立会话每天一份（缺省 true）；仅 target=session 时生效。 */
     fresh?: boolean;
-    /** 忙时退避；不传 = 到点直接跑。 */
+    /** 忙时退避；不传 = 到点直接跑。**只对主会话生效**。 */
     busy?: { mode: "defer"; retryMs?: number; idleMs?: number };
     clientToken?: string;
   }) => call<{ task: CronTask }>("cron.create", params),
@@ -928,9 +928,9 @@ export const rpc = {
       enabled?: boolean;
       /** 传 "main" = 改回主会话（服务端会摘掉该字段）。 */
       target?: "main" | "session";
-      /** 独立会话每天一份（服务端会在切回主会话时自动清掉）。 */
+      /** 独立会话每天一份（缺省 true；服务端会在切回主会话时自动清掉）。 */
       fresh?: boolean;
-      /** 传 null = 关掉退避（服务端会摘掉该字段）。 */
+      /** 传 null = 关掉退避（服务端会摘掉该字段）。**只对主会话生效**。 */
       busy?: { mode: "defer"; retryMs?: number; idleMs?: number } | null;
     };
   }) => call<{ task: CronTask }>("cron.update", params),

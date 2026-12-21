@@ -280,6 +280,7 @@ test("cron：独立会话被中断 → 一次独立会话提交，sessionId 与�
       schedule: "daily 03:00",
       prompt: "整理记忆",
       target: "session",
+      fresh: false,
     });
     const sessionId = cronSessionId(task.id);
     const at = Date.now() - HOUR;
@@ -430,6 +431,7 @@ test("cron 跳过：任务已删 → 不恢复", async () => {
       schedule: "daily 03:00",
       prompt: "x",
       target: "session",
+      fresh: false,
     });
     const sessionId = cronSessionId(task.id);
     const at = Date.now() - HOUR;
@@ -453,6 +455,7 @@ test("cron 跳过：任务已在执行 → 不恢复（避免双跑）", async (
       schedule: "daily 03:00",
       prompt: "x",
       target: "session",
+      fresh: false,
     });
     const sessionId = cronSessionId(task.id);
     const at = Date.now() - HOUR;

@@ -99,15 +99,15 @@ const CRON_TOOL_PARAMS = {
       enum: ["main", "session"],
       description:
         "执行位置（create/update 可选，缺省 main）。main=主会话（沿用当前对话）；" +
-        "session=独立会话（后台单独一条线、累积上下文，不干预主会话状态，摘要进执行记录）。" +
+        "session=独立会话（后台执行，不影响主对话，摘要进执行记录）。" +
         "两种位置都不自动发渠道 —— 要让用户收到消息，在 prompt 里让 Bot 调 amicrew_message",
     },
     fresh: {
       type: "boolean",
       description:
-        "独立会话是否「每次触发用全新会话」（仅 target=session 有意义，缺省 false）。" +
-        "true 时按日期派生会话 id（每天一份）：同一天多次触发仍同一条，跨天自动换新。" +
-        "「不能带着前几天的上下文跑」的任务用它。",
+        "独立会话是否「每次触发用全新会话」（仅 target=session 有意义，**缺省 true**）。" +
+        "true=按日期派生会话 id（每天一份）：同一天多次触发仍同一条，跨天自动换新；" +
+        "false=一直用同一个会话、上下文跨天累积（一般不需要）。",
     },
     limit: {
       type: "number",
@@ -117,16 +117,18 @@ const CRON_TOOL_PARAMS = {
       type: "string",
       enum: ["run", "defer"],
       description:
-        "忙时策略（create/update 可选，缺省 run）。defer=到点但该 Bot 正在跑回合 / 刚聊完就推迟重试，" +
-        "不插队也不丢这一次（适合「读当天记录」这类必须凑齐上下文的任务）",
+        "忙时策略（create/update 可选，缺省 run）。**只对 target=main 生效**：" +
+        "defer=到点但该 Bot 正在跑回合 / 刚聊完就推迟重试，不插队也不丢这一次" +
+        "（适合「读当天记录」这类必须凑齐上下文的任务）。" +
+        "target=session 时传 defer 会报错 —— 独立会话后台执行，不抢主对话",
     },
     busyIdleMinutes: {
       type: "number",
-      description: "busy=defer 时判断「刚聊完」的静默窗（分钟，缺省 20）",
+      description: "busy=defer（仅主会话）时判断「刚聊完」的静默窗（分钟，缺省 20）",
     },
     busyRetryMinutes: {
       type: "number",
-      description: "busy=defer 的重试间隔（分钟，缺省 10）",
+      description: "busy=defer（仅主会话）的重试间隔（分钟，缺省 10）",
     },
   },
   required: ["action"],
@@ -141,6 +143,8 @@ export function createCronTool(opts: CronToolOptions): ToolDefinition {
       "要让用户收到消息，在任务正文里让 Bot 自己调 amicrew_message。" +
       "schedule 用 cron 表达式（'0 9 * * *' = 每天 09:00）或简写（'daily 09:00' / 'weekday 09:00' / " +
       "'weekly Mon 09:00' / 'every 30m' / 'at 2026-11-25T10:00'）。" +
+      "target 缺省 main（主会话）；session = 独立会话（后台执行，不影响主对话，默认每次触发用全新会话）。" +
+      "忙时退避（busy=defer）只对主会话有效。" +
       "创建后务必把返回的 nextRuns 念给用户确认（如「已创建，每天 09:00 执行」），" +
       "若与用户要求不符，先 update 修正再回复。",
     promptSnippet: "amicrew_cron：创建与管理定时任务（到点自动执行指令）",
@@ -337,8 +341,8 @@ function taskView(task: CronTask): Record<string, unknown> {
     schedule: task.schedule,
     prompt: task.prompt,
     enabled: task.enabled,
-    ...(task.target === "session" ? { target: "session" } : {}),
-    ...(task.fresh === true ? { fresh: true } : {}),
+    // 独立会话把 fresh 显式写出来（true=每天一份 / false=跨天累积），模型不用猜缺省
+    ...(task.target === "session" ? { target: "session", fresh: task.fresh === true } : {}),
     ...(task.busy?.mode === "defer" ? { busy: busyView(task.busy) } : {}),
     // 审计：谁建的、谁最后改的，什么时刻（本机时区，人读友好）
     // `updatedBy` 只在**创建之后又被主动改过**时才有 —— 调度器推进 nextRunAt /

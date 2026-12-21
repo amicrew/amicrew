@@ -122,6 +122,8 @@ export type CreateCronInput = {
   /**
    * 独立会话「每天一份」（`fresh`）。
    *
+   * **缺省 = true**：独立会话默认每次触发用全新会话（每天一份）；
+   * 显式 `false` 才是上下文跨天累积的老行为。
    * `target === "main"` 时**静默丢弃**：主会话没有可切的会话，为它报错只会
    * 让页面上的「切回主会话 + 保留勾选」这个自然操作变成一次失败。
    */
@@ -129,8 +131,8 @@ export type CreateCronInput = {
   /**
    * 忙时退避（`defer` 才会落盘；`run` / 不传 = 到点直接跑）。
    *
-   * 见 `types.ts` 的 `CronBusy` —— 两种目标都需要它：
-   * main 不抢会话、session 保证当天 txt 写全。
+   * **只对主会话生效** —— 独立会话后台执行、不抢主对话，传 `defer` 直接报错
+   * （见 `types.ts` 的 `CronBusy`）。
    */
   busy?: CronBusy | "run" | "defer" | null;
   /**
@@ -151,9 +153,9 @@ export type UpdateCronPatch = {
   enabled?: boolean;
   /** 改执行目标；`"main"` = 清掉该字段（缺字段即主会话）。 */
   target?: CronTarget;
-  /** 改「每天一份」；`target` 不是 `session` 时清掉。 */
+  /** 改「每天一份」（缺省 true）；`target` 不是 `session` 时清掉。 */
   fresh?: boolean;
-  /** 改忙时退避；`"run"` / `null` = 清掉该字段（= 到点直接跑）。 */
+  /** 改忙时退避（**仅主会话**）；`"run"` / `null` = 清掉该字段（= 到点直接跑）。 */
   busy?: CronBusy | "run" | "defer" | null;
 };
 
@@ -284,11 +286,15 @@ export class CronService {
     if (input.taskRunner) task.taskRunner = true;
     assertTargetAllowed(input.target, task, botId);
     if (input.target === "session") task.target = "session";
-    if (input.fresh === true && task.target === "session" && schedule.kind === "cron") {
+    // 独立会话默认「每次触发用全新会话」（每天一份）；只有显式 fresh:false 才跨天累积
+    if (task.target === "session" && schedule.kind === "cron" && input.fresh !== false) {
       task.fresh = true;
     }
     const busy = busyOf(input.busy, botId);
-    if (busy) task.busy = busy;
+    if (busy) {
+      assertBusyAllowed(task, botId);
+      task.busy = busy;
+    }
 
     const next = nextOccurrence(schedule, now());
     if (next !== undefined) task.nextRunAt = next;
@@ -397,6 +403,7 @@ export class CronService {
       next.schedule = normalized.schedule;
     }
     if (patch.enabled !== undefined) next.enabled = patch.enabled;
+    const wasSession = next.target === "session";
     if (patch.target !== undefined) {
       assertTargetAllowed(patch.target, next, botId);
       // `main` 不落盘 —— 直接摘掉字段，与「从未设过」等价
@@ -404,7 +411,13 @@ export class CronService {
         delete next.target;
         // 切回主会话：`fresh` 失去意义，留着会让页面勾选态与真实行为不一致
         delete next.fresh;
-      } else next.target = "session";
+      } else {
+        next.target = "session";
+        // 刚切到独立会话：默认每天一份（除非本次显式传了 fresh）
+        if (!wasSession && patch.fresh === undefined && next.schedule.kind === "cron") {
+          next.fresh = true;
+        }
+      }
     }
     if (patch.fresh !== undefined) {
       if (patch.fresh && next.target === "session") next.fresh = true;
@@ -415,8 +428,10 @@ export class CronService {
     if (patch.busy !== undefined) {
       const busy = busyOf(patch.busy, botId);
       // `run` 不落盘 —— 直接摘掉字段，与「从未设过」等价
-      if (busy) next.busy = busy;
-      else delete next.busy;
+      if (busy) {
+        assertBusyAllowed(next, botId);
+        next.busy = busy;
+      } else delete next.busy;
     }
 
     // 调度变了 → 重算下次触发；停用 → 清掉
@@ -801,4 +816,19 @@ function assertTargetAllowed(
       field: "target",
     });
   }
+}
+
+/**
+ * 校验忙时退避与执行目标是否兼容 —— **退避只对主会话生效**。
+ *
+ * 独立会话后台执行、不进主对话视图，退避没有收益；显式传 `defer` 直接报错，
+ * 而不是静默丢弃 —— 静默丢弃会让人以为开了退避，到点却硬插队。
+ */
+function assertBusyAllowed(task: { target?: CronTarget }, botId: string): void {
+  if (task.target !== "session") return;
+  throw new ProtocolError(
+    "INVALID_ARGUMENT",
+    "忙时退避只对主会话生效；独立会话后台执行、不抢主对话，不要传 busy",
+    { botId, field: "busy" },
+  );
 }

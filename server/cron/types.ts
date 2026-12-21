@@ -28,20 +28,22 @@ export type CronRunStatus = "running" | "completed" | "failed" | "skipped";
  *
  * - `main`（缺省）：投到 Bot 的唯一主会话，结果留在会话里；
  * - `session`：投到任务专属的独立会话（`bots/<botId>/cron/` 下的 jsonl），
- *   与主会话并发、累积上下文，但**不写 bot.status、不进主对话视图**。
+ *   后台执行、与主会话并发，但**不写 bot.status、不进主对话视图**。
  *
  * 两者的结果都**不自动发渠道**：要通知用户由 Bot 调 `amicrew_message`。
  *
- * 独立会话的 sessionId 由任务 id 派生（`c_<taskId>`），不落盘。
+ * 独立会话的 sessionId 由任务 id 派生，不落盘：默认每天一份（`c_<taskId>_<YYYYMMDD>`），
+ * 显式 `fresh: false` 才是固定的 `c_<taskId>`（上下文跨天累积）。
  */
 export type CronTarget = "main" | "session";
 
 /**
  * 到点但 Bot 正忙时的策略（缺省 = `run`：照旧插进去）。
  *
- * 两种动机都成立，别照「独立会话加退避没收益」一句话把它删了：
- *   - `target=main`：避免和用户抢会话；
- *   - `target=session`：避开用户正在进行的回合，不干扰用户眼前那条对话线。
+ * **只对 `target === "main"` 生效** —— 退避的意义是「别和用户抢主会话」；
+ * 独立会话本来就在后台、不进主对话视图，退避没有收益，只会平白把这次触发推迟掉。
+ * 所以：create/update 显式给独立会话传 `defer` 会报错（静默丢弃会让人以为开了退避），
+ * 落盘与读取两侧也不给独立会话带 `busy`（老数据里残留的自动失效）。
  *
  * 只有 `mode === "defer"` 才落盘（见 `store.ts`）—— `run` 与字段缺失等价，老 `cron.json` 零迁移。
  */
@@ -195,11 +197,14 @@ export type CronTask = {
    */
   target?: CronTarget;
   /**
-   * 独立会话「每天一份」（仅 `target === "session"` 有意义）。
+   * 独立会话「每天一份」（仅 `target === "session"` + 周期任务有意义）。
    *
-   * 缺字段 = 老行为（一直是 `c_<taskId>`，上下文跨天累积）。
-   * `true` 才落盘，且 `target === "main"` 时静默丢弃（没有会话可切）。
-   * 典型用者：「读当天记录」这类任务 —— 每天从空会话开始，不带着前几天的上下文跑。
+   * **缺省 = true**：独立会话默认每次触发用全新会话（`c_<taskId>_<YYYYMMDD>`）——
+   * 同一天多次触发仍同一条，跨天自动换新，不带着前几天的上下文跑。
+   * 显式 `fresh: false` 才是老行为（一直是 `c_<taskId>`，上下文跨天累积）。
+   *
+   * 只在 `true` 时落盘；`target === "main"`（没有会话可切）与一次性任务（没有「下一次」）
+   * 一律静默丢弃。
    */
   fresh?: boolean;
   /**

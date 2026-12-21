@@ -12,6 +12,7 @@ import { BotRegistry } from "../server/bots/registry.ts";
 import { EventBus } from "../server/events/bus.ts";
 import { CronStore } from "../server/cron/store.ts";
 import { CronService, type CronTurnSubmitter } from "../server/cron/service.ts";
+import { cronSessionId } from "../server/cron/types.ts";
 import { CronScheduler } from "../server/cron/scheduler.ts";
 import { createCronTool } from "../server/cron/tool.ts";
 import { createRegistry } from "../server/rpc/methods.ts";
@@ -265,12 +266,24 @@ test("target=session：走 submitDetached（sessionId 由任务 id 派生），�
     // 不进主会话的提交通道
     assert.equal(h.submitter.calls.length, 0);
     const d = h.submitter.detachedCalls[0]!;
-    assert.equal(d.sessionId, `c_${task.id}`);
+    // 独立会话缺省「每天一份」→ sessionId 带日期后缀
+    assert.equal(d.sessionId, cronSessionId(task.id, { fresh: true }));
     assert.equal(d.input.botId, h.botId);
     assert.deepEqual(d.input.source, { kind: "cron", taskId: task.id, taskName: "巡检" });
     // 头与主会话一致
     assert.match(d.input.text, /^本次任务由定时任务「巡检」触发。\n\n/);
     assert.equal(cronBody(d.input.text), "跑一下");
+
+    // 显式 fresh:false 才是固定的 c_<taskId>（跨天累积）
+    const legacy = h.service.create(h.botId, {
+      name: "累积",
+      schedule: "daily 10:00",
+      prompt: "跑一下",
+      target: "session",
+      fresh: false,
+    });
+    await h.service.fire(legacy);
+    assert.equal(h.submitter.detachedCalls[1]!.sessionId, `c_${legacy.id}`);
   });
 });
 

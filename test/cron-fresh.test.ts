@@ -52,7 +52,7 @@ test("cronSessionId：fresh 按本地日期派生，同一天稳定、跨天换�
   assert.equal(cronSessionId("cron_x", { fresh: false, at }), "c_cron_x");
 });
 
-test("cron.json：只有 target=session + fresh:true 才落盘，其它情况零迁移", async () => {
+test("cron.json：只有 target=session 才落 fresh（缺省每天一份），其它情况零迁移", async () => {
   await withTempHome(async (home) => {
     const bots = new BotRegistry();
     const bus = new EventBus();
@@ -90,25 +90,41 @@ test("cron.json：只有 target=session + fresh:true 才落盘，其它情况零
     assert.equal(raw["target"], undefined);
     assert.equal(mainTask.fresh, undefined);
 
-    // ③ 老任务（不带字段）读回来就是 undefined
+    // ③ 独立会话**缺省就是每天一份**（新缺省）；显式 fresh:false 才是跨天累积
     const plain = service.create(bot.id, {
-      name: "老任务",
+      name: "默认每日",
       schedule: "daily 10:00",
       prompt: "巡检",
       target: "session",
     });
-    assert.equal(plain.fresh, undefined);
-    assert.equal(file().tasks.find((t) => t["id"] === plain.id)?.["fresh"], undefined);
+    assert.equal(plain.fresh, true);
+    assert.equal(file().tasks.find((t) => t["id"] === plain.id)?.["fresh"], true);
+
+    const legacy = service.create(bot.id, {
+      name: "跨天累积",
+      schedule: "daily 11:00",
+      prompt: "巡检",
+      target: "session",
+      fresh: false,
+    });
+    assert.equal(legacy.fresh, undefined);
+    assert.equal(file().tasks.find((t) => t["id"] === legacy.id)?.["fresh"], undefined);
 
     // ④ 切回主会话 → fresh 一并摘掉（否则勾选态与真实行为不一致）
     const toMain = service.update(bot.id, sessionTask.id, { target: "main" });
     assert.equal(toMain.fresh, undefined);
     assert.equal(file().tasks.find((t) => t["id"] === sessionTask.id)?.["fresh"], undefined);
 
-    // ⑤ 显式 false 也能清
+    // ⑤ 显式 false 也能清（已经是独立会话的任务不会被缺省顶回 true）
     const back = service.update(bot.id, plain.id, { fresh: true });
     assert.equal(back.fresh, true);
     assert.equal(service.update(bot.id, plain.id, { fresh: false }).fresh, undefined);
+    const keepLegacy = service.update(bot.id, legacy.id, { prompt: "改个提示词" });
+    assert.equal(keepLegacy.fresh, undefined, "老任务改别的字段不该被静默改成每日一份");
+
+    // ⑥ 主会话 → 独立会话：默认每天一份
+    const toSession = service.update(bot.id, mainTask.id, { target: "session" });
+    assert.equal(toSession.fresh, true);
   });
 });
 
@@ -137,6 +153,16 @@ test("amicrew_cron 工具：create / update / list 都认 fresh", async () => {
     assert.equal(task["fresh"], true);
     assert.equal(task["target"], "session");
 
+    // 不传 fresh：独立会话缺省就是每天一份
+    const defaulted = await tool.execute("c1b", {
+      action: "create",
+      name: "默认每日",
+      schedule: "daily 00:20",
+      prompt: "整理情报",
+      target: "session",
+    }, undefined, undefined, undefined as never);
+    assert.equal((defaulted.details as { task: Record<string, unknown> }).task["fresh"], true);
+
     const listed = await tool.execute("c2", { action: "list" }, undefined, undefined, undefined as never);
     const tasks = (listed.details as { tasks: Record<string, unknown>[] }).tasks;
     assert.equal(tasks.find((t) => t["id"] === task["id"])?.["fresh"], true);
@@ -146,7 +172,8 @@ test("amicrew_cron 工具：create / update / list 都认 fresh", async () => {
       taskId: task["id"] as string,
       fresh: false,
     }, undefined, undefined, undefined as never);
-    assert.equal((off.details as { task: Record<string, unknown> }).task["fresh"], undefined);
+    // 独立会话的 fresh 显式写出来（false = 跨天累积），模型不用猜缺省
+    assert.equal((off.details as { task: Record<string, unknown> }).task["fresh"], false);
   });
 });
 

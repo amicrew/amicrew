@@ -216,7 +216,7 @@ test("开退避后再关掉 → 字段被摘掉（行为回到「到点直接跑
   });
 });
 
-test("工具入口：busy=defer + 分钟旋钮 → 落成 ms；busy=run 清掉", async () => {
+test("工具入口：busy=defer + 分钟旋钮 → 落成 ms；busy=run 清掉（主会话）", async () => {
   await withTempHome(async () => {
     const h = setup();
     const tool = createCronTool({
@@ -239,7 +239,6 @@ test("工具入口：busy=defer + 分钟旋钮 → 落成 ms；busy=run 清掉",
         name: "做梦",
         schedule: "daily 00:10",
         prompt: "整理记录",
-        target: "session",
         busy: "defer",
         busyIdleMinutes: 5,
         busyRetryMinutes: 15,
@@ -259,5 +258,53 @@ test("工具入口：busy=defer + 分钟旋钮 → 落成 ms；busy=run 清掉",
       {},
     );
     assert.equal(h.service.get(h.botId, task.id)!.busy, undefined);
+  });
+});
+
+test("忙时退避只对主会话生效：独立会话 create/update 都报错，老数据残留自动失效", async () => {
+  await withTempHome(async () => {
+    const h = setup({ isBotBusy: true });
+
+    // create：独立会话 + defer → 报错（不静默丢弃，否则「以为开了退避」却到点硬插队）
+    assert.throws(
+      () =>
+        h.service.create(h.botId, {
+          name: "后台",
+          schedule: "daily 09:00",
+          prompt: "跑一下",
+          target: "session",
+          busy: { mode: "defer" },
+        }),
+      /忙时退避只对主会话生效/,
+    );
+
+    // update：主会话任务切到独立会话 + 显式 defer → 同样报错
+    const main = h.service.create(h.botId, {
+      name: "主会话",
+      schedule: "daily 09:00",
+      prompt: "跑一下",
+      busy: { mode: "defer" },
+    });
+    assert.throws(
+      () => h.service.update(h.botId, main.id, { target: "session", busy: "defer" }),
+      /忙时退避只对主会话生效/,
+    );
+
+    // 切到独立会话（不带 busy）→ 退避被摘掉，不再落盘
+    const switched = h.service.update(h.botId, main.id, { target: "session" });
+    assert.equal(switched.busy, undefined);
+    const raw = JSON.parse(fs.readFileSync(paths.cronConfigFile(h.botId), "utf8")) as {
+      tasks: Record<string, unknown>[];
+    };
+    assert.equal("busy" in raw.tasks.find((t) => t["id"] === switched.id)!, false);
+
+    // 老数据：cron.json 里独立会话带 busy → 读回来不认，到点也不退避
+    raw.tasks.find((t) => t["id"] === switched.id)!["busy"] = { mode: "defer", retryMs: 600_000 };
+    fs.writeFileSync(paths.cronConfigFile(h.botId), JSON.stringify(raw), "utf8");
+    assert.equal(new CronStore().get(h.botId, switched.id)?.busy, undefined);
+
+    h.store.patch(h.botId, switched.id, { nextRunAt: Date.now() - 1000 });
+    await h.scheduler.tick();
+    assert.equal(h.submitter.calls.length, 1, "独立会话不该被退避拦住");
   });
 });

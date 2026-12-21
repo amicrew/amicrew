@@ -7,7 +7,7 @@
  * 「下次触发」不自己算 —— 后端用 croner 算好后随任务一起返回 `nextRunAt`，
  * 前端只负责按本地时区格式化（避免在前端再实现一套 cron 解析）。
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { rpc, type CronRun, type CronTask } from "../lib/rpc";
 import { useApp } from "../state/store";
 import s from "./cron.module.css";
@@ -94,7 +94,7 @@ export function CronPage({ botId }: { botId: string }) {
         <div>
           <h2>定时任务</h2>
           <div className={s.sub}>
-            到点后由 Bot 自动执行，结果回到该 Bot 的会话。任务依赖服务常驻。
+            到点后由 Bot 自动执行，结果回到该 Bot 的会话。定时任务依赖 AmiCrew 服务常驻。
           </div>
         </div>
       </div>
@@ -235,9 +235,15 @@ function TaskCard(props: {
 
       <div className={s.cardMeta}>
         {task.enabled ? (
-          <span className={s.on}>启用</span>
+          <span className={`${s.stateTag} ${s.stateOn}`}>
+            <i className={s.stateDot} />
+            启用
+          </span>
         ) : (
-          <span className={s.off}>停用</span>
+          <span className={`${s.stateTag} ${s.stateOff}`}>
+            <i className={s.stateDot} />
+            停用
+          </span>
         )}
         <span className={s.sep} />
         <span className={s.muted}>下次</span>
@@ -266,6 +272,14 @@ function TaskDetail({
   const botName = state.bots.find((b) => b.id === task.botId)?.name ?? task.botId;
   // 独立会话的 id 由任务 id 派生（服务端 `cronSessionId`）：`fresh` 任务多一天日期后缀
   const sessionId = task.fresh === true ? `c_${task.id}_${dayStamp()}` : `c_${task.id}`;
+
+  // 提示词下方的脚注：主会话说明 + 审计信息（按要求不再展示独立会话的实现细节与「不自动发渠道」提示）
+  const foot: string[] = [];
+  if (task.target !== "session") foot.push("跑在这个 Bot 的会话里，结果留在会话中");
+  if (task.createdBy?.kind === "channel") foot.push("由渠道创建");
+  if (task.updatedBy) {
+    foot.push(`最近修改：${operatorText(task.updatedBy)} ${fmtPast(task.modifiedAt)}`);
+  }
 
   // 停止 —— 与主会话同一个 abort 通道，服务端按 turnId 定位运行时
   async function stop(): Promise<void> {
@@ -327,16 +341,7 @@ function TaskDetail({
       <div className={s.promptBox}>
         <div className={s.promptLabel}>提示词</div>
         <div className={s.promptText}>{task.prompt}</div>
-        <div className={s.promptFoot}>
-          {task.target === "session"
-            ? "独立会话执行：不干预主会话状态（不写 bot.status / 不推回合事件），摘要进执行记录"
-            : "跑在这个 Bot 的会话里，结果留在会话中"}
-          {" · 不自动发渠道，要通知用户由 Bot 调 amicrew_message"}
-          {task.createdBy?.kind === "channel" ? " · 由渠道创建" : ""}
-          {task.updatedBy
-            ? ` · 最近修改：${operatorText(task.updatedBy)} ${fmtPast(task.modifiedAt)}`
-            : ""}
-        </div>
+        {foot.length ? <div className={s.promptFoot}>{foot.join(" · ")}</div> : null}
         {task.target === "session" ? (
           <div className={s.sessionRow}>
             {/* 独立会话不进索引 —— 想直接看这条线的完整过程，只能靠这个 id */}
@@ -344,10 +349,6 @@ function TaskDetail({
             <button className={s.linkBtn} type="button" onClick={() => void copySessionId()}>
               复制
             </button>
-            <span className={s.muted}>
-              bots/{task.botId}/cron/{sessionId}.jsonl
-              {task.fresh ? "（按触发日期）" : ""}
-            </span>
           </div>
         ) : null}
       </div>
@@ -511,11 +512,12 @@ function CronDialog({
   onClose: () => void;
   onSaved: (taskId: string) => void | Promise<void>;
 }) {
-  const { state, toast } = useApp();
+  const { toast } = useApp();
   const isOnce = task?.schedule.kind === "once";
 
   const [name, setName] = useState(task?.name ?? "");
-  const [botId, setBotId] = useState(task?.botId ?? defaultBotId);
+  // 归属 Bot 固定为当前页的 Bot（弹窗里不再选）
+  const botId = task?.botId ?? defaultBotId;
   const [kind, setKind] = useState<"cron" | "once">(isOnce ? "once" : "cron");
   const [expr, setExpr] = useState(task?.schedule.kind === "cron" ? task.schedule.expr : "0 9 * * *");
   const [onceAt, setOnceAt] = useState(
@@ -523,9 +525,9 @@ function CronDialog({
   );
   const [prompt, setPrompt] = useState(task?.prompt ?? "");
   const [enabled, setEnabled] = useState(task?.enabled ?? true);
+  // 缺省跑主会话；选独立会话时一律「每次触发用全新会话」（开关已隐藏，不再暴露累积模式）
   const [target, setTarget] = useState<"main" | "session">(task?.target ?? "main");
-  // 「每天一份」只对独立会话有意义；主会话下勾选无效（服务端也会静默丢弃）
-  const [fresh, setFresh] = useState(task?.fresh === true);
+  const [fresh, setFresh] = useState(mode === "create" ? true : task?.fresh === true);
   const [busy, setBusy] = useState(false);
   const [defer, setDefer] = useState(task?.busy?.mode === "defer");
   const [idleMin, setIdleMin] = useState(
@@ -534,8 +536,6 @@ function CronDialog({
   const [retryMin, setRetryMin] = useState(
     String(task?.busy?.retryMs ? Math.round(task.busy.retryMs / 60_000) : 10),
   );
-
-  const bots = useMemo(() => state.bots, [state.bots]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -575,8 +575,9 @@ function CronDialog({
       schedule = expr.trim();
     }
 
-    // 退避参数：关掉时明确传 null，让服务端摘掉字段（否则「关掉」会被静默忽略）
-    const busyPatch = defer
+    // 退避参数：关掉时明确传 null，让服务端摘掉字段（否则「关掉」会被静默忽略）。
+    // 独立会话下这个选项不出现 —— 也不动它（老任务若带 defer，原样保留）
+    const busyPatch = defer && target === "main"
       ? {
           mode: "defer" as const,
           idleMs: Math.round(Number(idleMin) || 20) * 60_000,
@@ -615,7 +616,7 @@ function CronDialog({
             ...(target === "session" && kind === "cron" && fresh !== (task.fresh === true)
               ? { fresh }
               : {}),
-            ...(busyChanged(task, busyPatch) ? { busy: busyPatch } : {}),
+            ...(target === "main" && busyChanged(task, busyPatch) ? { busy: busyPatch } : {}),
           },
         });
         toast(`已保存「${name.trim()}」`);
@@ -647,17 +648,6 @@ function CronDialog({
               placeholder="每日构建巡检"
               onChange={(e) => setName(e.target.value)}
             />
-          </div>
-
-          <div className={s.frow}>
-            <label>归属 Bot</label>
-            <select value={botId} disabled={mode === "edit"} onChange={(e) => setBotId(e.target.value)}>
-              {bots.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
           </div>
 
           <div className={s.frow}>
@@ -725,15 +715,9 @@ function CronDialog({
             <div className={s.fldWrap}>
               <textarea
                 value={prompt}
-                placeholder="到点后交给模型执行的指令，例如：检查构建状态，失败时给出原因摘要"
+                placeholder="到点后交给Bot执行的指令，例如：检查构建状态。"
                 onChange={(e) => setPrompt(e.target.value)}
               />
-              <div className={s.hint}>
-                {target === "session"
-                  ? "结果是后台单独一条线，不干预主会话状态（不写 bot.status、不推回合事件），摘要进执行记录。"
-                  : "跑在该 Bot 的现有会话里，结果留在会话中。"}
-                {"定时任务只管触发，不自动发渠道 —— 要让用户收到消息，在提示词里让 Bot 调 amicrew_message。"}
-              </div>
             </div>
           </div>
 
@@ -747,39 +731,27 @@ function CronDialog({
                     checked={target === "main"}
                     onChange={() => setTarget("main")}
                   />
-                  <span>主会话（沿用当前对话）</span>
+                  <span>主会话</span>
                 </label>
                 <label className={s.radio}>
                   <input
                     type="radio"
                     checked={target === "session"}
-                    onChange={() => setTarget("session")}
+                    onChange={() => {
+                      setTarget("session");
+                      setFresh(true);
+                    }}
                   />
-                  <span>独立会话（后台执行，不影响主对话）</span>
+                  <span>独立会话</span>
                 </label>
               </div>
               <div className={s.hint}>
-                {target !== "session"
-                  ? "任务跑在该 Bot 的主会话里，与你日常聊天共用一条上下文。"
-                  : kind === "once"
-                    ? "一次性任务只跑一次，落在任务专属的独立会话（不影响主对话）。"
-                    : fresh
-                      ? "每次触发按日期新建会话：同一天多次触发仍同一条，跨天自动换新（不累积旧上下文）。"
-                      : "独立会话一直是同一个文件（上下文累积），不受主对话影响，也不影响它。"}
+                {target !== "session" ? "任务跑在该 Bot 的主会话里。" : "后台执行，不影响主对话"}
               </div>
-              {target === "session" && kind === "cron" ? (
-                <label className={s.check}>
-                  <input
-                    type="checkbox"
-                    checked={fresh}
-                    onChange={(e) => setFresh(e.target.checked)}
-                  />
-                  <span>每次触发用全新会话（跨天不累积上下文）</span>
-                </label>
-              ) : null}
             </div>
           </div>
 
+          {target === "main" ? (
           <div className={s.frow}>
             <label>忙时退避</label>
             <div className={s.fldWrap}>
@@ -789,7 +761,7 @@ function CronDialog({
                   checked={defer}
                   onChange={(e) => setDefer(e.target.checked)}
                 />
-                <span>到点时该 Bot 正忙（在跑回合 / 刚聊完）就推迟重试，不插队也不丢这一次</span>
+                <span>到点时Bot正忙则推迟重试</span>
               </label>
               {defer ? (
                 <div className={s.kindRow}>
@@ -823,6 +795,7 @@ function CronDialog({
               </div>
             </div>
           </div>
+          ) : null}
 
           <div className={s.frow}>
             <label>启用</label>

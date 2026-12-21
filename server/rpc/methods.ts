@@ -1029,6 +1029,7 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     const enabled = optionalBoolean(params, "enabled");
     const target = readCronTarget(params.target);
     const busy = optionalRecord(params, "busy");
+    const fresh = optionalBoolean(params, "fresh");
 
     const clientToken = optionalString(params, "clientToken");
     if (clientToken && deps.idempotency) {
@@ -1043,8 +1044,8 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
       ...(timezone ? { timezone } : {}),
       ...(enabled !== undefined ? { enabled } : {}),
       ...(target ? { target } : {}),
-      // 只认 true；target 不是 session 时 create 侧会静默丢弃
-      ...(optionalBoolean(params, "fresh") === true ? { fresh: true } : {}),
+      // 独立会话缺省每天一份；显式 false 必须透传（否则会被新缺省顶回 true）
+      ...(fresh !== undefined ? { fresh } : {}),
       ...(busy ? { busy: busy as CronBusy } : {}),
       createdBy: { kind: "user" },
     });
