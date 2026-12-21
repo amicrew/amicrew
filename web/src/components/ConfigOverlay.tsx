@@ -4,7 +4,6 @@ import {
   type Bot,
   type ChannelState,
   type ChannelView,
-  type GlobalPromptMode,
   type PlatformId,
   type PromptScope,
 } from "../lib/rpc";
@@ -109,21 +108,19 @@ export function ConfigOverlay() {
 
   const title =
     overlay.kind === "global"
-      ? "配置"
+      ? "全局配置"
       : overlay.kind === "usage"
         ? "用量"
         : overlay.kind === "dispatch"
           ? "派发记录"
           : `Bot 配置 · ${bot?.name ?? ""}`;
-  // Bot 配置页右上角那句说明去掉了（用户嫌多余）；其它浮层保留各自的副标题。
+  // Bot 配置页与全局配置页右上角那句说明都去掉了（用户嫌多余）；其它浮层保留各自的副标题。
   const hint =
-    overlay.kind === "global"
-      ? "全局配置 · 对所有 Bot 生效"
-      : overlay.kind === "usage"
-        ? "按回合累计的 token 用量"
-        : overlay.kind === "dispatch"
-          ? "主 Bot 派给其它 Bot 的任务与结果"
-          : "";
+    overlay.kind === "usage"
+      ? "按回合累计的 token 用量"
+      : overlay.kind === "dispatch"
+        ? "主 Bot 派给其它 Bot 的任务与结果"
+        : "";
 
   return (
     <div className={`${s.layer} ${s.layerShow}`}>
@@ -217,6 +214,8 @@ export function ConfigOverlay() {
                 title="USER 偏好"
                 sub="用户性格与沟通偏好，对所有 Bot 生效。"
                 hint="进入 user_profile 段；与 Bot 身份、记忆条目分开。"
+                placeholder="用户性格、沟通偏好、工作经验等"
+                hideMeta
               />
             ) : null}
             {overlay.kind === "global" && overlay.section === "shaping" ? (
@@ -427,14 +426,11 @@ function BotBasePage({
                 <option value="low">低</option>
                 <option value="medium">中</option>
                 <option value="high">高</option>
+                <option value="xhigh">极高</option>
               </select>
               {thinkingLevel === "follow" ? (
                 <div className={s.hint}>
-                  跟随系统 = settings.json 的 defaultThinkingLevel
-                  {state.settings.defaultThinkingLevel
-                    ? `（当前：${state.settings.defaultThinkingLevel}）`
-                    : "（未配置）"}
-                  。
+                  跟随系统 = 全局配置里的思考强度（当前：{state.settings.defaultThinkingLevel ?? "—"}）。
                 </div>
               ) : null}
             </div>
@@ -795,23 +791,25 @@ function PromptPage({
   title,
   sub,
   hint,
+  placeholder,
+  hideMeta,
   extra,
-  globalMode,
 }: {
   scope: PromptScope;
   botId?: string;
   title: string;
   sub: string;
   hint: string;
+  /** 内容框的水印（只在空的时候显示）。 */
+  placeholder?: string;
+  /** 藏掉输入框下面那两行（说明 + 文件路径）。 */
+  hideMeta?: boolean;
   /** 卡片下面追加的内容。 */
   extra?: React.ReactNode;
-  /** 仅在全局作用域：额外提供「追加 / 替换」开关（替换 = 顶掉 pi 的提示词）。 */
-  globalMode?: boolean;
 }) {
   const { toast } = useApp();
   const [text, setText] = useState("");
   const [filePath, setFilePath] = useState("");
-  const [mode, setMode] = useState<GlobalPromptMode>("append");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -824,7 +822,6 @@ function PromptPage({
         if (!alive) return;
         setText(file.text);
         setFilePath(file.path);
-        if (file.mode) setMode(file.mode);
         setFailed(false);
       })
       .catch((err) => {
@@ -846,7 +843,6 @@ function PromptPage({
     try {
       const file = await rpc.promptSet({
         ...(scope === "bot" ? { scope, botId, text } : { scope, text }),
-        ...(globalMode ? { mode } : {}),
       });
       setText(file.text);
       setFilePath(file.path);
@@ -864,51 +860,26 @@ function PromptPage({
       <div className={s.sub}>{sub}</div>
       <div className={`${s.card} ${s.cardSec}`}>
         <div className={s.pad}>
-          {globalMode ? (
-            <div className={s.frow}>
-              <label>注入方式</label>
-              <div className={s.fld}>
-                <div className={s.kindRow}>
-                  <label className={s.radio}>
-                    <input
-                      type="radio"
-                      checked={mode === "append"}
-                      onChange={() => setMode("append")}
-                    />
-                    <span>追加（保留 pi 的提示词）</span>
-                  </label>
-                  <label className={s.radio}>
-                    <input
-                      type="radio"
-                      checked={mode === "replace"}
-                      onChange={() => setMode("replace")}
-                    />
-                    <span>替换（完全顶掉 pi 的提示词）</span>
-                  </label>
-                </div>
-                <div className={s.hint}>
-                  {mode === "replace"
-                    ? "pi 自带的 preamble / 工具清单 / 规则 / 文档索引都不再注入，只剩这里的内容 + 各 Bot 自己的提示词。保存时一并生效。"
-                    : "pi 自己的提示词保留，这段作为 global_prompt 段追加在后面。保存时一并生效。"}
-                </div>
-              </div>
-            </div>
-          ) : null}
           <div className={s.frow}>
             <label>内容</label>
             <div className={s.fld}>
               <textarea
                 value={text}
+                placeholder={placeholder}
                 disabled={loading || failed}
                 onChange={(e) => setText(e.target.value)}
                 style={{ minHeight: 320, fontFamily: "ui-monospace, monospace" }}
               />
-              <div className={s.hint}>{hint}</div>
-              {filePath ? (
-                <div className={s.hint}>
-                  文件：<code className={s.code}>{filePath}</code>
-                </div>
-              ) : null}
+              {hideMeta ? null : (
+                <>
+                  <div className={s.hint}>{hint}</div>
+                  {filePath ? (
+                    <div className={s.hint}>
+                      文件：<code className={s.code}>{filePath}</code>
+                    </div>
+                  ) : null}
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -931,19 +902,19 @@ function PromptPage({
 }
 
 /**
- * 全局系统提示词页 —— 全局提示词正文 + 注入方式（追加 / 替换）。
+ * 全局系统提示词页 —— 全局提示词正文。
  *
- * 正文落 `~/.amicrew/GLOBAL.md`，模式落 `settings.json` 的 `globalPromptMode`；
- * 两者一次保存，避免「文案存了、开关没存」的中间态。
+ * 正文落 `~/.amicrew/GLOBAL.md`。注入方式没有开关：pi 的工具清单 / 规则 / 技能保留，
+ * preamble / 文档索引 / 工作目录三段在发请求前摘掉（见 server/runtime/prompts.ts）。
  */
 function GlobalPromptPage() {
   return (
     <PromptPage
       scope="global"
-      globalMode
       title="全局系统提示词"
-      sub="所有 Bot 共用的执行规则，以及 amicrew 自己的文档索引（默认内容就是这么来的）。改完对所有 Bot 生效，首轮缓存会失效一次。"
-      hint="文件：~/.amicrew/GLOBAL.md；内容为空时追加模式不注入任何内容。"
+      sub="所有 Bot 共用的执行规则，对所有 Bot 生效。"
+      hint="文件：~/.amicrew/GLOBAL.md；内容为空时不注入任何内容。"
+      hideMeta
     />
   );
 }

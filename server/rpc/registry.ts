@@ -125,9 +125,15 @@ export const METHOD_REGISTRY: readonly RpcMethod[] = [
   },
   { name: "model.provider.remove", phase: "v1", description: "移除自定义端点（连同凭证）" },
   { name: "model.probe", phase: "v1", description: "探测自定义端点的模型列表（兼连通性测试）" },
+  {
+    name: "model.limits.set",
+    phase: "v1",
+    description: "改某个模型的上下文规格（最大输入 / 最大输出），写 models.json 的 modelOverrides",
+  },
   { name: "usage.query", phase: "v1", description: "查用量" },
   // 6.8 系统
   { name: "settings.get", phase: "v1", description: "读全局配置（如默认思考强度）" },
+  { name: "settings.update", phase: "v1", description: "写全局配置（目前只有默认思考强度）" },
   { name: "state.snapshot", phase: "v1", description: "取全量状态快照" },
   { name: "sync.since", phase: "v1", description: "补发事件" },
   { name: "health", phase: "v1", description: "健康检查" },

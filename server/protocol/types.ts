@@ -6,7 +6,14 @@
 
 export type BotStatus = "idle" | "running" | "completed" | "failed";
 
-export type ThinkingLevel = "off" | "low" | "medium" | "high" | "follow";
+/**
+ * 思考强度。
+ *
+ * `xhigh`（极高）对应 pi 的 `xhigh` —— pi 只在模型的 `thinkingLevelMap` 显式映射了它时
+ * 才提供这一档，否则 `setThinkingLevel` 会自动夹到模型支持的档位，所以这里可以放心透传。
+ * `follow` 是 amicrew 自己的：跟随全局默认（settings.json 的 `defaultThinkingLevel`）。
+ */
+export type ThinkingLevel = "off" | "low" | "medium" | "high" | "xhigh" | "follow";
 
 export type ChannelState = "connected" | "reconnecting" | "disconnected";
 

@@ -40,6 +40,14 @@ textarea {
   color: inherit;
 }
 
+/* 水印（placeholder）比真实输入淡一档：浏览器缺省是「正文色 × 0.54 不透明度」，
+   和真实输入几乎分不开。用最浅的文字令牌，并显式 opacity:1 去掉浏览器那层系数。 */
+input::placeholder,
+textarea::placeholder {
+  color: var(--fg4);
+  opacity: 1;
+}
+
 /* 图标槽：图标占自己的方格、不被 flex 压扁，和旁边文字的基线才齐。 */
 .ico {
   display: inline-flex;

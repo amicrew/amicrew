@@ -146,7 +146,7 @@ const SETTINGS_KEY = "shaping";
 /**
  * 读 `~/.amicrew/settings.json` 的 `shaping` 段；缺省即默认值。
  *
- * 与 `continuity` / `globalPromptMode` 一样挂在 settings.json：amicrew 自己的全局配置只留一处，
+ * 与 `continuity` 一样挂在 settings.json：amicrew 自己的全局配置只留一处，
  * 不给塑形单开一个文件。全局一份 —— 塑形是整个进程的请求改写，按 Bot 分叉只会让 `bot.json` 变复杂。
  * 每个请求读一次（文件几十 KB，够便宜）。
  */

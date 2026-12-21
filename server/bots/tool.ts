@@ -133,7 +133,7 @@ function buildParams(allowManage: boolean) {
       },
       thinkingLevel: {
         type: "string",
-        enum: ["off", "low", "medium", "high", "follow"],
+        enum: ["off", "low", "medium", "high", "xhigh", "follow"],
         description: "思考级别（create/update 可选）",
       },
       ...SHARED_PARAMS,

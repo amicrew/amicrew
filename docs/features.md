@@ -134,7 +134,7 @@ Bot 的「要干什么」清单（有审批与生命周期）；定时任务是�
 四段按上表顺序注入 —— 顺序就是 prompt cache 的前缀顺序，越靠后越易变，改动时不影响前面的段；
 用 section 注入而不是拼成一个字符串，就是为了让**只有变化的段失效缓存**。
 无 `bot_identity` 段：身份就是 `AGENT.md`，名字与工作目录由代码补在 `bot_prompt` 最前。
-`settings.json` 的 `globalPromptMode`：`append`（缺省，合进 pi 的 sections）/ `replace`（顶掉 pi 的提示词）。
+pi 原生提示词只留 tools / rules / skills：`preamble` 换成 amicrew 开场白，`docs` / `cwd` 在请求前摘掉（细节见 pages.md）。
 
 ## 斜杠命令
 

@@ -318,7 +318,7 @@ test("有记忆 → 第 4 段带固定前缀，且排在最后", async () => {
   });
 });
 
-test("替换模式下记忆段也在（带标签）", async () => {
+test("老 settings 里的 replace 模式不再影响记忆段（照旧注入 sections）", async () => {
   await withTempHome(async (home) => {
     writeBot(home);
     fs.writeFileSync(path.join(home, "GLOBAL.md"), "全局规则");
@@ -328,9 +328,9 @@ test("替换模式下记忆段也在（带标签）", async () => {
     );
     fs.writeFileSync(paths.botMemoryFile("amy"), `## 长期\n- [${TODAY}] 记忆正文\n\n## 近期\n`);
     const plan = buildPromptPlan(BOT);
-    assert.ok(plan.systemPrompt);
-    assert.match(plan.systemPrompt!, new RegExp(`<${SECTION_MEMORY}>`));
-    assert.match(plan.systemPrompt!, /记忆正文/);
+    assert.ok(plan.sections[SECTION_MEMORY]);
+    assert.match(plan.sections[SECTION_MEMORY]!, new RegExp(`^${MEMORY_SECTION_PREFIX}`));
+    assert.match(plan.sections[SECTION_MEMORY]!, /记忆正文/);
   });
 });
 

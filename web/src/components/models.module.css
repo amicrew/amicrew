@@ -97,6 +97,141 @@
   border-bottom: 1px solid var(--line);
 }
 
+/* 已连接的提供商：整行（除右侧按钮）可点，展开它下面的模型。 */
+.rowToggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rowToggle:hover .rowName {
+  color: var(--accent-fg);
+}
+
+.chev {
+  flex: none;
+  color: var(--fg3);
+}
+
+/* ── 展开的模型列表（配上下文大小）──────────────────────── */
+.models {
+  border-bottom: 1px solid var(--line);
+  background: var(--panel2);
+}
+
+.modelsHead {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 16px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg2);
+}
+
+.modelsHead .hint {
+  font-weight: 400;
+}
+
+.modelsList {
+  max-height: 340px;
+  overflow-y: auto;
+  padding-bottom: 8px;
+}
+
+.mrow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(110px, 148px) minmax(110px, 148px) auto;
+  gap: 10px;
+  align-items: end;
+  padding: 7px 16px;
+}
+
+.mname {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mnameText {
+  font-size: 12.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.mnameText > .tag {
+  flex: none;
+}
+
+.mnameLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mid {
+  font: 11px/1.4 var(--font-mono);
+  color: var(--fg3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.limitField {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--fg3);
+  min-width: 0;
+}
+
+.numInput {
+  height: 30px;
+  width: 100%;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--fg);
+  font-size: 12.5px;
+  padding: 0 9px;
+}
+
+.numInput:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.numInput:disabled {
+  background: var(--panel3);
+  color: var(--fg3);
+}
+
+.mrowActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+}
+
 .rowMain {
   flex: 1;
   min-width: 0;
@@ -169,6 +304,10 @@
   outline: none;
   border-color: var(--accent);
   box-shadow: var(--ring);
+}
+
+.selectNarrow {
+  min-width: 120px;
 }
 
 /* ── 空态 ─────────────────────────────────────────────── */

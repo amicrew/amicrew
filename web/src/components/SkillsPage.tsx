@@ -167,7 +167,7 @@ function SkillEditor({
             style={{ minHeight: 240, fontFamily: "ui-monospace, monospace" }}
           />
           <div className={s.hint}>
-            技能的详细说明（SKILL.md 的正文，不含 frontmatter）。可以引用同目录下的脚本与参考文件。
+            技能的详细说明。可以引用同目录下的脚本与参考文件。
           </div>
         </div>
       </div>
@@ -305,13 +305,11 @@ export function SkillsPage({ botId }: Props) {
   return (
     <>
       <h2>技能</h2>
-      <div className={s.sub}>
-        技能是 pi 的 Agent Skills：一个含 <code>SKILL.md</code> 的目录。
-        模型根据 <code>description</code> 判断什么时候加载它，所以 description 必填。
-        {botId
-          ? "上面是从全局继承来的（只能开关，开关只对本 Bot 生效）；下面是本 Bot 专属的，可以改、可以删。"
-          : "这里管的是全部技能。"}
-      </div>
+      {botId ? (
+        <div className={s.sub}>
+          上面是从全局继承来的（只能开关，开关只对本 Bot 生效）；下面是本 Bot 专属的，可以改、可以删。
+        </div>
+      ) : null}
 
       <div className={s.mtabs}>
         <button
@@ -431,10 +429,7 @@ export function SkillsPage({ botId }: Props) {
               {loading ? (
                 <div className={s.hint}>读取中…</div>
               ) : skills.length === 0 ? (
-                <div className={s.hint}>
-                  还没有技能。新建一个，或把含 <code>SKILL.md</code> 的目录放进{" "}
-                  <code>~/.amicrew/skills/</code>。
-                </div>
+                <div className={s.hint}>还没有技能</div>
               ) : (
                 skills.map((skill) => (
                   <SkillRow

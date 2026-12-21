@@ -28,11 +28,6 @@ import path from "node:path";
 import { ensureDir, paths, writeFileAtomic } from "../paths.ts";
 import { repoRoot } from "../selfupdate/repo.ts";
 import { ProtocolError } from "../protocol/errors.ts";
-import {
-  readGlobalSettings,
-  writeGlobalPromptMode,
-  type GlobalPromptMode,
-} from "../settings.ts";
 
 export type PromptScope = "global" | "user" | "bot";
 
@@ -49,8 +44,6 @@ export type PromptFile = {
   /** 实际落盘路径（UI 展示给用户，便于手工改文件）。 */
   path: string;
   text: string;
-  /** 仅 `global`：注入方式（文件在 GLOBAL.md，模式在 settings.json）。 */
-  mode?: GlobalPromptMode;
 };
 
 /** 文档目录占位符：注入时才换成真实路径，文件里不烤死。 */
@@ -142,11 +135,6 @@ export function loadGlobalPrompt(): string | undefined {
   return raw === undefined ? undefined : resolvePromptPlaceholders(raw);
 }
 
-/** 全局提示词的注入方式（settings.json；缺省 `append`）。 */
-export function globalPromptMode(): GlobalPromptMode {
-  return readGlobalSettings().globalPromptMode ?? "append";
-}
-
 /** 解析作用域对应的文件路径。scope=bot 时必须给 botId。 */
 export function resolvePromptPath(scope: PromptScope, botId?: string): string {
   switch (scope) {
@@ -176,7 +164,6 @@ export function readPrompt(scope: PromptScope, botId?: string): PromptFile {
     ...(botId ? { botId } : {}),
     path: file,
     text,
-    ...(scope === "global" ? { mode: globalPromptMode() } : {}),
   };
 }
 
@@ -200,17 +187,12 @@ export function ensurePrimaryBotPrompt(botId: string): void {
 
 /**
  * 写提示词文件（原子写）。空串 = 清空内容（保留空文件）。
- *
- * 全局作用域可以顺带改注入方式（`mode`）—— 模式和正文同一次保存，
- * 免得 UI 上出现「文案存了、开关没存」的中间态。
  */
 export function writePrompt(
   scope: PromptScope,
   botId: string | undefined,
   text: string,
-  mode?: GlobalPromptMode,
 ): PromptFile {
-  if (scope === "global" && mode !== undefined) writeGlobalPromptMode(mode);
   const file = resolvePromptPath(scope, botId);
   ensureDir(path.dirname(file));
   // 统一补尾换行，避免手写文件时行尾参差
@@ -221,6 +203,5 @@ export function writePrompt(
     ...(botId ? { botId } : {}),
     path: file,
     text: body,
-    ...(scope === "global" ? { mode: globalPromptMode() } : {}),
   };
 }

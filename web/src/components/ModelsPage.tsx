@@ -15,6 +15,7 @@
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { rpc, type CustomApi, type ProviderInfo, type ProviderPrompt } from "../lib/rpc";
+import { Icon } from "./Icon";
 import { useApp } from "../state/store";
 import s from "./models.module.css";
 
@@ -44,6 +45,142 @@ function sourceText(p: ProviderInfo): string {
 function monogram(name: string): string {
   const hit = /[a-z0-9]/i.exec(name);
   return (hit?.[0] ?? "·").toUpperCase();
+}
+
+/** token 数 → 给人看的写法（1000000 → 1M，200000 → 200K）。 */
+function humanTokens(n: number): string {
+  if (n >= 1_000_000) {
+    const m = n / 1_000_000;
+    return `${Number.isInteger(m) ? m : m.toFixed(1)}M`;
+  }
+  if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
+  return String(n);
+}
+
+/**
+ * 解析输入框里的 token 数。
+ *   - 空 → `null`（删掉这一项，回到缺省）；
+ *   - 正整数 → 写入；
+ *   - 其余 → `undefined`（非法，调用方报错）。
+ */
+function parseLimit(raw: string): number | null | undefined {
+  const text = raw.trim().replace(/[_,]/g, "");
+  if (text === "") return null;
+  if (!/^\d+$/.test(text)) return undefined;
+  const n = Number(text);
+  return n > 0 ? n : undefined;
+}
+
+/** 全局思考强度的可选项（值 → 文案）。缺省（没配置过）是「高」，所以没有「未设置」这一项。 */
+const THINKING_OPTIONS: { value: string; label: string }[] = [
+  { value: "off", label: "关闭" },
+  { value: "low", label: "低" },
+  { value: "medium", label: "中" },
+  { value: "high", label: "高" },
+  { value: "xhigh", label: "极高" },
+];
+
+type ProviderModel = NonNullable<ProviderInfo["models"]>[number];
+
+/**
+ * 一个模型的上下文规格（最大输入 / 最大输出）。
+ *
+ * 输入框里显示的是**当前生效**的值（pi 目录里的官方规格，或我们写过的覆盖）；
+ * 留空保存 = 删掉覆盖、回到缺省。写下去的东西落在 `models.json` 的
+ * `providers.<id>.modelOverrides.<modelId>` —— pi 把它当最上层叠加。
+ */
+function ModelLimitRow({
+  providerId,
+  model,
+  onSaved,
+}: {
+  providerId: string;
+  model: ProviderModel;
+  onSaved: () => Promise<void>;
+}) {
+  const { toast } = useApp();
+  const [contextWindow, setContextWindow] = useState(String(model.contextWindow));
+  const [maxTokens, setMaxTokens] = useState(String(model.maxTokens));
+  const [busy, setBusy] = useState(false);
+
+  // 保存后父组件会重读提供商列表：值变了就把输入框同步过来。
+  useEffect(() => {
+    setContextWindow(String(model.contextWindow));
+    setMaxTokens(String(model.maxTokens));
+  }, [model.contextWindow, model.maxTokens]);
+
+  const dirty =
+    contextWindow !== String(model.contextWindow) || maxTokens !== String(model.maxTokens);
+
+  async function save(clear: boolean): Promise<void> {
+    const cw = clear ? null : parseLimit(contextWindow);
+    const mt = clear ? null : parseLimit(maxTokens);
+    if (cw === undefined || mt === undefined) {
+      toast("上下文必须是正整数（token 数）；留空保存 = 恢复缺省", "error");
+      return;
+    }
+    setBusy(true);
+    try {
+      await rpc.modelLimitsSet({ provider: providerId, modelId: model.id, contextWindow: cw, maxTokens: mt });
+      toast(clear ? `${model.name} 已恢复缺省` : `已保存 ${model.name} 的上下文规格`);
+      await onSaved();
+    } catch (err) {
+      toast(`保存失败：${err instanceof Error ? err.message : String(err)}`, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={s.mrow}>
+      <div className={s.mname}>
+        <span className={s.mnameText}>
+          <span className={s.mnameLabel}>{model.name}</span>
+          {model.overridden ? <span className={s.tag}>已自定义</span> : null}
+        </span>
+        <span className={s.mid}>{model.id}</span>
+      </div>
+      <label className={s.limitField}>
+        <span>最大输入（{humanTokens(model.contextWindow)}）</span>
+        <input
+          className={s.numInput}
+          type="text"
+          inputMode="numeric"
+          value={contextWindow}
+          spellCheck={false}
+          disabled={busy}
+          onChange={(e) => setContextWindow(e.target.value)}
+        />
+      </label>
+      <label className={s.limitField}>
+        <span>最大输出（{humanTokens(model.maxTokens)}）</span>
+        <input
+          className={s.numInput}
+          type="text"
+          inputMode="numeric"
+          value={maxTokens}
+          spellCheck={false}
+          disabled={busy}
+          onChange={(e) => setMaxTokens(e.target.value)}
+        />
+      </label>
+      <div className={s.mrowActions}>
+        <button
+          className={s.btn}
+          type="button"
+          disabled={busy || !dirty}
+          onClick={() => void save(false)}
+        >
+          保存
+        </button>
+        {model.overridden ? (
+          <button className={s.ghost} type="button" disabled={busy} onClick={() => void save(true)}>
+            恢复缺省
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
 }
 
 /** 一个提问的输入控件。 */
@@ -116,6 +253,9 @@ export function ModelsPage() {
   const [modelIds, setModelIds] = useState("");
   const [probing, setProbing] = useState(false);
   const [adding, setAdding] = useState(false);
+
+  // ── 已连接的提供商：点一下展开它下面的模型 ──────────────────
+  const [expandedId, setExpandedId] = useState<string>();
 
   const reload = useCallback(async () => {
     try {
@@ -259,7 +399,8 @@ export function ModelsPage() {
   async function submitPrompt(): Promise<void> {
     if (!selected || !prompt) return;
     if (draft.trim() === "") {
-      toast("这一项不能为空", "error");
+      // pi 问 API key 时用的是 secret 类型；选认证方式（select）之类的另算，别报错报偏。
+      toast(prompt.type === "secret" ? "API key不能为空" : "这一项不能为空", "error");
       return;
     }
     const next = [...answers, draft];
@@ -284,12 +425,12 @@ export function ModelsPage() {
   }
 
   async function remove(p: ProviderInfo): Promise<void> {
-    const what = p.builtin ? `删除 ${p.name} 的凭证` : `移除端点 ${p.name}（连同凭证）`;
-    if (!window.confirm(`${what}？\n已经用这个提供商跑过的会话不受影响。`)) return;
+    // 内置的只删凭证（它还在名单里、变回未连接），自定义的连端点一起删 —— 动作不同，叫法统一。
+    if (!window.confirm(`移除 ${p.name}？\n已经用这个提供商跑过的会话不受影响。`)) return;
     try {
       if (p.builtin) await rpc.authLogout(p.id);
       else await rpc.providerRemove(p.id);
-      toast(p.builtin ? `已删除 ${p.name} 的凭证` : `已移除 ${p.name}`);
+      toast(`已移除 ${p.name}`);
       if (selectedId === p.id) close();
       await reload();
     } catch (err) {
@@ -304,6 +445,17 @@ export function ModelsPage() {
       await rpc.modelDefault(ref.slice(0, slash), ref.slice(slash + 1));
       toast("已设为默认模型");
       await reload();
+    } catch (err) {
+      toast(`设置失败：${err instanceof Error ? err.message : String(err)}`, "error");
+    }
+  }
+
+  /** 写全局默认思考强度（settings.json 的 defaultThinkingLevel）。 */
+  async function setThinking(level: string): Promise<void> {
+    try {
+      const settings = await rpc.settingsUpdate({ defaultThinkingLevel: level });
+      dispatch({ type: "settings/loaded", settings });
+      toast("已设置全局思考强度");
     } catch (err) {
       toast(`设置失败：${err instanceof Error ? err.message : String(err)}`, "error");
     }
@@ -376,10 +528,7 @@ export function ModelsPage() {
   return (
     <>
       <h2>模型</h2>
-      <div className={s.sub}>
-        每个提供商填一次 API key，所有 Bot 都能用。密钥只写在本机的{" "}
-        <code>~/.amicrew/auth.json</code>，不会回显、不会外传。
-      </div>
+      <div className={s.sub}>配置模型提供商，所有Bot都能用。</div>
 
       {/* ── 已连接 ───────────────────────────────────────────── */}
       {configured.length > 0 ? (
@@ -390,23 +539,56 @@ export function ModelsPage() {
           </div>
           <div className={s.card}>
             {configured.map((p) => (
-              <div key={p.id} className={s.row}>
-                <span className={s.mono} data-on="1">
-                  {monogram(p.name)}
-                </span>
-                <span className={s.rowMain}>
-                  <span className={s.rowName}>
-                    {p.name}
-                    {p.builtin ? null : <span className={s.tag}>自定义</span>}
-                    {p.credentialType === "oauth" ? <span className={s.tag}>订阅</span> : null}
-                  </span>
-                  <span className={s.rowMeta}>
-                    <code>{p.id}</code> · {sourceText(p)} · {p.modelCount} 个模型
-                  </span>
-                </span>
-                <button className={s.ghost} type="button" onClick={() => void remove(p)}>
-                  {p.builtin ? "删除凭证" : "移除"}
-                </button>
+              <div key={p.id}>
+                <div className={s.row}>
+                  <button
+                    className={s.rowToggle}
+                    type="button"
+                    aria-expanded={expandedId === p.id}
+                    onClick={() => setExpandedId(expandedId === p.id ? undefined : p.id)}
+                  >
+                    <span className={s.mono} data-on="1">
+                      {monogram(p.name)}
+                    </span>
+                    <span className={s.rowMain}>
+                      <span className={s.rowName}>
+                        {p.name}
+                        {p.builtin ? null : <span className={s.tag}>自定义</span>}
+                        {p.credentialType === "oauth" ? <span className={s.tag}>订阅</span> : null}
+                      </span>
+                      <span className={s.rowMeta}>
+                        <code>{p.id}</code> · {sourceText(p)} · {p.modelCount} 个模型
+                      </span>
+                    </span>
+                    <Icon
+                      name={expandedId === p.id ? "chevronDown" : "chevronRight"}
+                      size={18}
+                      stroke={2.2}
+                      className={s.chev}
+                    />
+                  </button>
+                  <button className={s.ghost} type="button" onClick={() => void remove(p)}>
+                    移除
+                  </button>
+                </div>
+                {expandedId === p.id ? (
+                  <div className={s.models}>
+                    <div className={s.modelsHead}>
+                      <span>{p.name} 的模型</span>
+                      <span className={s.hint}>
+                        系统内查不到的按最大输入 1M、最大输出 128K。
+                      </span>
+                    </div>
+                    <div className={s.modelsList}>
+                      {(p.models ?? []).map((m) => (
+                        <ModelLimitRow key={m.id} providerId={p.id} model={m} onSaved={reload} />
+                      ))}
+                      {(p.models ?? []).length === 0 ? (
+                        <div className={s.hint}>这个提供商下面没有模型。</div>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
               </div>
             ))}
             <div className={s.defaultRow}>
@@ -430,7 +612,26 @@ export function ModelsPage() {
                   </optgroup>
                 ))}
               </select>
-              <span className={s.hint}>新建回合默认用它；每个 Bot 可以在自己的配置里单独指定。</span>
+              <label htmlFor="default-thinking">思考强度</label>
+              <select
+                id="default-thinking"
+                className={`${s.select} ${s.selectNarrow}`}
+                value={state.settings.defaultThinkingLevel ?? ""}
+                onChange={(e) => void setThinking(e.target.value)}
+              >
+                {THINKING_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+                {/* settings.json 里手改过的档位（pi 还有 minimal / max）—— 不补这一项会显示成空白。 */}
+                {state.settings.defaultThinkingLevel &&
+                !THINKING_OPTIONS.some((o) => o.value === state.settings.defaultThinkingLevel) ? (
+                  <option value={state.settings.defaultThinkingLevel}>
+                    {state.settings.defaultThinkingLevel}
+                  </option>
+                ) : null}
+              </select>
             </div>
           </div>
         </section>

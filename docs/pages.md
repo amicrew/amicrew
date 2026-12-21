@@ -43,9 +43,19 @@ Bot 页：基础 / 提示词 / 记忆 / 技能 / MCP / 渠道 / 任务 / 定时�
 | 定时任务 | `CronPanel.tsx` | 左侧任务列表（磁贴新建、行内启停 / 编辑 / 删除），右侧详情：提示词（限高 500px 内部滚动）、`target` 说明、执行记录表（每页 5 条）。输出摘要列露 3 行，超长给「查看全文」弹窗 |
 | 任务 | `TasksPage.tsx` | 列表（ID · 描述 · 原因 · 来源 · 状态 · 提出 · 完成 · 操作）+ 顶部状态条（可用几条 / runner 启停 / 上次退避原因）。`proposed` 可同意 / 拒绝，`failed` 可重试，`running` 显示心跳相对时间。描述 100 字截断（悬停看全文）；新建弹窗填描述 / 原因 / 优先级 |
 | 模型（全局） | `ModelsPage.tsx` | 三段：**已连接**（凭证来源 / 模型数 / 设为默认 / 删除凭证；自定义端点可整条移除）、**添加提供商**（搜索 + 卡片网格，选中后右侧内联接入面板，按该提供商需要的步骤动态提问，密钥输入框保存后不回显）、**自定义端点**（协议选 OpenAI 或 Anthropic 兼容 + 名称 / Base URL / Key / 模型 ID，「获取列表」调 `model.probe` 拉模型）。只能订阅登录（OAuth）的提供商在卡片上如实标注，网页不提供登录入口 |
-| 系统提示词（全局） | `ConfigOverlay.tsx` | 编辑 `~/.amicrew/GLOBAL.md` + 注入方式单选（追加 / 替换，落 `settings.json` 的 `globalPromptMode`，与正文一次保存） |
-| 消息塑形（全局） | `ShapingPage.tsx` | `settings.json` 的 `shaping` 段：开关、预算 / 保留比例 / 摘要长度（都带「约多少字」换算）、摘要模型与思考强度、摘要提示词。「恢复默认」只把**摘要提示词**换回服务端 `defaults` 里的那一份；`summaryTimeoutMs` 不在页面上，只能改文件。改完下个请求生效 |
+| 系统提示词（全局） | `ConfigOverlay.tsx` | 只编辑 `~/.amicrew/GLOBAL.md` 正文（没有注入方式开关，见下方「系统提示词怎么拼」） |
+| 消息塑形（全局） | `ShapingPage.tsx` | `settings.json` 的 `shaping` 段：开关、预算 / 保留比例 / 摘要长度（都带「约多少字」换算；预算与摘要长度单位 token，保留比例在页面上按**百分比**读写、落盘仍是 `(0,1)` 的比例）、摘要模型与思考强度、摘要提示词。「恢复默认」只把**摘要提示词**换回服务端 `defaults` 里的那一份；`summaryTimeoutMs` 不在页面上，只能改文件。改完下个请求生效 |
 | 记忆 | `MemoryPage.tsx` | 该 Bot 的 `MEMORY.md`（等宽编辑 + 两区实时字数）、预算（总上限 / 长期占比）、提取状态、变更历史（`memory-backup/` 只读）。**Bot 级，无 Bot 选择器**；保存与 `amicrew_memory` 同一条写入路径（超预算拒绝并标红） |
+
+## 系统提示词怎么拼
+
+页面上只有一个正文框，没有「追加 / 替换」开关（历史上 `settings.json` 的 `globalPromptMode` 已删，文件里留着也不再读）。实际口径：
+
+- amicrew 自己的四段（`global_prompt` / `bot_prompt` / `user_profile` / `memory`）合进 pi 的 sections，pi 的段顺序不动；
+- pi 原生只留 `tools` / `rules` / `skills`（工具清单、行为规则、技能索引 —— 模型会用工具、会把技能调起来的前提）；
+- `preamble` 换成 amicrew 自己的开场白 `AMICREW_PREAMBLE`，`docs`（pi 文档索引）与 `cwd`（工作目录，`bot_prompt` 里已写）摘掉。
+
+摘段在 `context_with_system` 里做（`server/runtime/prompts.ts` 的 `trimPiSystemPrompt`）：pi 进这个事件前已经 `structuredClone`，所以**只影响这一次请求** —— 会话记录里 pi 的完整 sections 照旧落盘，pi 自己的段状态不漂移。头部那条 system 消息带着 `toolsAdded`（工具声明），只删 key、不能删消息；后面的补丁消息（`Updated/Removed system prompt section`）里若又冒出这三段，一并整键删掉。
 
 ## 消息区行为
 

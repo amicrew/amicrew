@@ -26,6 +26,7 @@ import { EventBus } from "../events/bus.ts";
 import { log, logError } from "../log.ts";
 import fs from "node:fs";
 import { paths, ensureDir } from "../paths.ts";
+import { effectiveDefaultThinkingLevel } from "../settings.ts";
 import { ProtocolError } from "../protocol/errors.ts";
 import type { Attachment, Bot, MessageSource, Turn, Usage } from "../protocol/types.ts";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
@@ -377,8 +378,9 @@ export class BotRuntime {
       ],
     });
 
-    // amicrew 的 thinkingLevel 多一个 "follow"（跟随 Bot/全局默认），pi 不认这个值。
-    const thinkingLevel = toPiThinkingLevel(bot.thinkingLevel);
+    // amicrew 的 thinkingLevel 多一个 "follow"（跟随 Bot/全局默认），pi 不认这个值；
+    // 跟随的落到全局默认（settings.json，缺省「高」）。
+    const thinkingLevel = resolveThinkingLevel(bot.thinkingLevel);
 
     // 注意：createAgentSession 只在**没传** resourceLoader 时才调 reload()，
     // 传了就必须自己 reload，否则扩展 / 技能一个都没加载。
@@ -1090,7 +1092,7 @@ export class BotRuntime {
     }
 
     const wantThinking = input.thinkingLevel ?? this.#bot.thinkingLevel;
-    const piThinking = toPiThinkingLevel(wantThinking);
+    const piThinking = resolveThinkingLevel(wantThinking);
     if (piThinking && this.#session.thinkingLevel !== piThinking) {
       try {
         this.#session.setThinkingLevel(piThinking);
@@ -1340,15 +1342,36 @@ export class BotRuntime {
  * amicrew 的 thinkingLevel → pi 的取值。
  *
  * amicrew 多一个 "follow"（跟随 Bot / 全局默认），pi 不认这个值 —— 传 undefined 即为跟随。
+ * `xhigh`（极高）是 pi 的原生档位：模型没映射它时，`setThinkingLevel` 自己会夹到支持的档位。
  */
 export function toPiThinkingLevel(
   level: string | undefined,
-): "off" | "low" | "medium" | "high" | undefined {
+): "off" | "low" | "medium" | "high" | "xhigh" | undefined {
   if (level === undefined || level === "follow") return undefined;
-  if (level === "off" || level === "low" || level === "medium" || level === "high") {
+  if (
+    level === "off" ||
+    level === "low" ||
+    level === "medium" ||
+    level === "high" ||
+    level === "xhigh"
+  ) {
     return level;
   }
   return undefined;
+}
+
+/**
+ * Bot 实际生效的思考强度：Bot 显式配置 > 全局默认（settings.json，缺省「高」）。
+ *
+ * 「跟随」（`follow` / 没写）早先是传 undefined 让 pi 自己兜底，缺省档位随模型而变；
+ * 现在统一落到全局默认，所以这里要显式解析出来再传。
+ * 全局默认若是 pi 原生但 amicrew 不透传的档位（minimal / max），仍然返回 undefined ——
+ * pi 会自己去读 settings.json，行为与以前一致。
+ */
+function resolveThinkingLevel(
+  level: string | undefined,
+): "off" | "low" | "medium" | "high" | "xhigh" | undefined {
+  return toPiThinkingLevel(level) ?? toPiThinkingLevel(effectiveDefaultThinkingLevel());
 }
 
 /** 人类可读的文件体积（给模型看的提示文本用）。 */

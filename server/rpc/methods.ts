@@ -42,6 +42,7 @@ import {
   logoutProvider,
   probeModels,
   removeCustomProvider,
+  setModelLimits,
   type CustomApi,
 } from "../models/providers.ts";
 import type { BotPatch } from "../bots/registry.ts";
@@ -57,7 +58,11 @@ import type { TaskService } from "../tasks/service.ts";
 import type { TaskPriority, TaskStatus } from "../tasks/types.ts";
 import type { BotDispatchService } from "../bots/dispatch/service.ts";
 import { uiBroker } from "../runtime/uiBridge.ts";
-import { readGlobalSettings, GLOBAL_PROMPT_MODES, type GlobalPromptMode } from "../settings.ts";
+import {
+  readGlobalSettings,
+  writeDefaultThinkingLevel,
+  effectiveDefaultThinkingLevel,
+} from "../settings.ts";
 import { SkillService } from "../skills/service.ts";
 import { SkillMarket } from "../skills/market.ts";
 import { McpService } from "../mcp/service.ts";
@@ -95,7 +100,14 @@ import {
 
 export const PROTOCOL_API_VERSION = PROTOCOL_VERSION;
 
-const THINKING_LEVELS: ReadonlySet<string> = new Set(["off", "low", "medium", "high", "follow"]);
+const THINKING_LEVELS: ReadonlySet<string> = new Set([
+  "off",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "follow",
+]);
 
 /** 把任意对象转成「字符串 → 字符串」字典（非字符串值直接丢弃）。 */
 function toStringRecord(
@@ -404,23 +416,7 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
       });
     }
     const botId = botIdForScope(scope, params);
-    // 仅全局作用域有注入方式（替换 / 追加），见 settings.ts 的 GlobalPromptMode
-    const rawMode = optionalString(params, "mode");
-    if (rawMode !== undefined && !GLOBAL_PROMPT_MODES.includes(rawMode as GlobalPromptMode)) {
-      throw new ProtocolError("INVALID_ARGUMENT", "Invalid mode", { field: "mode" });
-    }
-    if (rawMode !== undefined && scope !== "global") {
-      throw new ProtocolError("INVALID_ARGUMENT", "mode 只对 scope=global 生效", {
-        field: "mode",
-      });
-    }
-    const file = writePrompt(
-      scope,
-      botId,
-      text,
-      rawMode as GlobalPromptMode | undefined,
-    );
-    return file;
+    return writePrompt(scope, botId, text);
   });
 
   // ── 6.10 记忆（MEMORY.md）───────────────────────────────────────
@@ -848,6 +844,42 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     }
   });
 
+  /**
+   * 改某个模型的上下文规格（最大输入 / 最大输出），写进 `models.json` 的 `modelOverrides`。
+   *
+   * 字段语义（`optionalNumber` 分不清「没传」和「null」，所以这里直接读原始参数）：
+   *   - 不传 = 这一项不动；
+   *   - `null` = 删掉这一项，回到缺省；
+   *   - 正整数 = 写入。
+   * 返回刷新后的提供商信息（模型列表里带新的生效值）。
+   */
+  registry.register("model.limits.set", async (params) => {
+    const provider = requireString(params, "provider");
+    const modelId = requireString(params, "modelId");
+    const readLimit = (key: "contextWindow" | "maxTokens"): number | null | undefined => {
+      if (!(key in params)) return undefined;
+      const raw = params[key];
+      if (raw === null) return null;
+      if (typeof raw !== "number" || !Number.isFinite(raw)) {
+        throw new ProtocolError("INVALID_ARGUMENT", `${key} 必须是正整数或 null`, { field: key });
+      }
+      return raw;
+    };
+    try {
+      const contextWindow = readLimit("contextWindow");
+      const maxTokens = readLimit("maxTokens");
+      const info = await setModelLimits({
+        providerId: provider,
+        modelId,
+        ...(contextWindow !== undefined ? { contextWindow } : {}),
+        ...(maxTokens !== undefined ? { maxTokens } : {}),
+      });
+      return { provider: info };
+    } catch (err) {
+      return invalid(err);
+    }
+  });
+
   registry.register("usage.query", (params) => {
     const botId = optionalString(params, "botId");
     const rows: {
@@ -1187,7 +1219,45 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
 
   // 全局配置（settings.json）—— 目前只有默认思考强度：
   // Bot 的 thinkingLevel = "follow" 时实际生效的就是它，UI 必须显示出来。
-  registry.register("settings.get", () => readGlobalSettings());
+  //
+  // 返回的是**实际生效**的值：没配置过就是「高」，所以界面上不该再出现「未设置」。
+  const settingsForUi = () => ({
+    ...readGlobalSettings(),
+    defaultThinkingLevel: effectiveDefaultThinkingLevel(),
+  });
+
+  registry.register("settings.get", () => settingsForUi());
+
+  /**
+   * 写全局配置（目前只支持默认思考强度）。
+   *
+   * `patch.defaultThinkingLevel`：`null` / 空串 = 删掉这个键（回到缺省「高」）；
+   * 其余必须是 pi 认的档位。返回写完之后的全局配置（实际生效值）。
+   */
+  registry.register("settings.update", (params) => {
+    const patch = optionalRecord(params, "patch");
+    if (!patch) {
+      throw new ProtocolError("INVALID_ARGUMENT", "Missing parameter: patch", { field: "patch" });
+    }
+    if ("defaultThinkingLevel" in patch) {
+      const raw = patch["defaultThinkingLevel"];
+      if (raw !== null && raw !== undefined && typeof raw !== "string") {
+        throw new ProtocolError("INVALID_ARGUMENT", "defaultThinkingLevel 必须是字符串或 null", {
+          field: "defaultThinkingLevel",
+        });
+      }
+      try {
+        writeDefaultThinkingLevel(raw === undefined ? null : raw);
+      } catch (err) {
+        throw new ProtocolError(
+          "INVALID_ARGUMENT",
+          err instanceof Error ? err.message : String(err),
+          { field: "defaultThinkingLevel" },
+        );
+      }
+    }
+    return settingsForUi();
+  });
 
   registry.register("health", () => ({
     ok: true,

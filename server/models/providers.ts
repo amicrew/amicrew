@@ -57,8 +57,17 @@ export type ProviderInfo = {
   sourceLabel?: string;
   /** 存的是哪种凭证。 */
   credentialType?: "api_key" | "oauth";
-  /** 已配置的提供商才带全量模型（默认模型下拉用）。 */
-  models?: { id: string; name: string }[];
+  /** 已配置的提供商才带全量模型（默认模型下拉、展开配上下文用）。 */
+  models?: {
+    id: string;
+    name: string;
+    /** 当前生效的最大输入（token）—— 已含 `modelOverrides`。 */
+    contextWindow: number;
+    /** 当前生效的最大输出（token）—— 已含 `modelOverrides`。 */
+    maxTokens: number;
+    /** 我们在 `models.json` 里给它写过 `modelOverrides`（可以「恢复缺省」）。 */
+    overridden: boolean;
+  }[];
 };
 
 /** 一次登录的结果：要么成了，要么还缺字段（把 pi 问的问题原样交回前端）。 */
@@ -174,7 +183,31 @@ async function describe(id: string, includeModels: boolean): Promise<ProviderInf
     ...(credentialType ? { credentialType } : {}),
   };
   if (includeModels && status.configured) {
-    info.models = models.map((m) => ({ id: m.id, name: m.name }));
+    // 只读一次 models.json：判断哪些模型被我们改过上下文规格。
+    let overrides: Record<string, unknown> = {};
+    try {
+      const raw = readModelsJson()?.providers?.[id];
+      const map = raw && typeof raw === "object" ? (raw as Record<string, unknown>)["modelOverrides"] : undefined;
+      if (map && typeof map === "object" && !Array.isArray(map)) {
+        overrides = map as Record<string, unknown>;
+      }
+    } catch {
+      /* models.json 坏了 —— 当作没改过，不因为展示层把整页搞崩 */
+    }
+    info.models = models.map((m) => {
+      const entry = overrides[m.id];
+      const overridden =
+        !!entry &&
+        typeof entry === "object" &&
+        ("contextWindow" in entry || "maxTokens" in entry);
+      return {
+        id: m.id,
+        name: m.name,
+        contextWindow: m.contextWindow,
+        maxTokens: m.maxTokens,
+        overridden,
+      };
+    });
   }
   return info;
 }
@@ -425,6 +458,84 @@ export async function addCustomProvider(input: CustomProviderInput): Promise<Pro
 
   const info = await describe(input.id, true);
   if (!info) throw new Error(`写入后读不到自定义端点：${input.id}`);
+  return info;
+}
+
+/** 是不是一个能当对象用的值（挡掉 null / 数组）。 */
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  return value as Record<string, unknown>;
+}
+
+export type ModelLimitsInput = {
+  providerId: string;
+  modelId: string;
+  /** `undefined` = 不动；`null` = 删掉这一项（回到缺省）；正整数 = 写入。 */
+  contextWindow?: number | null;
+  maxTokens?: number | null;
+};
+
+function assertLimit(value: number, label: string): void {
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(`${label} 必须是正整数（token 数）`);
+  }
+}
+
+/**
+ * 改某个模型的上下文规格（最大输入 / 最大输出）。
+ *
+ * 统一写 `models.json` 的 `providers.<id>.modelOverrides.<modelId>` —— pi 把
+ * `modelOverrides` 当**最上层**叠加（内置目录、自定义 `models`、扩展之后），所以
+ * 内置提供商与自定义端点走同一条路，不用为谁写特例。
+ *
+ * 删干净了就回收空壳：`modelOverrides` 空了就删它，提供商条目只剩空对象也删掉 ——
+ * 留一个空条目会让 pi 在加载时抱怨「必须指定 baseUrl / models / modelOverrides 之一」。
+ */
+export async function setModelLimits(input: ModelLimitsInput): Promise<ProviderInfo> {
+  const runtime = await getModelRuntime();
+  const provider = runtime.getProvider(input.providerId);
+  if (!provider) throw new Error(`未知提供商：${input.providerId}`);
+  if (!provider.getModels().some((m) => m.id === input.modelId)) {
+    throw new Error(`${input.providerId} 下没有模型 ${input.modelId}`);
+  }
+
+  const catalog = readModelsJson() ?? {};
+  const providers = { ...(catalog.providers ?? {}) } as Record<string, unknown>;
+  const providerConfig = { ...(asRecord(providers[input.providerId]) ?? {}) };
+  const overrides = { ...(asRecord(providerConfig["modelOverrides"]) ?? {}) };
+  const entry = { ...(asRecord(overrides[input.modelId]) ?? {}) };
+
+  if (input.contextWindow !== undefined) {
+    if (input.contextWindow === null) delete entry["contextWindow"];
+    else {
+      assertLimit(input.contextWindow, "最大输入");
+      entry["contextWindow"] = input.contextWindow;
+    }
+  }
+  if (input.maxTokens !== undefined) {
+    if (input.maxTokens === null) delete entry["maxTokens"];
+    else {
+      assertLimit(input.maxTokens, "最大输出");
+      entry["maxTokens"] = input.maxTokens;
+    }
+  }
+
+  if (Object.keys(entry).length === 0) delete overrides[input.modelId];
+  else overrides[input.modelId] = entry;
+
+  if (Object.keys(overrides).length === 0) delete providerConfig["modelOverrides"];
+  else providerConfig["modelOverrides"] = overrides;
+
+  if (Object.keys(providerConfig).length === 0) delete providers[input.providerId];
+  else providers[input.providerId] = providerConfig;
+
+  writeModelsJson({ ...catalog, providers });
+
+  // 重读 models.json + 重建提供商（不联网）—— 下一个回合的模型对象就是新规格。
+  await runtime.refresh({ allowNetwork: false });
+
+  const info = await describe(input.providerId, true);
+  if (!info) throw new Error(`写入后读不到提供商：${input.providerId}`);
   return info;
 }
 

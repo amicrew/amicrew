@@ -364,21 +364,21 @@ function ModelPicker() {
   );
 }
 
-/** amicrew 支持的四档思考强度（值 → 文案）。 */
+/** amicrew 支持的五档思考强度（值 → 文案）。 */
 const THINKING_LABELS: Record<string, string> = {
   off: "关闭",
   low: "低",
   medium: "中",
   high: "高",
+  xhigh: "极高",
 };
 
 /**
  * 思考强度选择器 —— 同样持久化到当前 Bot。
  *
  * 展示的是**实际生效**的级别：
- *   - Bot 显式配置了（off/low/medium/high）→ 显示它；
- *   - Bot 是「跟随系统」→ 显示 settings.json 的 `defaultThinkingLevel`；
- *     没配置才显示「跟随系统」。
+ *   - Bot 显式配置了（off/low/medium/high/xhigh）→ 显示它；
+ *   - Bot 是「跟随系统」→ 显示全局默认（settings.json 的 `defaultThinkingLevel`，缺省「高」）。
  */
 function ThinkingPicker() {
   const { state, dispatch, toast } = useApp();
@@ -396,8 +396,9 @@ function ThinkingPicker() {
       { value: "low", label: `思考 · ${THINKING_LABELS.low}` },
       { value: "medium", label: `思考 · ${THINKING_LABELS.medium}` },
       { value: "high", label: `思考 · ${THINKING_LABELS.high}` },
+      { value: "xhigh", label: `思考 · ${THINKING_LABELS.xhigh}` },
     ];
-    // 系统默认值可能超出 amicrew 的四档（pi 还支持 minimal / xhigh / max）——
+    // 系统默认值可能超出这五档（pi 还支持 minimal / max）——
     // 补一项，否则 select 会显示成空白。
     if (sysLevel && !list.some((o) => o.value === sysLevel)) {
       list.push({ value: sysLevel, label: `思考 · ${sysLevel}（系统默认）` });
@@ -432,8 +433,8 @@ function ThinkingPicker() {
         explicit && explicit !== "follow"
           ? "思考强度（已保存到当前 Bot）"
           : sysLevel
-            ? `思考强度：跟随系统（settings.json = ${sysLevel}）`
-            : "思考强度：跟随系统（settings.json 未配置 defaultThinkingLevel）"
+            ? `思考强度：跟随系统（全局默认 = ${sysLevel}）`
+            : "思考强度：跟随系统"
       }
       onChange={(e) => void choose(e.target.value)}
     >

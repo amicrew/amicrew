@@ -290,7 +290,7 @@
 
 .cbox:empty::before {
   content: attr(data-placeholder);
-  color: var(--fg3);
+  color: var(--fg4);
   pointer-events: none;
 }
 

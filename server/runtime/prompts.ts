@@ -24,18 +24,12 @@
  *     现在它作为默认内容躺在仓库根的 `GLOBAL.md` 模板里，落到 `~/.amicrew/GLOBAL.md`，
  *     在「配置 › 系统提示词」页可见可改。
  *
- * 全局提示词的注入方式有两种（settings.json 的 `globalPromptMode`，见 `PromptPlan`）：
- *   - `append`（默认）：GLOBAL.md 作为 section 追加，pi 自己的提示词保留；
- *   - `replace`：GLOBAL.md 顶掉 pi 的整段提示词 —— 此时**整段文本**交给 pi 的
- *     `systemPrompt` 覆盖，section 机制整个让位（`forceSystemPrompt` 是不透明的，
- *     pi 不会再往里拼 sections）。
+ * 注入方式只有一种（历史上的「追加 / 替换」开关已删）：GLOBAL.md 作为 section 追加，
+ * pi 的工具清单 / 规则 / 技能段保留；pi 的 `preamble` / `docs` / `cwd` 三段在**发请求前**
+ * 摘掉，开场白换成 amicrew 自己的（见 {@link trimPiSystemPrompt}）。
  */
 import type { Bot } from "../protocol/types.ts";
-import {
-  globalPromptMode,
-  loadGlobalPrompt,
-  readTextFile,
-} from "../prompts/store.ts";
+import { loadGlobalPrompt, readTextFile } from "../prompts/store.ts";
 import { paths } from "../paths.ts";
 import { loadMemoryForPrompt } from "../memory/store.ts";
 
@@ -54,11 +48,65 @@ export const MEMORY_SECTION_PREFIX =
 
 /** 一次回合要注入的系统提示词。 */
 export type PromptPlan = {
-  /** 追加模式：按顺序合并进 pi 的 sections（同名 key 覆盖）。 */
+  /** 按顺序合并进 pi 的 sections（同名 key 覆盖）。 */
   sections: Record<string, string>;
-  /** 替换模式：整段顶掉 pi 的提示词；追加模式为 undefined。 */
-  systemPrompt?: string;
 };
+
+/**
+ * amicrew 自己的开场白 —— 顶掉 pi 那句「You are a coding assistant running inside pi…」。
+ *
+ * 英文是刻意的：开场白是给模型的身份锚点，英文在各家模型上最稳，也和 pi 保留的
+ * tools / rules 段（英文）风格一致。
+ */
+export const AMICREW_PREAMBLE =
+  "You are Super-Agent, a robot partner who grows up alongside the user.";
+
+/**
+ * 请求前要摘掉的 pi 原生段。
+ *
+ * `preamble` 换成 {@link AMICREW_PREAMBLE}；`docs`（pi 自己的文档索引）与 `cwd`
+ * （工作目录，bot_prompt 段里已经写了）对 amicrew 没有价值，直接去掉。
+ * `tools` / `rules` / `skills` / `project_context` 保留 —— 工具清单和技能索引是模型
+ * 会用工具、会把技能调起来的前提。
+ */
+export const PI_SECTIONS_TO_DROP: readonly string[] = ["docs", "cwd"];
+
+/** 只取 system 消息里我们关心的两个字段（结构化，不依赖 pi 的具体类型版本）。 */
+type SystemMessageLike = {
+  role?: string;
+  sections?: Record<string, string | null>;
+};
+
+/**
+ * 把请求里的 pi 原生提示词段换成 amicrew 的口径（就地改写，不返回新数组）。
+ *
+ * 在 `context_with_system` 里调用：pi 进这个事件前已经 `structuredClone`，
+ * 所以**只影响这一次请求** —— 会话记录里 pi 的完整 sections 照旧落盘，
+ * pi 自己的「模型当前有哪些段」状态也不会漂移。
+ *
+ * 头部（index 0）那条 system 消息是提示词的声明处，渲染时整段拼接；后面的 system
+ * 消息是**补丁**（`Updated/Removed system prompt section "x"`）。两类都要处理，
+ * 否则 pi 某一轮 diff 出 `docs` 的补丁时，那段会从半路冒回来。
+ *
+ * 只删 key、不删消息：头部消息带着 `toolsAdded`（工具声明），丢了模型就没工具可用。
+ */
+export function trimPiSystemPrompt(messages: readonly unknown[]): void {
+  for (const [index, raw] of messages.entries()) {
+    const message = raw as SystemMessageLike | null | undefined;
+    if (!message || message.role !== "system") continue;
+    const sections = message.sections;
+    if (!sections || typeof sections !== "object") continue;
+
+    const next: Record<string, string | null> = {};
+    // 头部消息：开场白排最前（重建对象而不是删了再加 —— 那样会掉到末尾）
+    if (index === 0) next.preamble = AMICREW_PREAMBLE;
+    for (const [name, value] of Object.entries(sections)) {
+      if (name === "preamble" || PI_SECTIONS_TO_DROP.includes(name)) continue;
+      next[name] = value;
+    }
+    message.sections = next;
+  }
+}
 
 /** Bot 级提示词（~/.amicrew/bots/<botId>/AGENT.md）。 */
 export function loadBotPrompt(botId: string): string | undefined {
@@ -84,13 +132,6 @@ export function buildBotPrompt(
   return agent ? `${head}\n\n${agent}` : head;
 }
 
-/** 把各段按 pi 的渲染方式拼成一整段文本（替换模式用；`preamble` 位置不加标签）。 */
-function renderAsText(parts: Array<[string, string]>): string {
-  return parts
-    .map(([name, content], idx) => (idx === 0 ? content : `<${name}>\n${content}\n</${name}>`))
-    .join("\n\n");
-}
-
 /**
  * 构建本次回合要注入的系统提示词。
  *
@@ -114,17 +155,7 @@ export function buildPromptPlan(
   if (profile) sections[SECTION_USER_PROFILE] = profile;
   if (memory) sections[SECTION_MEMORY] = memory;
 
-  if (globalPromptMode() !== "replace") return { sections };
-
-  // 替换模式：pi 的 preamble / tools / rules / docs 全部让位。
-  // 全局提示词站 preamble 的位置（不套标签），amicrew 自己的几段仍带标签 ——
-  // 模型据此能分清「全局规则」和「这个 Bot 自己的规则」。
-  const parts: Array<[string, string]> = [];
-  if (global) parts.push([SECTION_GLOBAL_PROMPT, global]);
-  parts.push([SECTION_BOT_PROMPT, botPrompt]);
-  if (profile) parts.push([SECTION_USER_PROFILE, profile]);
-  if (memory) parts.push([SECTION_MEMORY, memory]);
-  return { sections: {}, systemPrompt: renderAsText(parts) };
+  return { sections };
 }
 
 /**

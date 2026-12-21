@@ -40,7 +40,7 @@ type Draft = {
 
 const EMPTY_DRAFT: Draft = {
   name: "",
-  transport: "stdio",
+  transport: "http",
   command: "",
   args: "",
   url: "",
@@ -284,7 +284,7 @@ function Editor({
             placeholder="60"
             onChange={(e) => onChange({ ...draft, timeout: e.target.value })}
           />
-          <div className={s.hint}>单次请求超时；留空用 pi 默认 60 秒。</div>
+          <div className={s.hint}>单次请求超时。</div>
         </div>
       </div>
 
@@ -589,10 +589,6 @@ export function McpPage({ botId }: Props) {
   return (
     <>
       <h2>MCP</h2>
-      <div className={s.sub}>
-        全局 MCP 服务器配置在 <code>~/.amicrew/mcp.json</code>（pi 原生读同一个文件），
-        所有 Bot 按各自的使用范围继承。改完会在下一个回合开始时重连。
-      </div>
 
       <Tabs tab={tab} onChange={setTab} />
 

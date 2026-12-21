@@ -21,6 +21,11 @@ function humanize(tokens: number, perToken = 4 / 3): string {
   return `≈ ${chars.toLocaleString()} 字`;
 }
 
+/** 存储是 0–1 的比例，页面上按百分比读写。 */
+function toPercent(ratio: number): string {
+  return String(Math.round(ratio * 100));
+}
+
 export function ShapingPage() {
   const { state, toast } = useApp();
   const [config, setConfig] = useState<ShapingConfig>();
@@ -40,7 +45,7 @@ export function ShapingPage() {
         setConfig(res.config);
         setDefaults(res.defaults);
         setBudgetDraft(String(res.config.budgetTokens));
-        setRatioDraft(String(res.config.keepRatio));
+        setRatioDraft(toPercent(res.config.keepRatio));
         setMaxDraft(String(res.config.summaryMaxTokens));
       })
       .catch((err) => {
@@ -59,7 +64,7 @@ export function ShapingPage() {
       const res = await rpc.shapingUpdate(patch);
       setConfig(res.config);
       setBudgetDraft(String(res.config.budgetTokens));
-      setRatioDraft(String(res.config.keepRatio));
+      setRatioDraft(toPercent(res.config.keepRatio));
       setMaxDraft(String(res.config.summaryMaxTokens));
       toast("已保存，下次请求生效");
     } catch (err) {
@@ -82,8 +87,7 @@ export function ShapingPage() {
     <>
       <h2>消息塑形</h2>
       <div className={s.sub}>
-        每次请求前把「已结束的轮」压成「你说了什么 → 它最后回了什么」，工具调用、思考、中途过程一律不进上下文；
-        攒到触发预算就整批换成一段摘要。在飞的那一轮永远原样发。
+        每次请求前把「已结束的会话轮」塑形成「你说了什么 → Bot最后回了什么」，工具调用、思考、中途过程一律不进上下文，超出塑形预算的对话压缩成一段摘要。
       </div>
 
       <div className={s.card}>
@@ -104,17 +108,20 @@ export function ShapingPage() {
           <div className={s.frow}>
             <label>触发预算</label>
             <div className={s.fld}>
-              <input
-                type="number"
-                min={0}
-                step={1000}
-                value={budgetDraft}
-                onChange={(e) => setBudgetDraft(e.target.value)}
-                onBlur={() => {
-                  if (budgetDraft === String(config.budgetTokens)) return;
-                  void save({ budgetTokens: Number(budgetDraft) });
-                }}
-              />
+              <div className={s.numRow}>
+                <input
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={budgetDraft}
+                  onChange={(e) => setBudgetDraft(e.target.value)}
+                  onBlur={() => {
+                    if (budgetDraft === String(config.budgetTokens)) return;
+                    void save({ budgetTokens: Number(budgetDraft) });
+                  }}
+                />
+                <span className={s.unit}>token</span>
+              </div>
               <div className={s.hint}>
                 已结束的轮折叠后超过这个量，就按比例切一段换成摘要。
                 {config.budgetTokens > 0 ? ` 当前 ${humanize(config.budgetTokens)}` : " 0 = 不设上限"}
@@ -125,43 +132,50 @@ export function ShapingPage() {
           <div className={s.frow}>
             <label>保留比例</label>
             <div className={s.fld}>
-              <input
-                type="number"
-                min={0.05}
-                max={0.95}
-                step={0.05}
-                value={ratioDraft}
-                onChange={(e) => setRatioDraft(e.target.value)}
-                onBlur={() => {
-                  if (ratioDraft === String(config.keepRatio)) return;
-                  void save({ keepRatio: Number(ratioDraft) });
-                }}
-              />
-              <div className={s.hint}>
-                切点留在预算的 {Math.round(config.keepRatio * 100)}% 处：多出来的{" "}
-                {100 - Math.round(config.keepRatio * 100)}% 被摘要。数值越小、摘得越狠。
+              <div className={s.numRow}>
+                <input
+                  type="number"
+                  min={5}
+                  max={95}
+                  step={5}
+                  value={ratioDraft}
+                  onChange={(e) => setRatioDraft(e.target.value)}
+                  onBlur={() => {
+                    if (ratioDraft === toPercent(config.keepRatio)) return;
+                    const n = Number(ratioDraft);
+                    // 服务端只认 (0,1) 的比例，报错文案是按比例写的；这里先拦一道，提示才说的是人话
+                    if (!Number.isFinite(n) || n <= 0 || n >= 100) {
+                      toast("保留比例需大于 0%、小于 100%", "error");
+                      setRatioDraft(toPercent(config.keepRatio));
+                      return;
+                    }
+                    void save({ keepRatio: n / 100 });
+                  }}
+                />
+                <span className={s.unit}>%</span>
               </div>
+              <div className={s.hint}>触发预算后保留的比例，超出的部分被摘要</div>
             </div>
           </div>
 
           <div className={s.frow}>
             <label>摘要长度</label>
             <div className={s.fld}>
-              <input
-                type="number"
-                min={200}
-                step={200}
-                value={maxDraft}
-                onChange={(e) => setMaxDraft(e.target.value)}
-                onBlur={() => {
-                  if (maxDraft === String(config.summaryMaxTokens)) return;
-                  void save({ summaryMaxTokens: Number(maxDraft) });
-                }}
-              />
-              <div className={s.hint}>
-                一次摘要的目标长度，{humanize(config.summaryMaxTokens)}。只写进提示词，
-                超了不截断（生成上限给 2 倍）。
+              <div className={s.numRow}>
+                <input
+                  type="number"
+                  min={200}
+                  step={200}
+                  value={maxDraft}
+                  onChange={(e) => setMaxDraft(e.target.value)}
+                  onBlur={() => {
+                    if (maxDraft === String(config.summaryMaxTokens)) return;
+                    void save({ summaryMaxTokens: Number(maxDraft) });
+                  }}
+                />
+                <span className={s.unit}>token</span>
               </div>
+              <div className={s.hint}>一次摘要的目标长度，{humanize(config.summaryMaxTokens)}。</div>
             </div>
           </div>
 
@@ -180,9 +194,7 @@ export function ShapingPage() {
                   </option>
                 ))}
               </select>
-              <div className={s.hint}>
-                用什么模型写摘要。默认跟随该次请求的模型；配个便宜模型可以省一笔。
-              </div>
+              <div className={s.hint}>用什么模型写摘要。默认跟随该次请求的模型。</div>
             </div>
           </div>
 
@@ -200,10 +212,7 @@ export function ShapingPage() {
                 <option value="medium">中</option>
                 <option value="high">高</option>
               </select>
-              <div className={s.hint}>
-                写摘要时的思考强度，默认「低」。摘要只按提示词写正文，不需要推理；
-                档位越高越慢，thinking 还会占掉生成额度。
-              </div>
+              <div className={s.hint}>写摘要时的思考强度，默认「低」。</div>
             </div>
           </div>
         </div>
@@ -227,13 +236,14 @@ export function ShapingPage() {
           </button>
         </div>
         <div className={s.pad}>
-          <textarea
-            style={{ width: "100%", minHeight: 220, fontFamily: "var(--mono, monospace)", fontSize: 12.5 }}
-            value={config.summaryPrompt}
-            spellCheck={false}
-            onChange={(e) => setConfig({ ...config, summaryPrompt: e.target.value })}
-          />
-          <div className={s.hint}>改提示词只影响之后的摘要（历史不会重摘）</div>
+          <div className={s.fld}>
+            <textarea
+              value={config.summaryPrompt}
+              spellCheck={false}
+              style={{ minHeight: 220, fontFamily: "var(--mono, monospace)", fontSize: 12.5 }}
+              onChange={(e) => setConfig({ ...config, summaryPrompt: e.target.value })}
+            />
+          </div>
           <div className={s.sech} style={{ borderTop: "1px solid var(--line)", borderBottom: "none", background: "none" }}>
             <div className={s.sp} />
             <button

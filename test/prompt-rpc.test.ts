@@ -35,10 +35,8 @@ test("全局提示词读写 GLOBAL.md", async () => {
     // 新装：文件缺失，prompt.get 先按仓库模板铺一份（不是空串）
     const fresh = (await registry.call("prompt.get", { scope: "global" }, CTX)) as {
       text: string;
-      mode?: string;
     };
     assert.match(fresh.text, /用户问 amicrew 自身/, "缺失时应用默认模板初始化");
-    assert.equal(fresh.mode, "append", "注入方式默认追加");
 
     const saved = (await registry.call("prompt.set", {
       scope: "global",
@@ -52,45 +50,18 @@ test("全局提示词读写 GLOBAL.md", async () => {
   });
 });
 
-test("全局提示词的注入方式存在 settings.json，与正文分开", async () => {
+test("prompt.set 不再接受 mode（注入方式开关已删）", async () => {
   await withTempHome(async () => {
     const registry = makeRegistry(new BotRegistry());
-
     const saved = (await registry.call(
       "prompt.set",
       { scope: "global", text: "全局规则", mode: "replace" },
       CTX,
-    )) as { mode?: string };
-    assert.equal(saved.mode, "replace");
-
-    const settings = JSON.parse(fs.readFileSync(paths.settingsFile, "utf8")) as {
-      globalPromptMode?: string;
-    };
-    assert.equal(settings.globalPromptMode, "replace");
-
-    // 已存在别的键时不能被抹掉（settings.json 是 pi 与 amicrew 共用的）
-    fs.writeFileSync(paths.settingsFile, JSON.stringify({ defaultThinkingLevel: "high" }));
-    await registry.call("prompt.set", { scope: "global", text: "全局规则", mode: "append" }, CTX);
-    const merged = JSON.parse(fs.readFileSync(paths.settingsFile, "utf8")) as Record<
-      string,
-      unknown
-    >;
-    assert.equal(merged.globalPromptMode, "append");
-    assert.equal(merged.defaultThinkingLevel, "high");
-  });
-});
-
-test("mode 只能给 global，非法值报错", async () => {
-  await withTempHome(async () => {
-    const registry = makeRegistry(new BotRegistry());
-    await assert.rejects(
-      registry.call("prompt.set", { scope: "user", text: "x", mode: "replace" }, CTX),
-      /mode 只对 scope=global/,
-    );
-    await assert.rejects(
-      registry.call("prompt.set", { scope: "global", text: "x", mode: "sideways" }, CTX),
-      /Invalid mode/,
-    );
+    )) as { text: string; mode?: string };
+    // 多余的 mode 参数被忽略：正文照存，settings.json 不被写
+    assert.equal(saved.text, "全局规则\n");
+    assert.equal(saved.mode, undefined);
+    assert.equal(fs.existsSync(paths.settingsFile), false);
   });
 });
 

@@ -196,6 +196,7 @@
 
 .fld input[type="text"],
 .fld input[type="password"],
+.fld input[type="number"],
 .fld textarea,
 .fld select {
   width: 100%;
@@ -210,6 +211,7 @@
 
 .fld input[type="text"],
 .fld input[type="password"],
+.fld input[type="number"],
 .fld select {
   height: 34px;
 }
@@ -243,6 +245,26 @@
   flex: 1;
   min-width: 0;
   width: auto;
+}
+
+/* 数字输入框 + 单位（token / %）。和 `.pathRow` 同一思路：
+   输入框自己 `width:100%` 会把单位挤到下一行，所以这层 flex 里改成 `flex:1`。 */
+.numRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fld .numRow input[type="number"] {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+.unit {
+  flex: none;
+  color: var(--fg3);
+  font-size: 12.5px;
 }
 
 /* ── 模型网格 ─────────────────────────────────────────── */

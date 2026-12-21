@@ -119,7 +119,7 @@ export async function uploadFile(
 // ── 类型（严格对齐 server/protocol/types.ts）────────────────────────
 
 export type BotStatus = "idle" | "running" | "completed" | "failed";
-export type ThinkingLevel = "off" | "low" | "medium" | "high" | "follow";
+export type ThinkingLevel = "off" | "low" | "medium" | "high" | "xhigh" | "follow";
 export type ChannelState = "connected" | "reconnecting" | "disconnected";
 export type TurnStatus =
   | "queued"
@@ -339,7 +339,16 @@ export type ProviderInfo = {
   sourceLabel?: string;
   credentialType?: "api_key" | "oauth";
   /** 已配置时才带全量模型。 */
-  models?: { id: string; name: string }[];
+  models?: {
+    id: string;
+    name: string;
+    /** 当前生效的最大输入（token）。 */
+    contextWindow: number;
+    /** 当前生效的最大输出（token）。 */
+    maxTokens: number;
+    /** 改过上下文规格（`models.json` 里有 modelOverrides）。 */
+    overridden: boolean;
+  }[];
 };
 
 /** `auth.login` 的两种结果：成了，或者还缺一个字段。 */
@@ -371,13 +380,6 @@ export type ShapingConfig = {
 /** 提示词作用域。 */
 export type PromptScope = "global" | "user" | "bot";
 
-/**
- * 全局提示词的注入方式。
- *   - `append`：保留 pi 的提示词，全局提示词追加在后面；
- *   - `replace`：全局提示词顶掉 pi 的整段提示词。
- */
-export type GlobalPromptMode = "append" | "replace";
-
 /** 提示词文件（一个作用域对应一个文件）。 */
 export type PromptFile = {
   scope: PromptScope;
@@ -385,8 +387,6 @@ export type PromptFile = {
   /** 实际落盘路径（展示给用户，便于手工改文件）。 */
   path: string;
   text: string;
-  /** 仅 scope=global：注入方式（正文在 GLOBAL.md，模式在 settings.json）。 */
-  mode?: GlobalPromptMode;
 };
 
 // ── 记忆（MEMORY.md）─────────────────────────────
@@ -782,8 +782,22 @@ export const rpc = {
   /** 探测端点的模型列表 —— 兼作连通性测试。 */
   modelProbe: (input: { baseUrl: string; api: CustomApi; apiKey: string }) =>
     call<{ models: string[] }>("model.probe", input),
-  /** 全局配置（settings.json）—— 目前只有默认思考强度。 */
+  /**
+   * 改某个模型的上下文规格（最大输入 / 最大输出），写 `models.json` 的 modelOverrides。
+   *
+   * 字段不传 = 不动；`null` = 删掉这一项（回到缺省）；正整数 = 写入。
+   */
+  modelLimitsSet: (input: {
+    provider: string;
+    modelId: string;
+    contextWindow?: number | null;
+    maxTokens?: number | null;
+  }) => call<{ provider: ProviderInfo }>("model.limits.set", input),
+  /** 全局配置（settings.json）—— 目前只有默认思考强度；返回的是实际生效值（缺省「高」）。 */
   settingsGet: () => call<{ defaultThinkingLevel?: string }>("settings.get"),
+  /** 写全局配置；`defaultThinkingLevel` 传 `null` = 删掉这个键（回到缺省「高」）。 */
+  settingsUpdate: (patch: { defaultThinkingLevel?: string | null }) =>
+    call<{ defaultThinkingLevel?: string }>("settings.update", { patch }),
   // ── 消息塑形─────────────────────
   /** 读塑形配置；`defaults` 是引擎里的默认值（「恢复默认」不必在前端硬编码）。 */
   shapingGet: () => call<{ config: ShapingConfig; defaults: ShapingConfig }>("shaping.get"),
@@ -799,8 +813,6 @@ export const rpc = {
     scope: PromptScope;
     botId?: string;
     text: string;
-    /** 仅 scope=global：注入方式 */
-    mode?: GlobalPromptMode;
   }) =>
     call<PromptFile>("prompt.set", params),
   // ── 记忆────────────────────────────────────

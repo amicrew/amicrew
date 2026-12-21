@@ -5,7 +5,8 @@
  * pi 的扩展缓存按 cwd 归置，多 Bot 不同 cwd 会互相清除缓存。
  *
  * 职责：
- *   1. `before_agent_start` —— 注入提示词（追加模式加段，替换模式整段覆盖）；
+ *   1. `before_agent_start` —— 注入提示词（把自己的几段合进 pi 的 sections）；
+ *   1b. `context_with_system` —— 请求前把 pi 的 preamble / docs / cwd 换成 amicrew 的口径；
  *   2. `before_agent_start` —— 把渠道来源标注补进用户消息（UI 输入不加）；
  *   3. `context` —— 消息塑形（见 shaping.ts）：已结束的轮折叠成「消息对」，超预算时整批换摘要；
  *   4. `context` —— 给用户消息加发送时刻（只影响本次请求，不落盘，见 timestamp.ts）；
@@ -22,7 +23,7 @@ import { log } from "../log.ts";
 import type { MessageSource } from "../protocol/types.ts";
 import { AMICREW_SHAPING_CUSTOM_TYPE } from "../storage/amicrewTypes.ts";
 import { guardBash, isWorktreeDirty, needsWorkspaceState } from "./bashGuard.ts";
-import type { PromptPlan } from "./prompts.ts";
+import { trimPiSystemPrompt, type PromptPlan } from "./prompts.ts";
 import {
   clearShapingFailure,
   loadShapingConfig,
@@ -40,7 +41,7 @@ import { stampUserMessages, type StampMessage } from "./timestamp.ts";
 export type AmiCrewExtensionOptions = {
   /**
    * 每次回合开始时返回要注入的提示词。
-   * 放在回调里是为了让配置变更（改 GLOBAL.md / AGENT.md / USER.md、切注入模式）
+   * 放在回调里是为了让配置变更（改 GLOBAL.md / AGENT.md / USER.md）
    * 立即生效，而不必重建 AgentSession。
    */
   getPrompt: () => PromptPlan;
@@ -85,14 +86,19 @@ export function createAmiCrewExtension(opts: AmiCrewExtensionOptions): InlineExt
 
         const plan = opts.getPrompt();
 
-        // 2) 替换模式：整段覆盖 —— pi 的 preamble/tools/rules/docs 与 sections 全部让位。
-        if (plan.systemPrompt !== undefined) return { systemPrompt: plan.systemPrompt };
-
-        // 3) 追加模式：保留 pi 原有 sections，只覆盖同名 key
+        // 2) 保留 pi 原有 sections，只覆盖同名 key
+        //    （pi 的 preamble / docs / cwd 在发请求前摘掉，见下面的 context_with_system）
         event.systemPromptOptions.sections = {
           ...event.systemPromptOptions.sections,
           ...plan.sections,
         };
+      });
+
+      // 请求前把 pi 的 preamble / docs / cwd 换成 amicrew 的口径。
+      // 就地改写、不返回 messages —— 头部 system 消息（带 toolsAdded）原样留在原位。
+      // pi 进这个事件前已经 structuredClone，所以只影响本次请求，不落盘。
+      pi.on("context_with_system", (event) => {
+        trimPiSystemPrompt(event.messages as unknown as unknown[]);
       });
 
       // 消息塑形：每次请求前把已结束的轮折叠成「消息对」，超预算时整批换摘要。

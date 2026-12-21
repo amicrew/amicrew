@@ -9,28 +9,12 @@
  *     pi 会用它作为兜底（见 pi 的 model-resolver），所以 UI 要把它显示出来 ——
  *     否则用户看到「跟随系统」却不知道实际是哪个级别。
  *   - `continuity`：连续对话（轮内补充 / 下一轮分流）的配置。
- *   - `globalPromptMode`：全局提示词（GLOBAL.md）怎么进系统提示词 —— 追加还是替换。
  */
 import { paths, readJsonFile, writeJsonFile } from "./paths.ts";
-
-/**
- * 全局提示词（GLOBAL.md）的注入方式。
- *
- *   - `append`（默认）：保留 pi 自己的提示词，把 GLOBAL.md 作为一段追加在后面；
- *   - `replace`：GLOBAL.md 顶掉 pi 的整段提示词（preamble / tools / rules / docs 都不再有）。
- *
- * 选 `replace` 的人是在要「完全自己写系统提示词」，所以此时连段注入也一并取消，
- * 由 `server/runtime/prompts.ts` 拼出一整段文本交给 pi 的 `systemPrompt` 覆盖。
- */
-export type GlobalPromptMode = "append" | "replace";
-
-export const GLOBAL_PROMPT_MODES: readonly GlobalPromptMode[] = ["append", "replace"];
 
 export type GlobalSettings = {
   /** settings.json 的 `defaultThinkingLevel`（未配置时为 undefined）。 */
   defaultThinkingLevel?: string;
-  /** 全局提示词的注入方式（未配置时按 `append` 处理）。 */
-  globalPromptMode?: GlobalPromptMode;
   /** 连续对话配置（未配置时为 undefined）。 */
   continuity?: ContinuitySettings;
 };
@@ -38,25 +22,65 @@ export type GlobalSettings = {
 /** settings.json 的原始结构（只列出 amicrew 读的字段，其余原样保留）。 */
 type RawSettings = {
   defaultThinkingLevel?: unknown;
-  globalPromptMode?: unknown;
   continuity?: unknown;
 };
 
 /**
- * 写全局提示词的注入方式。
+ * `defaultThinkingLevel` 允许的值 —— pi 的 `ModelThinkingLevel`（off + 五档）。
  *
- * 只改这一个键：读-改-写整份 settings.json，别把 pi 自己的设置（主题、扩展包等）抹掉。
- * 文件坏了就重建成只有这一个键的文件 —— 比抛错让 UI 保存失败要好。
+ * 界面只给 关闭 / 低 / 中 / 高 / 极高，但写入层按 pi 的全集校验：
+ * 用户手改过的 `minimal` / `max` 不该因为我们在网页上存一次就被拒之门外。
  */
-export function writeGlobalPromptMode(mode: GlobalPromptMode): void {
+export const DEFAULT_THINKING_LEVELS: readonly string[] = [
+  "off",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+];
+
+/**
+ * 写全局默认思考强度（settings.json 的 `defaultThinkingLevel`）。
+ *
+ * `null` / 空串 = 删掉这个键，回到 pi 自己的默认档位。
+ * 同样只改这一个键：读-改-写整份 settings.json。
+ */
+export function writeDefaultThinkingLevel(level: string | null): void {
   let raw: Record<string, unknown> = {};
   try {
     raw = readJsonFile<Record<string, unknown>>(paths.settingsFile) ?? {};
   } catch {
     raw = {};
   }
-  raw.globalPromptMode = mode;
+  if (level === null || level.trim() === "") {
+    delete raw["defaultThinkingLevel"];
+  } else {
+    if (!DEFAULT_THINKING_LEVELS.includes(level)) {
+      throw new Error(`默认思考强度只能是 ${DEFAULT_THINKING_LEVELS.join(" / ")}`);
+    }
+    raw["defaultThinkingLevel"] = level;
+  }
   writeJsonFile(paths.settingsFile, raw);
+}
+
+/**
+ * 全局默认思考强度的缺省值：settings.json 里没写过 `defaultThinkingLevel` 时按「高」。
+ *
+ * 早先缺省是「不传，交给 pi 自己定」—— 界面上显示成「未设置」，实际档位随模型而变，
+ * 没人说得清。现在缺省就是「高」：Bot 没有单独指定（`follow` / 没写）时实际生效的就是它。
+ */
+export const DEFAULT_THINKING_LEVEL = "high";
+
+/**
+ * 实际生效的全局默认思考强度（settings.json 没写 = {@link DEFAULT_THINKING_LEVEL}）。
+ *
+ * `readGlobalSettings()` 照实读文件（没写就是 undefined），要「实际生效值」的一律走这里，
+ * 免得 UI 显示一套、运行时跑另一套。
+ */
+export function effectiveDefaultThinkingLevel(): string {
+  return readGlobalSettings().defaultThinkingLevel ?? DEFAULT_THINKING_LEVEL;
 }
 
 /** 连续对话配置。 */
@@ -121,8 +145,6 @@ export function readGlobalSettings(): GlobalSettings {
   const level = raw?.defaultThinkingLevel;
   const settings: GlobalSettings = {};
   if (typeof level === "string" && level !== "") settings.defaultThinkingLevel = level;
-  const mode = raw?.globalPromptMode;
-  if (mode === "append" || mode === "replace") settings.globalPromptMode = mode;
   const continuity = normalizeContinuity(raw?.continuity);
   if (continuity) settings.continuity = continuity;
   return settings;
