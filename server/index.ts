@@ -10,15 +10,18 @@
 // 必须第一个 import：把 PI_CODING_AGENT_DIR 指向 amicrew 的 agentDir，
 // 否则 pi 生态的扩展会把配置写到 ~/.pi/agent（见 agentEnv.ts 头注）。
 import "./agentEnv.ts";
+import fs from "node:fs";
 import { createServer } from "./http.ts";
 import { EventBus } from "./events/bus.ts";
-import { BotRegistry } from "./bots/registry.ts";
+import { BotRegistry, PRIMARY_BOT_ID } from "./bots/registry.ts";
+import { migratePrimaryBotId } from "./bots/migratePrimaryId.ts";
+import { seedWelcomeTurn } from "./bots/welcome.ts";
 import { MemoryService } from "./memory/service.ts";
 import { botLabel } from "./memory/export.ts";
 import { DailyRollover } from "./memory/rollover.ts";
 import { SessionIndex } from "./storage/index.ts";
 import { createRegistry } from "./rpc/methods.ts";
-import { agentDir } from "./paths.ts";
+import { agentDir, paths } from "./paths.ts";
 import { log, logError, logWarn } from "./log.ts";
 import { PluginManager } from "./plugins/manager.ts";
 import { SkillService } from "./skills/service.ts";
@@ -87,6 +90,19 @@ function parseArgs(argv: string[]): ServeArgs {
 }
 
 async function serve(args: ServeArgs): Promise<void> {
+  // 主 Bot id 迁移（amy → bot_chief）必须**最先**跑：后面一堆服务都按目录名找 Bot，
+  // 晚一步就会读到旧目录、把旧路径记进内存索引。
+  const migration = migratePrimaryBotId();
+  if (migration.skipped) {
+    logWarn(`[amicrew] 主 Bot id 迁移跳过：${migration.skipped}`);
+  } else if (migration.renamed || migration.rewritten.length > 0) {
+    log(
+      `[amicrew] 主 Bot id 迁移完成 → ${PRIMARY_BOT_ID}` +
+        `（目录${migration.renamed ? "已改名" : "未改名"}，改写 ${migration.rewritten.length} 个文件` +
+        `${migration.rewritten.length > 0 ? `：${migration.rewritten.join("、")}` : ""}）`,
+    );
+  }
+
   const bots = new BotRegistry();
   const bus = new EventBus();
   const index = new SessionIndex();
@@ -106,9 +122,21 @@ async function serve(args: ServeArgs): Promise<void> {
     );
   }
 
-  // 首次启动：确保主 Bot 存在（工作目录缺省 = bots/amy/workspace）
+  // 首次启动：确保主 Bot 存在（工作目录缺省 = bots/<主Bot>/workspace）
+  // 先记下「主 Bot 是不是这次才建出来的」—— 只有全新安装才种欢迎词，老安装不补。
+  const freshInstall = !fs.existsSync(paths.botConfigFile(PRIMARY_BOT_ID));
   const primary = bots.ensurePrimary();
   log(`[amicrew] primary bot: ${primary.id} (${primary.name}) @ ${primary.workspacePath}`);
+  if (freshInstall) {
+    // 欢迎词：主 Bot 先说一句话（静态落盘，不调模型 —— 此时还没有凭证）。
+    // 失败不影响启动：没有欢迎词只是少一句话，不能让服务起不来。
+    try {
+      const sessionId = bots.ensureSessionId(primary.id);
+      if (seedWelcomeTurn(primary, sessionId)) log("[amicrew] 已种下主 Bot 的欢迎词");
+    } catch (err) {
+      logWarn(`[amicrew] 欢迎词写入失败（忽略）：${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
 
   // 启动对账：上次进程若在回合中途被杀，bot.json 里会残留 running ——
   // 复位成 idle，否则左栏会永远显示「运行中」，而实际没有任何回合在跑。

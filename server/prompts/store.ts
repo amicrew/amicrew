@@ -168,7 +168,7 @@ export function readPrompt(scope: PromptScope, botId?: string): PromptFile {
 }
 
 /**
- * 主 Bot（amy）的初始提示词 —— `bots/amy/AGENT.md` 缺失时写入。
+ * 主 Bot（bot_chief）的初始提示词 —— `bots/bot_chief/AGENT.md` 缺失时写入。
  *
  * 放文件而不是 bot.json 字段：用户在「Bot 配置 › 提示词」页能直接看到并维护它。
  * 具体职责后续再补，这里只给一句身份定位。

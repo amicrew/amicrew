@@ -4,7 +4,9 @@
  * 落盘字段 snake_case（对齐项目数据库约定 id / created_at / modified_at / is_del），
  * 对外协议字段用 camelCase。
  *
- * 主 Bot（amy）不可删除：协议 `PRIMARY_BOT_IMMUTABLE`。
+ * 主 Bot（bot_chief）不可删除：协议 `PRIMARY_BOT_IMMUTABLE`。
+ *
+ * 老安装的主 Bot id 是 `amy` —— 启动时会迁到 `bot_chief`，见 `migratePrimaryId.ts`。
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -17,7 +19,7 @@ import { ensurePrimaryBotPrompt } from "../prompts/store.ts";
 import type { MemoryBudgetFile } from "../memory/budget.ts";
 
 /** 主 Bot 的固定 id。 */
-export const PRIMARY_BOT_ID = "amy";
+export const PRIMARY_BOT_ID = "bot_chief";
 
 /** 落盘结构。 */
 type BotFile = {
@@ -338,7 +340,7 @@ export class BotRegistry {
 
   /**
    * 确保主 Bot 存在（首次启动时创建默认 Amy）。
-   * 主 Bot 不可删除，其 id 固定为 `amy`。
+   * 主 Bot 不可删除，其 id 固定为 `bot_chief`。
    */
   ensurePrimary(workspacePath?: string): Bot {
     const existing = readJsonFile<BotFile>(paths.botConfigFile(PRIMARY_BOT_ID));

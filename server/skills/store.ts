@@ -10,7 +10,7 @@
  *   "version": 1,
  *   "disabled": {
  *     "*": ["pdf-tools"],
- *     "amy": ["excel-tools"]
+ *     "bot_chief": ["excel-tools"]
  *   }
  * }
  * ```

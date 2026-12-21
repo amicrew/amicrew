@@ -174,7 +174,7 @@ export function Sidebar() {
                   {spinning ? (
                     <span className={s.spin} title="定时任务（独立会话）运行中" />
                   ) : null}
-                  {bot.isPrimary ? <Icon name="star" size={12} className={s.star} /> : null}
+                  {bot.isPrimary ? <Icon name="crown" size={13} className={s.crown} /> : null}
                   {bot.tag ? <span className={s.tag}>{bot.tag}</span> : null}
                   <span
                     className={s.more}
