@@ -17,7 +17,6 @@ import {
   rpc,
   type MemoryBackupItem,
   type MemoryBudget,
-  type MemoryState,
 } from "../lib/rpc";
 import { usageFromText } from "../lib/memoryUsage";
 import { useApp } from "../state/store";
@@ -32,13 +31,6 @@ function failureText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-function formatWhen(at?: number): string {
-  if (at === undefined) return "";
-  const d = new Date(at);
-  const pad = (n: number): string => (n < 10 ? `0${n}` : String(n));
-  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   return `${(bytes / 1024).toFixed(1)} KB`;
@@ -47,7 +39,6 @@ function formatBytes(bytes: number): string {
 export function MemoryPage({ botId }: { botId: string }) {
   const { toast } = useApp();
   const [loading, setLoading] = useState(true);
-  const [path, setPath] = useState("");
   const [text, setText] = useState("");
   const [budget, setBudget] = useState<MemoryBudget>({
     totalLimit: 2000,
@@ -55,7 +46,6 @@ export function MemoryPage({ botId }: { botId: string }) {
     longLimit: 1400,
     recentLimit: 600,
   });
-  const [state, setState] = useState<MemoryState>({});
   const [backupCount, setBackupCount] = useState(0);
   const [history, setHistory] = useState<MemoryBackupItem[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -71,12 +61,10 @@ export function MemoryPage({ botId }: { botId: string }) {
         rpc.memoryGet(botId),
         rpc.memoryHistory(botId, 20),
       ]);
-      setPath(view.path);
       setText(view.text);
       setBudget(view.budget);
       setTotalDraft(String(view.budget.totalLimit));
       setPercentDraft(String(view.budget.longPercent));
-      setState(view.state);
       setBackupCount(view.backupCount);
       setHistory(list.items);
       setError(null);
@@ -161,16 +149,6 @@ export function MemoryPage({ botId }: { botId: string }) {
   return (
     <>
       <h2>记忆</h2>
-      <div className={s.sub}>
-        长期记忆（<code className={s.code}>MEMORY.md</code>），每个回合注入系统提示词。
-        保存走与 <code className={s.code}>amicrew_memory</code> 工具相同的写入路径：先备份、校验两区预算、原子落盘。
-        长期区只由你主动让 Bot 记下的东西构成；近期区是每天一条的主线摘要（7 天滚出）。
-      </div>
-      {path ? (
-        <div className={s.sub}>
-          文件：<code className={s.code}>{path}</code>
-        </div>
-      ) : null}
 
       <div className={`${cfg.card} ${cfg.cardSec}`}>
         <div className={cfg.sech}>
@@ -197,8 +175,7 @@ export function MemoryPage({ botId }: { botId: string }) {
           </div>
           {error ? <div className={s.err}>{error}</div> : null}
           <div className={cfg.hint}>
-            两区标题缺失时，条目按「长期」归档（近期区有 7 天窗口，不替你删看不见的东西）。
-            近期区一天一条主线摘要，字数上限 200；条目格式：<code className={s.code}>- [YYYY-MM-DD] 内容</code>。
+            两区标题缺失时，条目按「长期」归档。 近期区一天一条主线摘要，默认 7 天窗口
           </div>
         </div>
         <div className={cfg.sech} style={{ borderTop: "1px solid var(--line)", borderBottom: "none" }}>
@@ -227,40 +204,40 @@ export function MemoryPage({ botId }: { botId: string }) {
           <div className={cfg.frow}>
             <label>总上限</label>
             <div className={cfg.fld}>
-              <input
-                className={s.num}
-                type="number"
-                min={500}
-                max={8000}
-                value={totalDraft}
-                disabled={loading}
-                onChange={(e) => setTotalDraft(e.target.value)}
-              />{" "}
-              字符
+              <div className={s.numRow}>
+                <input
+                  className={s.num}
+                  type="number"
+                  min={500}
+                  max={8000}
+                  value={totalDraft}
+                  disabled={loading}
+                  onChange={(e) => setTotalDraft(e.target.value)}
+                />
+                <span className={s.unit}>字符</span>
+              </div>
             </div>
           </div>
           <div className={cfg.frow}>
             <label>长期占比</label>
             <div className={cfg.fld}>
-              <input
-                className={s.num}
-                type="number"
-                min={30}
-                max={90}
-                value={percentDraft}
-                disabled={loading}
-                onChange={(e) => setPercentDraft(e.target.value)}
-              />{" "}
-              %
-              <div className={cfg.hint}>
-                夹取范围 500–8000 字符 / 30–90%。这段每回合都进提示词，上限给到 8000
-                就约 2–3k token —— 再大是纯烧钱。预算是 Bot 级的，只影响这个 Bot。
+              <div className={s.numRow}>
+                <input
+                  className={s.num}
+                  type="number"
+                  min={30}
+                  max={90}
+                  value={percentDraft}
+                  disabled={loading}
+                  onChange={(e) => setPercentDraft(e.target.value)}
+                />
+                <span className={s.unit}>%</span>
               </div>
             </div>
           </div>
         </div>
         <div className={cfg.sech} style={{ borderTop: "1px solid var(--line)", borderBottom: "none" }}>
-          <span className={cfg.hint}>改完下一回合生效，不需要重启。</span>
+          <span className={cfg.hint}>改完下一回合生效。</span>
           <div className={cfg.sp} />
           <button
             className={`${cfg.btn} ${cfg.primary}`}
@@ -270,25 +247,6 @@ export function MemoryPage({ botId }: { botId: string }) {
           >
             {savingBudget ? "保存中…" : "保存预算"}
           </button>
-        </div>
-      </div>
-
-      <div className={cfg.card}>
-        <div className={cfg.sech}>
-          <h3>状态</h3>
-        </div>
-        <div className={cfg.pad}>
-          <div className={cfg.hint}>
-            最后提取到 {state.lastExtractDate ?? "（从没提取过）"}
-            {state.lastDreamAt !== undefined
-              ? ` · 上次复盘 ${formatWhen(state.lastDreamAt)} ${
-                  state.lastDreamStatus === "failed" ? "失败" : "成功"
-                }`
-              : ""}
-            {state.lastDreamStatus === "failed" && state.lastDreamError
-              ? `（${state.lastDreamError}）`
-              : ""}
-          </div>
         </div>
       </div>
 

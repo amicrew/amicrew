@@ -4,24 +4,6 @@
  * 卡片 / 表单行 / 按钮全部复用 cfg.*，避免和别的配置页长得不一样。
  */
 
-.sub {
-  color: var(--fg3);
-  font-size: 12.5px;
-  line-height: 1.6;
-  max-width: 720px;
-  margin-bottom: 4px;
-}
-
-.code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11.5px;
-  background: var(--panel2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-xs);
-  padding: 1px 5px;
-  word-break: break-all;
-}
-
 /* ── 编辑器 ─────────────────────────────────────────────── */
 .editor {
   width: 100%;
@@ -72,9 +54,19 @@
   padding: 8px 11px;
 }
 
-/* ── 预算输入框（number 不在 config.module.css 的 fld 选择器里）───── */
+/* ── 预算输入框（数字框 + 紧跟其后的单位）────────────────────── */
+.numRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* `width` 会被 `.fld input[type="number"] { width: 100% }`（0,2,1）压掉，
+ * 而跨文件选择器在 CSS Modules 里哈希对不上 —— 所以用 flex-basis 定宽：
+ * flex item 的主轴尺寸取 flex-basis，width 只在 basis 为 auto 时才参与。 */
 .num {
-  width: 92px;
+  flex: 0 0 96px;
+  width: 96px;
   height: 32px;
   border: 1px solid var(--line2);
   border-radius: var(--r-sm);
@@ -82,6 +74,11 @@
   background: var(--panel);
   font-size: 13px;
   outline: none;
+}
+
+.unit {
+  color: var(--fg2);
+  font-size: 12.5px;
 }
 
 .num:focus {
