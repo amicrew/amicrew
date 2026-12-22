@@ -273,7 +273,63 @@
   background: var(--accent-soft);
 }
 
+/* 输入框 + 它上方弹出的指令 / 文件面板 —— 面板相对输入框定位，所以这层要 relative */
+.cboxarea {
+  position: relative;
+}
+
+.cboxfield {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  /* --mirror-pad：影子层往两侧多留的余量。整块那一圈 1px 描边画在行首 / 行尾
+     会往文字外面多出 1px，不留就被影子层自己的 overflow 裁掉
+     （宽度由 JS 按 textarea 的 clientWidth 补上）。 */
+  --mirror-pad: 2px;
+}
+
+/* 输入框的「影子层」：排版与 textarea 逐项对齐，把 @文件 画成整块底色；
+   真正的文字与光标仍由 textarea 画在它上面。 */
+.cboxmirror {
+  position: absolute;
+  top: 0;
+  /* 往左 / 右各挪出 --mirror-pad，再用同样的 padding 把文字拉回原位：
+     内容区与 textarea 一致，描边却能画到文字外侧而不被裁。 */
+  left: calc(-1 * var(--mirror-pad));
+  height: 100%;
+  z-index: 0;
+  padding: 2px var(--mirror-pad);
+  color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  line-height: 1.7;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* @文件 整块 —— 底色比文字左右各宽一个空格。
+   这一个空格是**文本里真实的空格**（见 Composer 的 Chip.padL / padR），不是 CSS 内边距：
+   真实空格才能让光标的落点正好在边框上，而不是停在「文字与边框之间」的空隙里。
+   所以这里不加任何 padding / margin —— 影子层的换行位置与 textarea 逐字对齐。 */
+.chipDir,
+.chipFile {
+  border-radius: var(--r-xs);
+}
+
+.chipDir {
+  background: var(--warn-soft);
+  box-shadow: 0 0 0 1px var(--warn-line);
+}
+
+.chipFile {
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent-line);
+}
+
 .cbox {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-width: 0;
   min-height: 44px;
@@ -285,7 +341,141 @@
   background: transparent;
   resize: none;
   white-space: pre-wrap;
+  /* 与影子层保持一致（超长路径内部折行，而不是横向溢出） */
+  overflow-wrap: break-word;
   line-height: 1.7;
+  /* 高度由 JS 按内容撑开（见 Composer 的 useLayoutEffect），超过上限时内部滚动 */
+  overflow-y: hidden;
+}
+
+/* ── 输入框上方的指令 / 文件 / 状态面板 ─────────────────── */
+.cmdpop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 60;
+  background: var(--panel);
+  border: 1px solid var(--line2);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh3);
+  overflow: hidden;
+}
+
+.cmdhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg4);
+  border-bottom: 1px solid var(--line);
+}
+
+.cmdhint {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 11px;
+  color: var(--fg3);
+}
+
+/* 面板标题里的路径：区分大小写，不跟标题的大写风格 */
+.cmdpath {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+  color: var(--fg3);
+}
+
+.cmdlist {
+  position: relative;
+  max-height: 264px;
+  overflow: auto;
+  padding: 5px 0;
+}
+
+.cmdrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 13px;
+  font-size: 13px;
+  color: var(--fg2);
+  cursor: pointer;
+}
+
+.cmdrow:hover {
+  background: var(--panel3);
+}
+
+.cmdOn {
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.cmdname {
+  font-weight: 600;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.cmddesc {
+  font-size: 12px;
+  color: var(--fg3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 目录行右侧那句「shift+enter 进入」—— 鼠标点它等同 Shift+Enter（进入下一层） */
+.cmddescEnter {
+  flex: none;
+  cursor: pointer;
+}
+
+.cmddescEnter:hover {
+  color: var(--accent-fg);
+  text-decoration: underline;
+}
+
+/* 文件面板里的文件夹图标 —— 与右栏文件树、目录选择器同一套橙色实心样式 */
+.cmdIconDir {
+  color: var(--dir);
+  fill: currentColor;
+  stroke-width: 1.4;
+}
+
+.cmdsp {
+  flex: 1;
+  min-width: 0;
+}
+
+.cmdempty {
+  padding: 11px 13px;
+  font-size: 12.5px;
+  color: var(--fg3);
+}
+
+/* 状态卡：两列（标签 / 值），值允许换行 —— 路径很长 */
+.statgrid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 14px;
+  padding: 10px 13px 12px;
+  font-size: 12.5px;
+}
+
+.statk {
+  color: var(--fg3);
+  white-space: nowrap;
+}
+
+.statv {
+  color: var(--fg);
+  overflow-wrap: anywhere;
 }
 
 .cbox:empty::before {

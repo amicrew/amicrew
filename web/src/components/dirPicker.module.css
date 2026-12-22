@@ -139,7 +139,7 @@
 .folder {
   display: inline-flex;
   flex: none;
-  color: #f0a020;
+  color: var(--dir);
 }
 
 .folder svg {

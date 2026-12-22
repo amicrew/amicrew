@@ -47,6 +47,9 @@
   --purple-soft: #f1edfd;
   --purple-line: #ded4f8;
 
+  /* 目录 —— 右栏文件树、目录选择器、@ 面板里的文件夹图标共用这一种橙 */
+  --dir: #f0a020;
+
   /* ── 过程卡片（工具 / MCP / 技能）───────────────────── */
   --tool-line: #d3e9dc;
   --tool-bg: #f5fbf7;
