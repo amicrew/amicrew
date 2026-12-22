@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useApp } from "../state/store";
 import { rpc, uploadFile, type Attachment, type ModelInfo, type WorkspaceEntry } from "../lib/rpc";
+import { onInsert } from "../lib/insertBus";
 import s from "./chat.module.css";
 import { Icon, type IconName } from "./Icon";
 
@@ -120,6 +121,22 @@ function boxOf(c: Chip): [number, number] {
  * 整块左右各吃一个空格当内边距，两块之间还得留一个**看得见**的空格当缝 —— 3 个。
  */
 const CHIP_GAP = 3;
+
+/**
+ * 路径里会出现的字符。候选前缀后面紧跟着的若是这些字符，多半说明**文件名还没写完**
+ * （`@a.tsx` 后面接着 `.bak` → 那是另一个文件），这个前缀就不算整块。
+ *
+ * 反过来，后面跟着空格 / 中文 / 标点 / 换行就认它 —— 选完文件直接接着写正文
+ * （`@a.tsx 你好`、`@a.tsx，`）时，块不能因为后面多了几个字就突然消失。
+ */
+const NAME_CHAR = /[A-Za-z0-9._\-/~]/;
+
+/** 候选前缀后面紧跟着的那一段「像文件名」的字符（没有就是空串）。 */
+function nameTail(text: string, from: number): string {
+  let i = from;
+  while (i < text.length && NAME_CHAR.test(text[i] ?? "")) i++;
+  return text.slice(from, i);
+}
 
 /** 往 `pos` 处插一个整块时，它前面要补几个空格（内边距 + 缝）。 */
 function leadFor(text: string, pos: number, chips: Chip[]): string {
@@ -305,18 +322,37 @@ export function Composer() {
     ref.current?.focus();
   }
 
-  /** 框里的 `@文件` 整块 —— 只认从面板里选进来的那些路径（手敲的不上色）。 */
+  /** 选过的路径，按长度倒序 —— 找整块时先试最长的（`src/main.ts` 优先于 `src`）。 */
+  const tokenList = useMemo(
+    () => Object.entries(tokens).sort((a, b) => b[0].length - a[0].length),
+    [tokens],
+  );
+
+  /**
+   * 框里的 `@文件` 整块 —— 只认从面板 / 文件树里选进来的那些路径（手敲的不上色）。
+   *
+   * 匹配方式是**最长前缀 + 边界判定**，不是「`@` 到下一个空白为止再全等」：
+   * 文件名带空格很常见（`My File.md`），全等会把它判成普通文字；选完文件直接接着
+   * 写正文又要求块不能因为后面多了几个字就消失。两者一起才成立。
+   */
   const chips = useMemo<Chip[]>(() => {
-    if (Object.keys(tokens).length === 0) return [];
+    if (tokenList.length === 0) return [];
     const out: Chip[] = [];
-    const re = /(^|\s)@(\S+)/g;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(text))) {
-      const path = m[2] ?? "";
-      const kind = tokens[path];
-      if (!kind) continue;
-      const start = m.index + (m[1] ?? "").length;
-      out.push({ start, end: start + 1 + path.length, path, kind, padL: 0, padR: 0 });
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] !== "@") continue;
+      // `@` 必须在行首或空白之后 —— 邮箱、路径里的 @ 不算
+      if (i > 0 && !/\s/.test(text[i - 1] ?? "")) continue;
+      for (const [path, kind] of tokenList) {
+        if (!text.startsWith(path, i + 1)) continue;
+        const end = i + 1 + path.length;
+        // 后面紧跟着「像文件名」的一段 → 这不是完整的那个路径，试更短的候选。
+        // 例外：句末那种孤零零的点（`看看 @a.tsx.` / `@a.tsx…`）是标点，不算文件名。
+        const tail = nameTail(text, end);
+        if (tail.length > 0 && !/^\.+$/.test(tail)) continue;
+        out.push({ start: i, end, path, kind, padL: 0, padR: 0 });
+        i = end - 1; // for 的 i++ 会把扫描位置推到块尾之后
+        break;
+      }
     }
     // 分内边距空格：这一侧得留得出「内边距 + 一个看得见的缝」才给
     for (let i = 0; i < out.length; i++) {
@@ -338,7 +374,7 @@ export function Composer() {
       c.padR = sharedR ? (runR >= CHIP_GAP ? 1 : 0) : edgeR ? (runR >= 1 ? 1 : 0) : runR >= 2 ? 1 : 0;
     }
     return out;
-  }, [text, tokens]);
+  }, [text, tokenList]);
 
   // ── 面板：指令 / 模型 / 文件 ────────────────────────────────
   const palette = useMemo(() => {
@@ -603,6 +639,28 @@ export function Composer() {
     replaceToken(palette.start, end, `${lead}@${item.rel}  `);
     setTokens((prev) => ({ ...prev, [item.rel]: isDir ? "dir" : "file" }));
   }
+
+  /**
+   * 右栏文件树点「引用」→ 把路径作为整块插到光标处。
+   *
+   * 与面板里选文件走同一套：同样的内边距 / 缝（`leadFor` + 后面两个空格）、
+   * 同样的整块底色与整块删除。区别只在**光标位置** —— 面板选中替换的是刚敲的
+   * `@关键字`，这里是往光标处插入（失焦后 `selectionStart` 仍然保留，所以点完
+   * 按钮读到的就是上次的光标位置）。
+   *
+   * 已有选区时**不替换**，只插在选区起点：误点一下不该吃掉用户刚选好的文字。
+   */
+  function insertChip(path: string, kind: "dir" | "file"): void {
+    const pos = snapPos(ref.current?.selectionStart ?? caret);
+    const lead = leadFor(text, pos, chips);
+    replaceToken(pos, pos, `${lead}@${path}  `);
+    setTokens((prev) => ({ ...prev, [path]: kind }));
+  }
+
+  // 右栏的引用请求走总线过来；用 ref 拿最新的处理函数，免得订阅里闭着旧状态
+  const insertRef = useRef(insertChip);
+  insertRef.current = insertChip;
+  useEffect(() => onInsert((r) => insertRef.current(r.path, r.kind)), []);
 
   /** 执行一条斜杠命令。 */
   function runCommand(name: string): void {

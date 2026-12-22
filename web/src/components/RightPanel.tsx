@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "../state/store";
 import { rpc, type WorkspaceEntry } from "../lib/rpc";
+import { requestInsert } from "../lib/insertBus";
 import s from "./shell.module.css";
 import panel from "./panel.module.css";
 import { Icon } from "./Icon";
@@ -115,36 +116,68 @@ export function RightPanel({ onClose }: { onClose: () => void }) {
       const isOpen = expanded.has(rel);
       return (
         <div key={rel}>
-          <button
-            type="button"
-            className={
-              e.broken ? `${panel.node} ${panel.nodeBroken}` : panel.node
-            }
-            style={{ paddingLeft: 8 + depth * 14 }}
-            onClick={isDir && !e.broken ? () => toggle(rel) : undefined}
-            title={
-              e.broken
-                ? `${e.name}（软链已失效）`
-                : isDir
-                  ? `${rel}`
-                  : `${rel}${e.size !== undefined ? ` · ${formatSize(e.size)}` : ""}`
-            }
-            // 文件行不可点 —— 但给个 role 让读屏知道它是什么
-            aria-expanded={isDir ? isOpen : undefined}
-          >
-            <span className={panel.caret}>
-              {isDir ? (
-                <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={12} stroke={3} />
+          {/* 行容器：行本身仍是一个整行按钮（目录点开 / 文件留给未来的预览），
+              引用入口是盖在行尾的另一个按钮 —— 两者是兄弟，不互相嵌套。 */}
+          <div className={panel.nodeRow}>
+            <button
+              type="button"
+              className={
+                e.broken ? `${panel.node} ${panel.nodeBroken}` : panel.node
+              }
+              style={{ paddingLeft: 8 + depth * 14 }}
+              onClick={isDir && !e.broken ? () => toggle(rel) : undefined}
+              title={
+                e.broken
+                  ? `${e.name}（软链已失效）`
+                  : isDir
+                    ? `${rel}`
+                    : `${rel}${e.size !== undefined ? ` · ${formatSize(e.size)}` : ""}`
+              }
+              // 文件行不可点 —— 但给个 role 让读屏知道它是什么
+              aria-expanded={isDir ? isOpen : undefined}
+            >
+              <span className={panel.caret}>
+                {isDir ? (
+                  <Icon name={isOpen ? "chevronDown" : "chevronRight"} size={12} stroke={3} />
+                ) : null}
+              </span>
+              <span className={isDir ? `${panel.nodeIcon} ${panel.nodeIconDir}` : panel.nodeIcon}>
+                <Icon name={isDir ? "folder" : "file"} size={14} />
+              </span>
+              <span className={panel.nodeName}>{e.name}</span>
+              {!isDir && e.size !== undefined ? (
+                <span className={panel.nodeSize}>{formatSize(e.size)}</span>
               ) : null}
-            </span>
-            <span className={isDir ? `${panel.nodeIcon} ${panel.nodeIconDir}` : panel.nodeIcon}>
-              <Icon name={isDir ? "folder" : "file"} size={14} />
-            </span>
-            <span className={panel.nodeName}>{e.name}</span>
-            {!isDir && e.size !== undefined ? (
-              <span className={panel.nodeSize}>{formatSize(e.size)}</span>
-            ) : null}
-          </button>
+            </button>
+            {/* 引用到输入框：hover 行时才显形，盖在行尾（大小文字已让位）。
+                tabIndex=-1 —— 键盘用户走输入框里的 @ 面板，不往 Tab 序列里塞几十个按钮。
+                动作挂在 mousedown 上而不是 click：按下即生效，
+                这样无论按钮在按下与松开之间有没有挪位，都不会「点了没反应」
+                （之前就是全局 button:active 把按钮顶下去 11.5px，点上半部分必空）。
+                preventDefault：不抢输入框的焦点，也不触发选区拖拽。 */}
+            {e.broken ? null : (
+              <button
+                type="button"
+                className={panel.nodeRef}
+                tabIndex={-1}
+                title={`引用到输入框：${rel}`}
+                aria-label={`引用到输入框：${rel}`}
+                onMouseDown={(ev) => {
+                  if (ev.button !== 0) return;
+                  ev.preventDefault();
+                  requestInsert({ path: rel, kind: isDir ? "dir" : "file" });
+                }}
+                // 鼠标点击已经在 mousedown 里处理完了；这里只接键盘/辅助技术合成的激活
+                // （detail === 0），避免一次点击插两块。
+                onClick={(ev) => {
+                  if (ev.detail !== 0) return;
+                  requestInsert({ path: rel, kind: isDir ? "dir" : "file" });
+                }}
+              >
+                @
+              </button>
+            )}
+          </div>
           {isDir && isOpen && !e.broken ? renderLevel(rel, depth + 1) : null}
         </div>
       );

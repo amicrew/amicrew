@@ -88,6 +88,82 @@
   background: var(--panel3);
 }
 
+/* 行容器：把整行按钮与行尾的「引用」按钮包成兄弟。
+   整行按钮的行为一个字没改（目录点开 / 文件留给预览），引用入口另起一个按钮盖在行尾。 */
+.nodeRow {
+  position: relative;
+}
+
+/* 行 hover 时整行保持高亮。必须挂在容器上而不是 .node:hover ——
+   鼠标一旦移到行尾的「引用」按钮上，主按钮的 :hover 就失效了，
+   高亮会闪一下消失，看着像按钮在动。 */
+.nodeRow:hover .node {
+  background: var(--panel3);
+}
+
+/* 大小文字在行 hover 时让位给「引用」按钮。
+   visibility 保留占位 —— 行宽不跳，只是那一块换成蓝色的 @。 */
+.nodeRow:hover .nodeSize {
+  visibility: hidden;
+}
+
+.nodeRow:hover .nodeRef,
+.nodeRef:focus-visible {
+  opacity: 1;
+}
+
+/* 「引用到输入框」：默认藏起来，hover 行时才出现，盖在行尾（大小文字已让位）。
+   一个浅蓝色底框托着蓝色的 @：底框给了它一块明确的「可点」区域，
+   不靠描边（描边 + 底色的方块在灰线图标里像异物），只靠一层很淡的填充，
+   跟树仍然是一套平面语言。 */
+.nodeRef {
+  position: absolute;
+  right: 4px;
+  /* 不用 transform 居中：全局 button:active 的 translateY(0.5px) 会顶掉它，
+     按钮一按下就往下跳半个身高（实测 11.5px），点上半部分直接点空。 */
+  top: calc(50% - 11px);
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 600 16px/1 var(--font-sans);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.12s,
+    background 0.12s,
+    border-color 0.12s;
+}
+
+.nodeRow:hover .nodeRef,
+.nodeRef:focus-visible {
+  pointer-events: auto;
+}
+
+/* hover 只加深一层淡蓝描边，底色不变 —— 不回到「实心蓝底白字」那种抢眼的块。 */
+.nodeRef:hover {
+  border-color: var(--accent-line);
+}
+
+/* 按下时一动不动 —— 位置已经不用 transform 了，这里只是把全局那 0.5px 的下沉也取消掉。 */
+.nodeRef:active {
+  transform: none;
+}
+
+/* 命中区比字形大一圈：字形才 16px，手抖一下就点空了。 */
+.nodeRef::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+}
+
 .nodeBroken {
   color: var(--fg3);
   cursor: default;
