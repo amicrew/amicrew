@@ -29,7 +29,10 @@ import {
 } from "@larksuiteoapi/node-sdk";
 import type { ChannelState } from "../protocol/types.ts";
 import type { ChannelOptions } from "./common.ts";
+import { httpJson } from "./net.ts";
 import type { InboundAttachment, InboundMessage } from "./types.ts";
+
+const OPEN_API = "https://open.feishu.cn/open-apis";
 
 /** 处理中表情（飞书 reaction_key）。 */
 export const REACTION_IN_PROGRESS = "Typing";
@@ -53,6 +56,7 @@ export type FeishuChannelOptions = ChannelOptions;
 export class FeishuChannel {
   readonly botId: string;
   readonly #config: ChannelOptions["config"];
+  readonly #fetchImpl: ChannelOptions["fetchImpl"];
   readonly #channel: LarkChannel;
   readonly #onMessage: (msg: InboundMessage) => void | Promise<void>;
   readonly #onState?: (state: ChannelState, detail?: string) => void;
@@ -69,6 +73,7 @@ export class FeishuChannel {
   constructor(opts: FeishuChannelOptions) {
     this.botId = "";
     this.#config = opts.config;
+    this.#fetchImpl = opts.fetchImpl;
     this.#onMessage = opts.onMessage;
     this.#onState = opts.onState;
     this.#log = opts.log ?? (() => {});
@@ -119,6 +124,22 @@ export class FeishuChannel {
     await this.#channel.connect();
     this.#setState("connected");
     this.#log("info", `飞书长连接已建立（白名单 ${this.#config.allowedUsers.length} 人）`);
+  }
+
+  /** 凭证自检：能取到 tenant_access_token 即 appId / appSecret 有效。 */
+  async verify(): Promise<string | undefined> {
+    const res = (await httpJson(`${OPEN_API}/auth/v3/tenant_access_token/internal`, {
+      method: "POST",
+      body: {
+        app_id: this.#config.credentials.appId ?? "",
+        app_secret: this.#config.credentials.appSecret ?? "",
+      },
+      ...(this.#fetchImpl ? { fetchImpl: this.#fetchImpl } : {}),
+    })) as { code?: number; msg?: string; tenant_access_token?: string };
+    if (res.code !== 0 || !res.tenant_access_token) {
+      throw new Error(`飞书凭证无效：${res.msg ?? `错误码 ${res.code ?? "?"}`}`);
+    }
+    return "凭证有效（已取得 tenant_access_token）";
   }
 
   /** 断开长连接。 */

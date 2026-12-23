@@ -568,40 +568,45 @@ function ChannelPage({ bot, onSaved }: { bot: Bot; onSaved: () => void }) {
     setTestResult(undefined);
   }, [selected]);
 
-  async function save(): Promise<void> {
+  /** 把当前表单落盘并清掉该平台草稿；失败时抛出（调用方决定怎么提示）。 */
+  async function persist(): Promise<void> {
     if (!current) return;
     const platform = current.platform;
+    const credentials: Record<string, string | null> = {};
+    for (const f of current.fields) {
+      if (f.secret) {
+        // 密钥留空 = 不修改（后端保留原值）。
+        const v = (draft?.fields[f.key] ?? "").trim();
+        if (v) credentials[f.key] = v;
+      } else {
+        // 非密钥字段原样回传；清空 = 显式清除（必填项缺失时后端会报错，不会静默保留旧值）。
+        const v = (draft?.fields[f.key] ?? f.value ?? "").trim();
+        credentials[f.key] = v === "" ? null : v;
+      }
+    }
+    await rpc.channelConfigure({
+      botId: bot.id,
+      platform,
+      credentials,
+      allowedUsers: allowed
+        .split(/[\n,;\s]+/)
+        .map((u) => u.trim())
+        .filter(Boolean),
+      sourceLabel,
+      enabled,
+    });
+    await reload();
+    setDrafts((prev) => {
+      const next = { ...prev };
+      delete next[platform];
+      return next;
+    });
+  }
+
+  async function save(): Promise<void> {
     setBusy(true);
     try {
-      const credentials: Record<string, string | null> = {};
-      for (const f of current.fields) {
-        if (f.secret) {
-          // 密钥留空 = 不修改（后端保留原值）。
-          const v = (draft?.fields[f.key] ?? "").trim();
-          if (v) credentials[f.key] = v;
-        } else {
-          // 非密钥字段原样回传；清空 = 显式清除（必填项缺失时后端会报错，不会静默保留旧值）。
-          const v = (draft?.fields[f.key] ?? f.value ?? "").trim();
-          credentials[f.key] = v === "" ? null : v;
-        }
-      }
-      await rpc.channelConfigure({
-        botId: bot.id,
-        platform,
-        credentials,
-        allowedUsers: allowed
-          .split(/[\n,;\s]+/)
-          .map((u) => u.trim())
-          .filter(Boolean),
-        sourceLabel,
-        enabled,
-      });
-      await reload();
-      setDrafts((prev) => {
-        const next = { ...prev };
-        delete next[platform];
-        return next;
-      });
+      await persist();
       onSaved();
     } catch (err) {
       toast(`保存失败：${err instanceof Error ? err.message : String(err)}`, "error");
@@ -615,6 +620,15 @@ function ChannelPage({ bot, onSaved }: { bot: Bot; onSaved: () => void }) {
     setTesting(true);
     setTestResult(undefined);
     try {
+      // 测试连接读的是**已保存**的配置 —— 表单有未保存改动时先自动保存再测。
+      if (isDirty(current.platform)) {
+        try {
+          await persist();
+        } catch (err) {
+          setTestResult(`保存失败：${err instanceof Error ? err.message : String(err)}`);
+          return;
+        }
+      }
       const res = await rpc.channelTest(bot.id, current.platform);
       setTestResult(res.detail ? `${stateText(res.state)} · ${res.detail}` : stateText(res.state));
       await reload();

@@ -22,6 +22,7 @@ import {
 } from "../server/channels/config.ts";
 import { PLATFORM_IDS, PLATFORMS } from "../server/channels/platforms.ts";
 import { TelegramChannel } from "../server/channels/telegramChannel.ts";
+import { FeishuChannel } from "../server/channels/feishuChannel.ts";
 import { DiscordChannel } from "../server/channels/discordChannel.ts";
 import { SlackChannel } from "../server/channels/slackChannel.ts";
 import { MattermostChannel } from "../server/channels/mattermostChannel.ts";
@@ -353,6 +354,31 @@ test("Telegram · 出站分片 + 凭证自检", async () => {
   assert.equal((sends[0]!.body as { chat_id: string }).chat_id, "111");
   assert.equal((sends[0]!.body as { reply_to_message_id: number }).reply_to_message_id, 7);
   assert.equal((sends[0]!.body as { text: string }).text.length, 4096);
+});
+
+test("飞书 · 凭证自检：取 tenant_access_token", async () => {
+  const fetchImpl = makeFetch((call) => {
+    if (call.url.endsWith("/auth/v3/tenant_access_token/internal")) {
+      return { code: 0, msg: "ok", tenant_access_token: "t-abc" };
+    }
+    return {};
+  });
+  const ch = new FeishuChannel({
+    config: config("feishu", { appId: "cli_1", appSecret: "s1" }, ["ou_1"]),
+    onMessage: () => undefined,
+    fetchImpl,
+  });
+
+  assert.match(String(await ch.verify()), /tenant_access_token/);
+  assert.deepEqual(fetchImpl.calls[0]!.body, { app_id: "cli_1", app_secret: "s1" });
+
+  // 凭证不对 → 飞书返回非 0 code，要抛错（上层据此报「凭证无效」）
+  const bad = new FeishuChannel({
+    config: config("feishu", { appId: "cli_1", appSecret: "bad" }, ["ou_1"]),
+    onMessage: () => undefined,
+    fetchImpl: makeFetch(() => ({ code: 10014, msg: "app secret invalid" })),
+  });
+  await assert.rejects(() => bad.verify(), /app secret invalid/);
 });
 
 test("Telegram · 白名单为空 → 拒绝所有人（不建连）", async () => {
