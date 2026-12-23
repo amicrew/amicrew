@@ -1,6 +1,6 @@
 {
   "name": "amicrew",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "type": "module",
   "description": "amicrew — 自建 AI Agent，多 Bot 编排 + 多平台渠道（飞书 / Telegram / Discord / Slack / Mattermost / 钉钉）",

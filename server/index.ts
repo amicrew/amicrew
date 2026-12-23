@@ -62,7 +62,7 @@ import {
 } from "./models/credentials.ts";
 import { backfillCustomModels, listModels } from "./models/providers.ts";
 
-const VERSION = "0.1.3";
+const VERSION = "0.1.4";
 
 type ServeArgs = {
   host: string;
