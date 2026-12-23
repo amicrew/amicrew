@@ -197,7 +197,10 @@ export class FeishuChannel {
         path: { user_id: openId },
         params: { user_id_type: "open_id" },
       });
-      const name = (res as { data?: { user?: { name?: string } } })?.data?.user?.name;
+      // 优先 nickname（用户自己设的昵称），其次 name（通讯录姓名）。
+      // 企业通讯录里 name 常是系统生成的占位名（如「用户053276」），nickname 才是用户认识的名字。
+      const user = (res as { data?: { user?: { name?: string; nickname?: string } } })?.data?.user;
+      const name = user?.nickname?.trim() || user?.name?.trim();
       if (name) {
         this.#nameCache.set(openId, name);
         return name;
