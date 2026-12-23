@@ -251,6 +251,62 @@ test("闸门：上一回合是用户消息 → 仍然等 10 分钟静默", async
   });
 });
 
+test("静默窗可配：改小后不再等 10 分钟；0 = 只在 Bot 正在跑回合时退避", async () => {
+  await withTempHome(async () => {
+    const ctx = makeCtx();
+    ctx.tasks.create("amy", { description: "排队的" });
+    const rt = runnerTask(ctx)!;
+    ctx.tasks.patchState("amy", { lastTurnEndAt: Date.now() - 60_000 });
+
+    // 缺省 10 分钟：1 分钟前刚聊完 → 退避
+    assert.equal((await ctx.runner.gate(rt)).allow, false);
+
+    // 改成 0 → 静默期不再拦（只看 Bot 是否在跑回合）
+    ctx.tasks.setRunnerIdleMs("amy", 0);
+    const v = await ctx.runner.gate(rt);
+    assert.equal(v.allow, true, "静默窗 0 时不该再拦");
+  });
+});
+
+test("静默窗：退避原因里的分钟数跟着配置变", async () => {
+  await withTempHome(async () => {
+    const ctx = makeCtx();
+    ctx.tasks.create("amy", { description: "排队的" });
+    const rt = runnerTask(ctx)!;
+    ctx.tasks.patchState("amy", { lastTurnEndAt: Date.now() - 60_000 });
+    ctx.tasks.setRunnerIdleMs("amy", 30 * 60_000);
+
+    const v = await ctx.runner.gate(rt);
+    assert.match(String(v.reason), /未满 30 分钟/);
+  });
+});
+
+test("立即执行：跳过静默期直接放行；Bot 忙时不插队", async () => {
+  await withTempHome(async () => {
+    const ctx = makeCtx();
+    // 与生产装配一致：fire 前过闸门
+    ctx.cron.setGate((t) => ctx.runner.gate(t));
+    ctx.tasks.create("amy", { description: "立刻干" });
+    // 刚聊完（静默期未满）
+    ctx.tasks.patchState("amy", { lastTurnEndAt: Date.now() - 60_000 });
+    assert.equal((await ctx.runner.gate(runnerTask(ctx)!)).allow, false);
+
+    // 用户点「立即执行」：fire 走闸门，应跳过静默期
+    const res = await ctx.runner.runNow("amy");
+    assert.equal(res.ok, true, `runNow 应成功（${res.reason}）`);
+    assert.equal(ctx.tasks.available("amy").length, 0, "队首任务应已被取走");
+
+    // Bot 正在跑回合 → 不插队
+    const ctx2 = makeCtx();
+    ctx2.cron.setGate((t) => ctx2.runner.gate(t));
+    ctx2.tasks.create("amy", { description: "等会儿" });
+    ctx2.busy.value = true;
+    const res2 = await ctx2.runner.runNow("amy");
+    assert.equal(res2.ok, false, "Bot 忙时手动触发也不该插队");
+    assert.match(String(res2.reason), /执行中/);
+  });
+});
+
 function turnOf(botId: string, status: Turn["status"], error?: string): Turn {
   const source: MessageSource = { kind: "cron", taskId: "cron_taskrunner_amy", taskName: "任务" };
   void source;

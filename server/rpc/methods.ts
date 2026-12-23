@@ -55,6 +55,7 @@ import type { PlatformId } from "../channels/platforms.ts";
 import type { CronService } from "../cron/service.ts";
 import type { CronBusy } from "../cron/types.ts";
 import type { TaskService } from "../tasks/service.ts";
+import type { TaskRunner } from "../tasks/runner.ts";
 import type { TaskPriority, TaskStatus } from "../tasks/types.ts";
 import type { BotDispatchService } from "../bots/dispatch/service.ts";
 import { uiBroker } from "../runtime/uiBridge.ts";
@@ -141,6 +142,8 @@ export type RpcDeps = {
   cron?: CronService;
   /** 任务列表服务（提案 / 审批 / 执行 / 完成）。 */
   tasks?: TaskService;
+  /** 任务 runner（状态展示 + 手动立即执行）。 */
+  taskRunner?: TaskRunner;
   /** P11：Bot 编排服务（派发记录） */
   dispatch?: BotDispatchService;
   /** P12：技能服务 */
@@ -1159,7 +1162,40 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
       available: tasks.available(botId).length,
       // 待审批的提案数：界面「提案 N」tag 用它，和 available 分开算
       proposed: tasks.proposed(botId).length,
+      // 执行中的条数：runner 已把任务领走、回合还没结束（tab 转圈用它）
+      running: tasks.list(botId, { statuses: ["running"] }).length,
+      // runner 是否启用：界面区分「在等下一次检查」和「停用了」
+      runnerEnabled: deps.taskRunner?.findRunner(botId)?.enabled === true,
+      // runner 下次检查时刻（界面倒计时圈用它）
+      runnerNextRunAt: deps.taskRunner?.findRunner(botId)?.nextRunAt,
     };
+  });
+
+  // runner 设置：静默窗（毫秒）。null = 恢复缺省。
+  registry.register("task.runnerConfig", (params) => {
+    const tasks = requireTasks("task.runnerConfig");
+    const botId = requireString(params, "botId");
+    const raw = params.idleMs;
+    if (raw === null || raw === undefined) {
+      return { state: tasks.setRunnerIdleMs(botId, null) };
+    }
+    if (typeof raw !== "number" || !Number.isFinite(raw)) {
+      throw new ProtocolError("INVALID_ARGUMENT", "idleMs 必须是数字或 null", { field: "idleMs" });
+    }
+    return { state: tasks.setRunnerIdleMs(botId, raw) };
+  });
+
+  // 手动立即执行：跳过静默期与 2 分钟 tick，直接跑队首任务。
+  registry.register("task.runNow", async (params) => {
+    const botId = requireString(params, "botId");
+    if (!deps.taskRunner) {
+      throw new ProtocolError("UNSUPPORTED", "TaskRunner not wired", { method: "task.runNow" });
+    }
+    const res = await deps.taskRunner.runNow(botId);
+    if (!res.ok) {
+      throw new ProtocolError("CONFLICT", res.reason ?? "现在不能执行", { botId });
+    }
+    return { ok: true };
   });
 
   registry.register("task.create", (params) => {

@@ -117,6 +117,52 @@
   color: var(--fg3);
 }
 
+/* 静默窗：状态条右侧的 chip（点一下就地变输入框）。 */
+.idleChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line2);
+  background: var(--panel);
+  color: var(--fg2);
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.idleChip:hover {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-fg);
+}
+
+.idleEdit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--fg3);
+}
+
+.idleEdit input {
+  width: 58px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-xs);
+  background: var(--panel);
+  color: var(--fg);
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.idleEdit input:focus {
+  outline: none;
+}
+
 /* ── 列表 ─────────────────────────────────────────────────────── */
 .table {
   display: flex;
@@ -144,6 +190,22 @@
 
 .row:hover {
   background: var(--panel3);
+}
+
+/* 行可点（点开详情），表头不可点。 */
+.row {
+  cursor: pointer;
+}
+
+.rowHead {
+  cursor: default;
+}
+
+/* 选中行：与 hover 底色区分开（hover 会盖掉它，所以要写 :hover 同色）。 */
+.rowSel,
+.rowSel:hover {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 /* 表头与列表同底色（白），靠 row 的 border-bottom 分隔 —— 不再用灰底。 */
@@ -231,6 +293,14 @@
   color: var(--fg3);
   line-height: 1.5;
   word-break: break-word;
+}
+
+/* 长文本最多两行（结果 / 错误 / 原因），完整内容在悬停提示里 —— 不截断时一行能顶到五六行。 */
+.clamp2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .badge {
@@ -327,6 +397,196 @@
   border: 1px dashed var(--line);
   border-radius: var(--r);
   line-height: 1.7;
+}
+
+/* ── 分页条（与定时任务执行记录的分页同一套外观） ─────────────── */
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 11.5px;
+  color: var(--fg3);
+}
+
+.pagerInfo {
+  white-space: nowrap;
+}
+
+.sp {
+  flex: 1;
+}
+
+.pageBtn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line2);
+  background: var(--panel);
+  color: var(--fg2);
+  font-size: 11.5px;
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+}
+
+.pageBtn:hover:not([disabled]) {
+  border-color: var(--accent-line);
+  color: var(--accent-fg);
+  background: var(--accent-soft);
+}
+
+.pageBtn[disabled] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pageInfo {
+  font-size: 11.5px;
+  color: var(--fg3);
+  white-space: nowrap;
+  flex: none;
+}
+
+/* ── 详情抽屉（点列表行从右侧滑出，非模态：列表仍可点，换一行就换内容） ── */
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(560px, 100vw);
+  /* 配置浮层是 z-index 100；toast 400。 */
+  z-index: 120;
+  background: var(--panel);
+  border-left: 1px solid var(--line2);
+  box-shadow: var(--sh3);
+  display: flex;
+  flex-direction: column;
+  animation: drawerIn 0.18s ease-out;
+}
+
+@keyframes drawerIn {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.dHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+
+.dId {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--fg2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+
+.dClose {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fg3);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.dClose:hover {
+  background: var(--panel3);
+  color: var(--fg);
+}
+
+.dBody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dMeta {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 5px 10px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.dMeta dt {
+  color: var(--fg3);
+}
+
+.dMeta dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--fg2);
+  word-break: break-word;
+}
+
+.dSec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dSecHead {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fg3);
+}
+
+.dText {
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--fg);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dMono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.dNote {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: var(--ok-line);
+}
+
+.dErr {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: var(--danger-line);
+}
+
+/* 页脚复用 .cellActions 的按钮外观，只补边框与内边距（不写 display / gap，避免与它冲突）。 */
+.dFoot {
+  flex: none;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
 }
 
 /* ── 新建弹窗 ─────────────────────────────────────────────────── */

@@ -49,6 +49,7 @@ type TaskFile = {
 /** 落盘：运行时状态。 */
 type StateFile = {
   last_turn_end_at?: number;
+  runner_idle_ms?: number;
   runner_disabled_reason?: string;
   last_backoff_reason?: string;
 };
@@ -238,6 +239,7 @@ export class TaskStore {
     if (!state) return {};
     const out: TasksState = {};
     if (state.last_turn_end_at !== undefined) out.lastTurnEndAt = state.last_turn_end_at;
+    if (state.runner_idle_ms !== undefined) out.runnerIdleMs = state.runner_idle_ms;
     if (state.runner_disabled_reason !== undefined) {
       out.runnerDisabledReason = state.runner_disabled_reason;
     }
@@ -251,6 +253,8 @@ export class TaskStore {
     const current = file.state ?? {};
     if (patch.lastTurnEndAt !== undefined) current.last_turn_end_at = patch.lastTurnEndAt;
     else if ("lastTurnEndAt" in patch) delete current.last_turn_end_at;
+    if (patch.runnerIdleMs !== undefined) current.runner_idle_ms = patch.runnerIdleMs;
+    else if ("runnerIdleMs" in patch) delete current.runner_idle_ms;
     if (patch.runnerDisabledReason !== undefined) {
       current.runner_disabled_reason = patch.runnerDisabledReason;
     } else if ("runnerDisabledReason" in patch) {

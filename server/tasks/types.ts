@@ -48,6 +48,17 @@ export type TaskSource =
  */
 export type TaskPriority = "blocker" | "normal" | "backlog";
 
+/** 静默窗缺省值：10 分钟（距上次回合结束不足这么久不自动开工）。 */
+export const RUNNER_IDLE_DEFAULT_MS = 10 * 60_000;
+
+/** 静默窗取值范围（0 = 只看「Bot 正在跑回合」）。 */
+export const RUNNER_IDLE_RANGE = { min: 0, max: 6 * 60 * 60_000 } as const;
+
+/** 把外部传入的静默窗夹到合法范围（毫秒）。 */
+export function clampRunnerIdleMs(value: number): number {
+  return Math.min(Math.max(Math.round(value), RUNNER_IDLE_RANGE.min), RUNNER_IDLE_RANGE.max);
+}
+
 /** 优先级权重（排序用，越大越先）。 */
 export const PRIORITY_WEIGHT: Record<TaskPriority, number> = {
   blocker: 2,
@@ -100,8 +111,15 @@ export type BotTask = {
 
 /** 运行时状态（与任务同文件，见 store.ts）。 */
 export type TasksState = {
-  /** 上一次回合结束时刻 —— 10 分钟静默期的锚点（D4）。 */
+  /** 上一次回合结束时刻 —— 静默期的锚点（D4）。 */
   lastTurnEndAt?: number;
+  /**
+   * 静默窗（毫秒）：距上次回合结束不足这么久就不自动开工。
+   *
+   * 缺省用 `SILENCE_MS`（10 分钟）。`0` = 只在 Bot 真正在跑回合时退避。
+   * 存在这里而不是 runner 内存里：这是用户配置，重启后要还在。
+   */
+  runnerIdleMs?: number;
   /** runner 最近一次被停用的原因（界面据此解释「为什么没在跑」）。 */
   runnerDisabledReason?: string;
   /** runner 最近一次退避原因（界面状态条用）。 */

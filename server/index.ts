@@ -434,6 +434,7 @@ async function serve(args: ServeArgs): Promise<void> {
     channels,
     cron: cronService,
     tasks: taskService,
+    taskRunner,
     dispatch: dispatchService,
     skills,
     skillsMarket,

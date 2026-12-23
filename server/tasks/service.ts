@@ -18,6 +18,7 @@ import type { EventBus } from "../events/bus.ts";
 import type { TaskStore } from "./store.ts";
 import {
   PRIORITY_WEIGHT,
+  clampRunnerIdleMs,
   type BotTask,
   type TaskInput,
   type TaskPriority,
@@ -141,6 +142,26 @@ export class TaskService {
 
   patchState(botId: string, patch: Partial<TasksState>): TasksState {
     return this.#store.patchState(botId, patch);
+  }
+
+  /**
+   * 设置 runner 静默窗（毫秒）。`null` = 恢复缺省（{@link RUNNER_IDLE_DEFAULT_MS}）。
+   *
+   * 这是用户配置（不是运行时状态），所以夹取到合法范围再落盘。
+   */
+  setRunnerIdleMs(botId: string, ms: number | null): TasksState {
+    const next =
+      ms === null
+        ? this.#store.patchState(botId, { runnerIdleMs: undefined })
+        : (() => {
+            if (typeof ms !== "number" || !Number.isFinite(ms)) {
+              throw new Error(`静默窗必须是数字（收到 ${String(ms)}）`);
+            }
+            return this.#store.patchState(botId, { runnerIdleMs: clampRunnerIdleMs(ms) });
+          })();
+    // 界面靠 task.changed 刷新（同 task.list 的其他字段）
+    this.#bus.emit("task.changed", { botId, reason: "runner-config" }, { botId });
+    return next;
   }
 
   // ── 写：创建 / 提案 ──────────────────────────────────────────────────
@@ -287,6 +308,16 @@ export class TaskService {
     return saved;
   }
 
+  /**
+   * 通知界面「任务相关状态变了」。
+   *
+   * runner 的退避原因不在任务表里，但界面的状态条 / tab 圆环靠它决定亮不亮 ——
+   * 不发这条事件，界面只能等到下一次 task.list 才看到（没有轮询）。
+   */
+  notifyState(botId: string, reason: string): void {
+    this.#bus.emit("task.changed", { botId, reason }, { botId });
+  }
+
   /** 注册「任务表变化后」回调（runner 用来对齐自己的启停）。 */
   setChangeHook(fn: ((botId: string) => void) | undefined): void {
     this.#onChange = fn;
@@ -387,11 +418,13 @@ export class TaskService {
   }
 
   #emit(botId: string, taskId: string | undefined, reason: string): void {
-    this.#bus.emit("task.changed", { botId, taskId, reason }, { botId });
+    // 先让 runner 对齐（启停 / 下次检查时刻），再通知界面 ——
+    // 反过来的话界面会先拉到「runner 还没启用」的旧快照，圆环就不亮了。
     try {
       this.#onChange?.(botId);
     } catch {
       // runner 同步失败不能影响任务写入本身
     }
+    this.#bus.emit("task.changed", { botId, taskId, reason }, { botId });
   }
 }

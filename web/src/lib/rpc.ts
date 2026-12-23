@@ -512,6 +512,9 @@ export type BotTask = {
   status: TaskStatus;
   priority: TaskPriority;
   proposedAt: number;
+  /** 创建时刻（服务端与 proposedAt 同时写入；列表按它从新到旧排）。 */
+  createdAt: number;
+  modifiedAt?: number;
   decidedAt?: number;
   startedAt?: number;
   finishedAt?: number;
@@ -524,6 +527,8 @@ export type BotTask = {
 
 export type TaskListState = {
   lastTurnEndAt?: number;
+  /** runner 静默窗（毫秒）；缺省 10 分钟，0 = 只在 Bot 正在跑回合时退避。 */
+  runnerIdleMs?: number;
   runnerDisabledReason?: string;
   lastBackoffReason?: string;
 };
@@ -945,10 +950,23 @@ export const rpc = {
   // ── 任务列表 ────────────────────────────────────────────────────────
 
   taskList: (params: { botId: string; includeRejected?: boolean }) =>
-    call<{ tasks: BotTask[]; state: TaskListState; available: number; proposed: number }>(
-      "task.list",
-      params,
-    ),
+    call<{
+      tasks: BotTask[];
+      state: TaskListState;
+      available: number;
+      proposed: number;
+      /** 执行中的条数（runner 已领走、回合未结束）。 */
+      running: number;
+      /** runner 是否启用（区分「在等下一次检查」和「停用了」）。 */
+      runnerEnabled: boolean;
+      /** runner 下次检查时刻（界面倒计时圈用它）。 */
+      runnerNextRunAt?: number;
+    }>("task.list", params),
+  /** runner 设置：静默窗（毫秒）；null = 恢复缺省 10 分钟。 */
+  taskRunnerConfig: (params: { botId: string; idleMs: number | null }) =>
+    call<{ state: TaskListState }>("task.runnerConfig", params),
+  /** 立即执行队首任务（跳过静默期与 2 分钟 tick）。 */
+  taskRunNow: (params: { botId: string }) => call<{ ok: true }>("task.runNow", params),
   taskCreate: (params: {
     botId: string;
     description: string;

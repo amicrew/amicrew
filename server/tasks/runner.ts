@@ -26,7 +26,12 @@ import type { CronGateVerdict } from "../cron/service.ts";
 import type { CronTask } from "../cron/types.ts";
 import type { Turn } from "../protocol/types.ts";
 import { taskLabel, type TaskService } from "./service.ts";
-import type { BotTask } from "./types.ts";
+import {
+  RUNNER_IDLE_DEFAULT_MS,
+  RUNNER_IDLE_RANGE,
+  clampRunnerIdleMs,
+  type BotTask,
+} from "./types.ts";
 
 /** runner 的固定 id 前缀（每 Bot 一条，永不重建）。 */
 const RUNNER_ID_PREFIX = "cron_taskrunner_";
@@ -34,8 +39,15 @@ const RUNNER_ID_PREFIX = "cron_taskrunner_";
 /** runner 的触发间隔（2 分钟：够快不至于让任务等太久，够慢不至于频繁读写）。 */
 export const RUNNER_INTERVAL_MS = 2 * 60_000;
 
-/** 静默期：距上次回合结束不足这个时长就不自主启动（D4）。 */
-export const SILENCE_MS = 10 * 60_000;
+/** 静默期缺省值：距上次回合结束不足这个时长就不自主启动（D4）。 */
+export const SILENCE_MS = RUNNER_IDLE_DEFAULT_MS;
+
+/** 静默窗（毫秒）：用户配置优先，缺省 {@link SILENCE_MS}。 */
+export function runnerIdleMs(tasks: TaskService, botId: string): number {
+  const v = tasks.state(botId).runnerIdleMs;
+  if (typeof v !== "number" || !Number.isFinite(v)) return SILENCE_MS;
+  return clampRunnerIdleMs(v);
+}
 
 /** 心跳超时：超过这个时长没刷新，认为那一轮已经死了（D5）。 */
 export const HEARTBEAT_TIMEOUT_MS = 30 * 60_000;
@@ -93,6 +105,12 @@ export class TaskRunner {
   #lastTurnWasTask = new Set<string>();
   /** 已放行但回合还没结束的 bot（回合结束时就地转成 `#lastTurnWasTask`）。 */
   #launchedTaskTurn = new Set<string>();
+  /**
+   * 用户手动「立即执行」的 bot：下一次闸门跳过静默期。
+   *
+   * 只跳过静默期 —— Bot 真在跑回合时不跳过（硬插队会打断用户正在聊的回合）。
+   */
+  #forceSilence = new Set<string>();
 
   constructor(opts: TaskRunnerOptions) {
     this.#tasks = opts.tasks;
@@ -129,6 +147,26 @@ export class TaskRunner {
     return this.#cron.listInternal(botId).find((t) => t.taskRunner === true);
   }
 
+  /**
+   * 用户手动触发一次（界面「立即执行」）：不等静默期，也不等下一个 2 分钟 tick。
+   *
+   * 不跳过的：队列空、Bot 正在跑回合、上一轮任务还没结束。
+   */
+  async runNow(botId: string): Promise<{ ok: boolean; reason?: string }> {
+    const runner = this.findRunner(botId);
+    if (!runner || !runner.enabled) return { ok: false, reason: "队列为空" };
+    if (this.#isBusy(botId)) return { ok: false, reason: "bot 执行中，等这一轮结束" };
+    if (this.#cron.isInflight(runner.id)) return { ok: false, reason: "上一轮任务还在跑" };
+    this.#forceSilence.add(botId);
+    try {
+      const res = await this.#cron.fire(runner);
+      if (res.error) return { ok: false, reason: res.error };
+      return { ok: true };
+    } finally {
+      this.#forceSilence.delete(botId);
+    }
+  }
+
   // ── 闸门 ────────────────────────────────────────────────────────────
 
   /**
@@ -156,13 +194,19 @@ export class TaskRunner {
 
     // 静默期：刚聊完不要立刻自己开工（D4）。
     // 例外：上一个回合本身就是任务 prompt（队列里还有活）→ 连着跑，按 2 分钟节奏走，
-    // 不自罚 10 分钟 —— 否则一个 N 条任务的队列会被拉长到 N×10 分钟。
+    // 不自罚静默窗 —— 否则一个 N 条任务的队列会被拉长到 N×静默窗。
+    // 另一例外：用户手动点了「立即执行」—— 只跳静默期，Bot 真在跑回合仍不插队。
+    const forced = this.#forceSilence.delete(botId);
     const lastEnd = this.#tasks.state(botId).lastTurnEndAt ?? 0;
-    if (lastEnd > 0 && !this.#lastTurnWasTask.has(botId)) {
+    const idleMs = runnerIdleMs(this.#tasks, botId);
+    if (!forced && idleMs > 0 && lastEnd > 0 && !this.#lastTurnWasTask.has(botId)) {
       const silence = now() - lastEnd;
-      if (silence < SILENCE_MS) {
+      if (silence < idleMs) {
         const minutes = Math.max(1, Math.round(silence / 60_000));
-        return this.#backoff(botId, `距上次会话结束 ${minutes} 分钟，未满 10 分钟`);
+        return this.#backoff(
+          botId,
+          `距上次会话结束 ${minutes} 分钟，未满 ${Math.round(idleMs / 60_000)} 分钟`,
+        );
       }
     }
 
@@ -189,6 +233,8 @@ export class TaskRunner {
     const prev = this.#tasks.state(botId).lastBackoffReason;
     if (prev === reason) return { allow: false, reason, silent: true };
     this.#tasks.patchState(botId, { lastBackoffReason: reason });
+    // 界面状态条 / tab 圆环靠它亮起来（退避原因变了才发，不刷屏）
+    this.#tasks.notifyState(botId, "backoff");
     return { allow: false, reason };
   }
 

@@ -72,6 +72,127 @@
   color: var(--accent-fg);
 }
 
+/* 退避中：整块 tab 换成琥珀底 —— 只染圆环颜色太不显眼，一眼扫不过去。 */
+.capBackoff,
+.capBackoff:hover {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.capBackoff .v {
+  color: var(--warn);
+}
+
+/* 任务 tab 的圆环 + 独立的 ▶（hover 时 ▶ 就地替换时钟，不撑动邻居）。 */
+.capWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+/* 时钟图标（圆环 + 表盘）—— hover 时淡出，让位给 ▶。
+   时钟与 ▶ 共用同一个 18×18 的槽，都 inset:0 + margin:auto 居中，
+   两者尺寸一致，所以替换时不位移、不跳动。 */
+.capClock {
+  display: inline-flex;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  transition: opacity 0.12s ease;
+}
+
+.capWrap:hover .capClock {
+  opacity: 0;
+}
+
+.capRing {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: currentColor;
+  transition: stroke-dashoffset 0.9s linear;
+}
+
+/* 退避中：圆环转橙（等静默期 / Bot 忙），和「排队等下一次检查」的灰区分开。 */
+.capRingWarn {
+  color: var(--warn);
+}
+
+/* 执行中：图标位置换成转圈（与侧栏独立会话的 .spin 同款，深色适配当前文字色）。 */
+.capSpinDark {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--line2);
+  border-top-color: var(--accent);
+  animation: capSpin 0.8s linear infinite;
+}
+
+/* 18px 叠在时钟的位置上：border 1 + padding 10 = 11px，与 .cap 内容盒左缘对齐。 */
+.capRun {
+  position: absolute;
+  left: 11px;
+  top: 0;
+  bottom: 0;
+  margin: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #fff;
+  line-height: 0;
+  cursor: pointer;
+  /* 只淡入淡出：不参与 transform 过渡（全局 button:active 的位移会把它顶下去）。 */
+  transition: opacity 0.12s ease;
+}
+
+.capRun svg {
+  display: block;
+}
+
+/* 按下不动：全局 button:active { transform: translateY(0.5px) } 会和
+   inset+margin:auto 的居中叠算，看起来像按钮掉到 tab 下方。 */
+.capRun:active {
+  transform: none;
+}
+
+/* 位置就地在时钟上（不撑动邻居），只有 hover 才显形。 */
+.capWrap:hover .capRun,
+.capRun:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.capRun:disabled {
+  cursor: default;
+}
+
+/* 点了之后：tab 上转圈（与侧栏独立会话的 .spin 同款）。 */
+.capSpin {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  border-top-color: #fff;
+  animation: capSpin 0.8s linear infinite;
+}
+
+@keyframes capSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* ── 消息流容器 ───────────────────────────────────────── */
 .stream {
   flex: 1;
