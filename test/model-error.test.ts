@@ -216,3 +216,92 @@ test("正常回合仍然是 completed（回归）", () => {
   assert.equal(turn.error, undefined);
   assert.equal(turn.answer, "你好");
 });
+
+test("自动重试成功后回合仍是 completed（回归）", () => {
+  const rec = new TurnRecorder({
+    botId: "b1",
+    sessionId: "s1",
+    turnId: "t1",
+    inputMessageId: "m1",
+  });
+  // 第一次调用撞了瞬时限流
+  rec.handle({
+    type: "message_end",
+    message: { role: "assistant", stopReason: "error", errorMessage: "429 Too Many Requests" },
+  } as never);
+  assert.equal(rec.snapshot().status, "failed");
+  // pi 自动重试
+  const retryStart = rec.handle({
+    type: "auto_retry_start",
+    attempt: 1,
+    maxAttempts: 3,
+    delayMs: 1000,
+    errorMessage: "429 Too Many Requests",
+  } as never);
+  assert.equal(retryStart[0]?.topic, "notice");
+  assert.match(String((retryStart[0]?.data as { title?: string }).title), /自动重试/);
+  // 模型这次正常作答
+  rec.handle({
+    type: "message_end",
+    message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "好了" }] },
+  } as never);
+  // pi 的真实顺序：成功的那条 message_end 先发，auto_retry_end 紧随其后
+  rec.handle({ type: "auto_retry_end", success: true, attempt: 1 } as never);
+  assert.equal(rec.snapshot().status, "running");
+  assert.equal(rec.snapshot().error, undefined);
+  rec.handle({ type: "agent_end" } as never);
+  const settled = rec.handle({ type: "agent_settled", aborted: false } as never);
+
+  assert.deepEqual(
+    settled.map((e) => e.topic),
+    ["turn.completed"],
+  );
+  const turn = rec.snapshot();
+  assert.equal(turn.status, "completed");
+  assert.equal(turn.error, undefined);
+  assert.equal(turn.answer, "好了");
+});
+
+test("自动重试失败（success:false）仍然是 failed", () => {
+  const rec = new TurnRecorder({
+    botId: "b1",
+    sessionId: "s1",
+    turnId: "t1",
+    inputMessageId: "m1",
+  });
+  rec.handle({
+    type: "message_end",
+    message: { role: "assistant", stopReason: "error", errorMessage: "503 Service Unavailable" },
+  } as never);
+  rec.handle({ type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 1000 } as never);
+  rec.handle({
+    type: "auto_retry_end",
+    success: false,
+    attempt: 3,
+    finalError: "503 Service Unavailable",
+  } as never);
+  rec.handle({ type: "agent_end" } as never);
+  const settled = rec.handle({ type: "agent_settled", aborted: false } as never);
+  assert.ok(settled.some((e) => e.topic === "turn.failed"));
+  assert.equal(rec.snapshot().status, "failed");
+});
+
+test("自动重试期间用户点停止 → aborted（不是 failed）", () => {
+  const rec = new TurnRecorder({
+    botId: "b1",
+    sessionId: "s1",
+    turnId: "t1",
+    inputMessageId: "m1",
+  });
+  rec.handle({
+    type: "message_end",
+    message: { role: "assistant", stopReason: "error", errorMessage: "429 Too Many Requests" },
+  } as never);
+  rec.handle({ type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 1000 } as never);
+  rec.requestAbort();
+  rec.handle({ type: "auto_retry_end", success: false, attempt: 1, finalError: "Retry cancelled" } as never);
+  rec.handle({ type: "agent_end" } as never);
+  const settled = rec.handle({ type: "agent_settled", aborted: true } as never);
+  assert.ok(settled.some((e) => e.topic === "turn.aborted"));
+  assert.equal(rec.snapshot().status, "aborted");
+});

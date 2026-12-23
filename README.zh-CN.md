@@ -6,7 +6,7 @@
 
 <p align="center"><b>你本机的 Super-Agents —— 打造和你一起成长的机器人伙伴。</b></p>
 
-<p align="center">[English](README.md) | 简体中文</p>
+<p align="center"><a href="README.md">English</a> | 简体中文</p>
 
 接上 IM，把电脑交给它 —— 好了，你拥有了自己的 personal agent。
 

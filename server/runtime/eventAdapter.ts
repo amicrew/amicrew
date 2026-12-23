@@ -10,6 +10,8 @@
  *   tool_execution_update→ turn.tool.updated
  *   tool_execution_end   → turn.tool.ended
  *   agent_end            → （不发终态，终态统一由 agent_settled 出）
+ *   auto_retry_start     → notice（提示正在自动重试）
+ *   auto_retry_end       → 成功时把 #status 复位为 running、清掉 #modelError / #error
  *   agent_settled        → turn.completed / turn.aborted / turn.failed
  *
  * 事件 data 严格按 protocol/topics.ts 的字段表，**不**自创结构。
@@ -287,6 +289,40 @@ export class TurnRecorder {
             data: { turnId, text: this.#answer },
           },
         ];
+      }
+
+      case "auto_retry_start": {
+        // pi 会在可重试的错误（429 / 5xx / 连接断开）后自己退避重试，
+        // 重试期间回合仍然活着 —— 这里给一条提示，免得界面看起来「卡住了」。
+        return [
+          {
+            topic: "notice",
+            data: {
+              level: "warning",
+              title: `模型调用出错，正在第 ${event.attempt}/${event.maxAttempts} 次自动重试`,
+            },
+          },
+        ];
+      }
+
+      case "auto_retry_end": {
+        // 重试成功：前面那条 message_end 已经把 #status 置成 failed、
+        // #modelError / #error 也填上了 —— 必须清掉并复位成 running，
+        // 否则这个回合最终会被判成失败（哪怕模型已经正常答完）。
+        //
+        // 重试失败（success:false）时保持 failed 不动：终态本来就是失败。
+        // 但用户在这时按了停止 → 该记成 aborted（不是 failed）。
+        if (!event.success) {
+          if (this.#abortRequested) {
+            this.#status = "aborted";
+            this.#endedAt = Date.now();
+          }
+          return [];
+        }
+        this.#status = "running";
+        this.#modelError = undefined;
+        this.#error = undefined;
+        return [];
       }
 
       case "tool_execution_start": {

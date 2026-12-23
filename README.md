@@ -6,7 +6,7 @@
 
 <p align="center"><b>Super-Agents on your own machine — robot partners that grow with you.</b></p>
 
-<p align="center">English | [简体中文](README.zh-CN.md)</p>
+<p align="center">English | <a href="README.zh-CN.md">简体中文</a></p>
 
 Connect it to your IM, hand it your computer — and you have your own personal agent.
 
