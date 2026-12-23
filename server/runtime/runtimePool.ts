@@ -43,14 +43,14 @@ export class RuntimePool {
   #bus: EventBus;
   #formatSourceLabel: ((botId: string, source: MessageSource) => string | undefined) | undefined;
   /** 回合结束回调（可多个：渠道投递 / 定时任务记账）。 */
-  #onTurnFinished: ((turn: Turn) => void)[] = [];
+  #onTurnFinished: ((turn: Turn, source?: MessageSource) => void)[] = [];
   /**
    * **独立会话**的回合结束回调（只有 cron 记账在里面）。
    *
    * 与 `#onTurnFinished` 分开：后台线的回合不该被当成「主会话刚说完话」，
    * 否则任务 runner 的静默锚点会被 cron 回合污染。
    */
-  #onCronTurnFinished: ((turn: Turn) => void)[] = [];
+  #onCronTurnFinished: ((turn: Turn, source?: MessageSource) => void)[] = [];
   /** 定时任务服务（提供 `amicrew_cron` 工具）。 */
   #cron: CronService | undefined;
   /** 自更新服务（提供 `amicrew_selfupdate` 工具，仅主 bot 注册）。 */
@@ -114,12 +114,12 @@ export class RuntimePool {
   }
 
   /** 设置回合结束回调（渠道层据此投递回平台）。会**替换**已有回调。 */
-  setOnTurnFinished(fn: (turn: Turn) => void): void {
+  setOnTurnFinished(fn: (turn: Turn, source?: MessageSource) => void): void {
     this.#onTurnFinished = [fn];
   }
 
   /** 追加一个回合结束回调（不替换已有的）。 */
-  addOnTurnFinished(fn: (turn: Turn) => void): void {
+  addOnTurnFinished(fn: (turn: Turn, source?: MessageSource) => void): void {
     this.#onTurnFinished.push(fn);
   }
 
@@ -129,7 +129,7 @@ export class RuntimePool {
    * cron 记账要同时注册到两个清单：一条任务跑在主会话上就归主清单管，
    * 跑在独立会话上归这里 —— 同一个回合只会走其中一条。
    */
-  addOnCronTurnFinished(fn: (turn: Turn) => void): void {
+  addOnCronTurnFinished(fn: (turn: Turn, source?: MessageSource) => void): void {
     this.#onCronTurnFinished.push(fn);
   }
 
@@ -284,9 +284,9 @@ export class RuntimePool {
       onTurnStarted: (info) => {
         this.#markBotRunning(botId, sessionId, info);
       },
-      onTurnFinished: (turn) => {
+      onTurnFinished: (turn, source) => {
         this.#syncBotStatus(botId, turn);
-        this.#fanOut(this.#onTurnFinished, turn);
+        this.#fanOut(this.#onTurnFinished, turn, source);
       },
     });
     this.#runtimes.set(botId, runtime);
@@ -306,7 +306,7 @@ export class RuntimePool {
       sessionDir: string;
       ephemeral?: boolean;
       onTurnStarted?: (info: { turnId: string; startedAt: number }) => void;
-      onTurnFinished: (turn: Turn) => void;
+      onTurnFinished: (turn: Turn, source?: MessageSource) => void;
     },
   ): Promise<BotRuntime> {
     const bot: Bot = this.#bots.get(botId);
@@ -354,8 +354,8 @@ export class RuntimePool {
       sessionId,
       sessionDir: paths.cronSessionsDir(botId),
       ephemeral: true,
-      onTurnFinished: (turn) => {
-        this.#fanOut(this.#onCronTurnFinished, turn);
+      onTurnFinished: (turn, source) => {
+        this.#fanOut(this.#onCronTurnFinished, turn, source);
         // 在自己的派发栈里 dispose 会话不安全（pi 还在收尾）→ 让出一拍。
         // 二次校验防重：回合结束后可能又起了新的一轮（同一个 key 换了新 runtime）。
         setTimeout(() => {
@@ -388,10 +388,10 @@ export class RuntimePool {
   }
 
   /** 逐个调回调；单个回调抛错不影响其他（回调是别人的代码，不能拖垮回合收尾）。 */
-  #fanOut(fns: ((turn: Turn) => void)[], turn: Turn): void {
+  #fanOut(fns: ((turn: Turn, source?: MessageSource) => void)[], turn: Turn, source?: MessageSource): void {
     for (const fn of fns) {
       try {
-        fn(turn);
+        fn(turn, source);
       } catch {
         // ignore
       }

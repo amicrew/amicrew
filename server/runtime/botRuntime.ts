@@ -100,8 +100,13 @@ export type BotRuntimeOptions = {
   formatSourceLabel?: (botId: string, source: MessageSource) => string | undefined;
   /** 回合开始回调（把 Bot 状态写成 running 并广播）。 */
   onTurnStarted?: (info: { turnId: string; startedAt: number }) => void;
-  /** 回合结束回调（用于回写 Bot 状态：running / completed / failed）。 */
-  onTurnFinished?: (turn: Turn) => void;
+  /**
+   * 回合结束回调（用于回写 Bot 状态：running / completed / failed）。
+   *
+   * `source` 是本回合的来源 —— 已清空 `#turnCtx` 之前先存下来传出去，
+   * 下游（任务 runner 的静默锚点、cron 的忙判定）靠它区分「用户说的」和「系统发的」。
+   */
+  onTurnFinished?: (turn: Turn, source?: MessageSource) => void;
   /**
    * 定时任务服务（提供 `amicrew_cron` 工具）。
    * 不传则该 Bot **不注册**定时任务工具。
@@ -238,7 +243,7 @@ export class BotRuntime {
   #pendingResolve: (() => void) | undefined;
   #formatSourceLabel: ((botId: string, source: MessageSource) => string | undefined) | undefined;
   #onTurnStarted: ((info: { turnId: string; startedAt: number }) => void) | undefined;
-  #onTurnFinished: ((turn: Turn) => void) | undefined;
+  #onTurnFinished: ((turn: Turn, source?: MessageSource) => void) | undefined;
   /** 当前回合的来源（定时任务工具据此判来源、审计、防递归）。 */
   #turnCtx: CronTurnContext;
   /** 技能变更过 —— 下个回合开始前重载资源（系统提示里的技能清单）。 */
@@ -272,7 +277,7 @@ export class BotRuntime {
     turnCtx: CronTurnContext;
     formatSourceLabel?: (botId: string, source: MessageSource) => string | undefined;
     onTurnStarted?: (info: { turnId: string; startedAt: number }) => void;
-    onTurnFinished?: (turn: Turn) => void;
+    onTurnFinished?: (turn: Turn, source?: MessageSource) => void;
     /** 排队快照推送出口（连续对话的「排队消息」面板用）。 */
     queueFeed?: QueueFeed;
     /** 隐形运行时（不推任何事件）。 */
@@ -616,11 +621,13 @@ export class BotRuntime {
     // 导出当日 txt（记忆原料）。此刻快照已是终态，且早于 #currentInputText 清空。
     // 独立会话（cron）内部自己判掉 —— 后台线的输出不该进原料。
     this.#exportTurnTxt(recorder);
+    // 来源要在清空 #turnCtx 之前存下来 —— 下游靠它判「这一轮是谁说的」。
+    const source = this.#turnCtx.source;
     this.#recorder = undefined;
     this.#turnCtx.source = undefined;
     this.#currentInputText = undefined;
     try {
-      this.#onTurnFinished?.(recorder.snapshot());
+      this.#onTurnFinished?.(recorder.snapshot(), source);
     } catch {
       // 回写状态失败不应影响回合结果
     }

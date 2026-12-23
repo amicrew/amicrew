@@ -364,15 +364,19 @@ async function serve(args: ServeArgs): Promise<void> {
   // 但记账是同一份 —— 一条任务跑在哪边就归哪边那个清单管。
   runtimePool.addOnCronTurnFinished((turn) => cronService.onTurnFinished(turn));
   // 回合结束 → 记静默锚点 + 兜底推进任务状态（+ runner 收敛）
-  runtimePool.addOnTurnFinished((turn) => taskRunner.onTurnFinished(turn));
+  runtimePool.addOnTurnFinished((turn, source) => taskRunner.onTurnFinished(turn, source));
   // ── 定时任务：忙时退避的「忙」从哪来 ─────────────────────────────
   //
   // 只用主会话回合结束时刻（`addOnTurnFinished` 的清单）：用户活动 = 主会话；
   // 独立会话的回合由 cron 自己跑，算进来会自己堵自己。
+  // 且只认 user / channel 来源 —— 任务 runner 跑的那一轮、重启通知都不算用户活动，
+  // 否则定时任务会被刚跑过的任务挡住。
   // 启动后为空 = 视为早已空闲（`?? 0`）。
   const lastTurnEndAt = new Map<string, number>();
-  runtimePool.addOnTurnFinished((turn) => {
-    lastTurnEndAt.set(turn.botId, Date.now());
+  runtimePool.addOnTurnFinished((turn, source) => {
+    if (source?.kind === "user" || source?.kind === "channel") {
+      lastTurnEndAt.set(turn.botId, Date.now());
+    }
   });
   const cronScheduler = new CronScheduler({
     service: cronService,

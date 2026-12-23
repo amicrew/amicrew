@@ -162,9 +162,9 @@ test("回合结束：记静默锚点 + 兜底标 done；失败则标 failed", as
     const fail = ctx.tasks.create("amy", { description: "会失败的" });
 
     ctx.tasks.markRunning("amy", ok.id);
-    ctx.runner.onTurnFinished(turnOf("amy", "completed"));
+    ctx.runner.onTurnFinished(turnOf("amy", "completed"), { kind: "user" });
     assert.equal(ctx.tasks.get("amy", ok.id)?.status, "done");
-    assert.ok(ctx.tasks.state("amy").lastTurnEndAt);
+    assert.ok(ctx.tasks.state("amy").lastTurnEndAt, "用户回合结束 → 记锚点");
 
     ctx.tasks.markRunning("amy", fail.id);
     ctx.runner.onTurnFinished(turnOf("amy", "failed", "模型报错"));
@@ -211,7 +211,7 @@ test("Bot 正忙时不 reconcile（长任务不能被打断）", async () => {
   });
 });
 
-test("闸门：上一回合是任务 prompt → 不等 10 分钟，接着干下一条", async () => {
+test("闸门：任务回合结束不刷新锚点 → 不等 10 分钟，接着干下一条", async () => {
   await withTempHome(async () => {
     const ctx = makeCtx();
     const first = ctx.tasks.create("amy", { description: "第一条" });
@@ -224,11 +224,15 @@ test("闸门：上一回合是任务 prompt → 不等 10 分钟，接着干下�
     assert.equal(v1.allow, true);
     assert.match(v1.prompt!, /第一条/);
 
-    // 回合结束（Bot 按提示词自己标了 done，所以此刻队列里没有 running）
+    // 回合结束（任务来源，不刷新锚点）
     ctx.tasks.reportStatus("amy", first.id, "done", "已完成");
-    ctx.runner.onTurnFinished(turnOf("amy", "completed"));
+    ctx.runner.onTurnFinished(turnOf("amy", "completed"), {
+      kind: "cron",
+      taskId: "cron_taskrunner_amy",
+      taskName: "任务",
+    });
 
-    // 下个 tick 只隔了几十秒 —— 上一回合是任务 prompt，必须放行
+    // 下个 tick 只隔了几十秒 —— 锚点没被刷新，必须放行
     const v2 = await ctx.runner.gate(rt);
     assert.equal(v2.allow, true, "任务队列应连着跑，不被 10 分钟静默拦住");
     assert.match(v2.prompt!, /第二条/);
@@ -242,7 +246,7 @@ test("闸门：上一回合是用户消息 → 仍然等 10 分钟静默", async
     const rt = runnerTask(ctx)!;
 
     // 一次用户回合结束（没经过闸门）1 分钟前
-    ctx.runner.onTurnFinished(turnOf("amy", "completed"));
+    ctx.runner.onTurnFinished(turnOf("amy", "completed"), { kind: "user" });
     ctx.tasks.patchState("amy", { lastTurnEndAt: Date.now() - 60_000 });
 
     const verdict = await ctx.runner.gate(rt);
@@ -307,8 +311,41 @@ test("立即执行：跳过静默期直接放行；Bot 忙时不插队", async (
   });
 });
 
-function turnOf(botId: string, status: Turn["status"], error?: string): Turn {
-  const source: MessageSource = { kind: "cron", taskId: "cron_taskrunner_amy", taskName: "任务" };
+test("回合结束：任务/定时来源的回合不刷新静默锚点（不自罚静默窗）", async () => {
+  await withTempHome(async () => {
+    const ctx = makeCtx();
+    const t = ctx.tasks.create("amy", { description: "自己跑的" });
+    // 锚点先设在很久以前（静默期已过）
+    const old = Date.now() - SILENCE_MS - 60_000;
+    ctx.tasks.patchState("amy", { lastTurnEndAt: old });
+
+    ctx.tasks.markRunning("amy", t.id);
+    ctx.runner.onTurnFinished(turnOf("amy", "completed"), {
+      kind: "cron",
+      taskId: "cron_taskrunner_amy",
+      taskName: "任务",
+    });
+    assert.equal(
+      ctx.tasks.state("amy").lastTurnEndAt,
+      old,
+      "任务回合不该把锚点刷成现在（否则下个 tick 会被静默期拦住）",
+    );
+
+    // 重启通知 / 派发回投等其它系统来源同理
+    ctx.runner.onTurnFinished(turnOf("amy", "completed"), {
+      kind: "restart",
+      reason: "selfupdate",
+    });
+    assert.equal(ctx.tasks.state("amy").lastTurnEndAt, old);
+  });
+});
+
+function turnOf(
+  botId: string,
+  status: Turn["status"],
+  error?: string,
+  source?: MessageSource,
+): Turn {
   void source;
   return {
     id: "turn_1",
