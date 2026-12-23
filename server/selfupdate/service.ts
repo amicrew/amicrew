@@ -27,6 +27,7 @@ import {
   changedFilesSince,
   currentBranch,
   deleteBranch,
+  detectReleaseBranch,
   dirtyFiles,
   headCommit,
   isDirty,
@@ -75,7 +76,7 @@ export type SelfUpdateServiceOptions = {
   bots: BotRegistry;
   /** 仓库根（默认按模块位置反推） */
   cwd?: string;
-  /** 发布分支（默认 master，可用 AMICREW_RELEASE_BRANCH 覆盖） */
+  /** 发布分支（缺省自动识别 main / master，可用 AMICREW_RELEASE_BRANCH 覆盖） */
   releaseBranch?: string;
   /** 跑验证闸门（测试注入假实现） */
   gate?: (opts: GateOptions) => Promise<GateResult>;
@@ -148,8 +149,12 @@ export class SelfUpdateService {
   constructor(opts: SelfUpdateServiceOptions) {
     this.#bots = opts.bots;
     this.#cwd = opts.cwd ?? repoRoot();
+    // 发布分支：显式传入 > 环境变量 > 自动识别（main / master）。
+    // 不自动识别的话，仓库默认分支叫 main 时自更新会在合并那一步永远失败。
     this.#releaseBranch =
-      opts.releaseBranch ?? process.env.AMICREW_RELEASE_BRANCH?.trim() ?? "master";
+      opts.releaseBranch ??
+      process.env.AMICREW_RELEASE_BRANCH?.trim() ??
+      detectReleaseBranch(this.#cwd);
     this.#gate = opts.gate ?? runGate;
     this.#waitIdle = opts.waitIdle;
     this.#requestShutdown = opts.requestShutdown;

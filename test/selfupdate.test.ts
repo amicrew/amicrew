@@ -448,6 +448,29 @@ test("工具：status 只读，不改任何东西", async () => {
   });
 });
 
+test("发布分支自动识别：仓库默认分支叫 main 时也能正常合并", async () => {
+  await withTempHome(async () => {
+    // 默认分支改叫 main（新仓库的常态）—— 不能要求用户手设环境变量。
+    const repo = initRepo();
+    const run = (args: string[]) => spawnSync("git", args, { cwd: repo, encoding: "utf8", windowsHide: true });
+    run(["branch", "-m", "master", "main"]);
+    const bots = new BotRegistry();
+    const primaryBot = bots.ensurePrimary(os.homedir());
+
+    const service = new SelfUpdateService({ bots, cwd: repo, gate: async () => okGate() });
+    assert.equal(service.releaseBranch, "main", "缺省应识别出 main");
+
+    run(["checkout", "-b", "selfupdate/x"]);
+    fs.writeFileSync(path.join(repo, "a.txt"), "v2\n");
+    run(["add", "-A"]);
+    run(["commit", "-m", "change"]);
+
+    const res = await service.requestRestart({ botId: primaryBot.id, reason: "改个 bug" });
+    assert.equal(res.ok, true, res.error);
+    assert.equal(res.branch, "main");
+  });
+});
+
 /** 当前分支名（测试辅助）。 */
 function currentBranchOf(cwd: string): string {
   return spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {

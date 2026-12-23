@@ -42,6 +42,20 @@ export function headCommit(cwd: string): string {
   return res.ok ? res.stdout : "";
 }
 
+/**
+ * 猜发布分支：本地 `main` / `master` 哪个存在就用哪个（`main` 优先）。
+ *
+ * 不能把发布分支硬编码成某一个（老仓库是 master，新的是 main）——
+ * 猜错会让自更新在「合并到发布分支」这一步直接失败。
+ * 两个都没有时回落到当前分支，让报错自己浮上来。
+ */
+export function detectReleaseBranch(cwd: string): string {
+  for (const name of ["main", "master"]) {
+    if (revParse(cwd, `refs/heads/${name}`) !== "") return name;
+  }
+  return currentBranch(cwd) || "main";
+}
+
 /** 工作区是否有未提交改动。 */
 export function isDirty(cwd: string): boolean {
   const res = git(["status", "--porcelain"], cwd);
