@@ -471,8 +471,41 @@ test("发布分支自动识别：仓库默认分支叫 main 时也能正常合�
   });
 });
 
-/** 当前分支名（测试辅助）。 */
-function currentBranchOf(cwd: string): string {
+test("启动宽限期到期后记可用版本：写进构造时的 AMICREW_HOME，不污染真实目录", async () => {
+  // 回归：#scheduleGoodCommitRecord 的定时器在 withTempHome 清理之后才触发，
+  // 惰性读 paths 会回到真实 ~/.amicrew，把可用版本写进生产状态文件。
+  const realHome = process.env.AMICREW_HOME;
+  delete process.env.AMICREW_HOME;
+  const realFile = path.join(os.homedir(), ".amicrew", "state", "last-good-commit.json");
+  const before = fs.existsSync(realFile) ? fs.readFileSync(realFile, "utf8") : null;
+  if (realHome !== undefined) process.env.AMICREW_HOME = realHome;
+  try {
+    const logs: string[] = [];
+    await withTempHome(async () => {
+      const bots = new BotRegistry();
+      bots.ensurePrimary(os.homedir());
+      const repo = initRepo();
+      const service = new SelfUpdateService({
+        bots,
+        cwd: repo,
+        gate: async () => okGate(),
+        releaseBranch: "master",
+        bootGraceMs: 120,
+        // 临时 home 在 onBoot 返回后立刻被清理 —— 定时器会在那之后才触发
+        log: (_level, message) => { logs.push(message); },
+      });
+      assert.equal((await service.onBoot()).action, "normal");
+    });
+    await new Promise((r) => setTimeout(r, 400));
+    assert.ok(logs.some((l) => l.includes("已记录可用版本")), "定时器应已执行");
+    const after = fs.existsSync(realFile) ? fs.readFileSync(realFile, "utf8") : null;
+    assert.equal(after, before, "生产 last-good-commit.json 不应被测试改动");
+  } finally {
+    if (realHome !== undefined) process.env.AMICREW_HOME = realHome;
+  }
+});
+
+/** 当前分支名（测试辅助）。 */function currentBranchOf(cwd: string): string {
   return spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
     cwd,
     encoding: "utf8",

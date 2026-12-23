@@ -12,6 +12,7 @@
  * supervisor 在子进程异常退出时 +1，amicrew 在「有意重启」（退出码 75）时清零。
  */
 import fs from "node:fs";
+import path from "node:path";
 import { ensureDir, paths, readJsonFile, writeJsonFile } from "../paths.ts";
 import { now } from "../protocol/ids.ts";
 import type { GoodCommit, PendingRestart, RestartAttempts } from "./types.ts";
@@ -73,8 +74,13 @@ export function readGoodCommit(): GoodCommit | undefined {
   return readJsonFile<GoodCommit>(paths.lastGoodCommitFile);
 }
 
-/** 写上一个可用版本。 */
-export function writeGoodCommit(good: GoodCommit): void {
-  ensureDir(paths.stateDir);
-  writeJsonFile(paths.lastGoodCommitFile, good);
+/**
+ * 写上一个可用版本。
+ *
+ * `stateDir` 可由调用方显式传入：这个写操作常常发生在**定时器**里，
+ * 惰性读 `paths` 会拿到「定时器触发时」的 `AMICREW_HOME`（测试里已恢复成真实目录）。
+ */
+export function writeGoodCommit(good: GoodCommit, stateDir: string = paths.stateDir): void {
+  ensureDir(stateDir);
+  writeJsonFile(path.join(stateDir, "last-good-commit.json"), good);
 }

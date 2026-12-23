@@ -36,6 +36,7 @@ import {
   revParse,
 } from "./git.ts";
 import { repoRoot } from "./repo.ts";
+import { paths } from "../paths.ts";
 import {
   clearPendingRestart,
   readAttempts,
@@ -86,6 +87,8 @@ export type SelfUpdateServiceOptions = {
   requestShutdown?: (code: number) => void;
   /** 回合结束后到退出之间的等待（毫秒，测试用 0 跳过） */
   shutdownGraceMs?: number;
+  /** 启动宽限期（毫秒，测试用小的） */
+  bootGraceMs?: number;
   /** 把通知投进某个 Bot 的会话（启动后注入通知用） */
   deliverNotice?: (botId: string, text: string) => Promise<void> | void;
   log?: (level: "info" | "warn" | "error", message: string) => void;
@@ -145,6 +148,9 @@ export class SelfUpdateService {
   #shutdownGraceMs: number;
   #deliverNotice: ((botId: string, text: string) => Promise<void> | void) | undefined;
   #log: (level: "info" | "warn" | "error", message: string) => void;
+  /** 状态目录：构造时定下（定时器回调里再惰性读 paths 会读到别的 AMICREW_HOME）。 */
+  #stateDir: string;
+  #bootGraceMs: number;
 
   constructor(opts: SelfUpdateServiceOptions) {
     this.#bots = opts.bots;
@@ -159,8 +165,10 @@ export class SelfUpdateService {
     this.#waitIdle = opts.waitIdle;
     this.#requestShutdown = opts.requestShutdown;
     this.#shutdownGraceMs = opts.shutdownGraceMs ?? SHUTDOWN_GRACE_MS;
+    this.#bootGraceMs = opts.bootGraceMs ?? BOOT_GRACE_MS;
     this.#deliverNotice = opts.deliverNotice;
     this.#log = opts.log ?? (() => {});
+    this.#stateDir = paths.stateDir;
   }
 
   get cwd(): string {
@@ -405,9 +413,9 @@ export class SelfUpdateService {
       const branch = currentBranch(this.#cwd);
       const commit = headCommit(this.#cwd);
       if (!branch || !commit) return;
-      writeGoodCommit({ branch, commit, recorded_at: now() });
+      writeGoodCommit({ branch, commit, recorded_at: now() }, this.#stateDir);
       this.#log("info", `[selfupdate] 已记录可用版本 ${branch}@${commit.slice(0, 7)}`);
-    }, BOOT_GRACE_MS);
+    }, this.#bootGraceMs);
   }
 
   /** 生成投给 Amy 的通知正文。 */
