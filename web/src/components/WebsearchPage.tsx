@@ -108,20 +108,20 @@ export function WebsearchPage() {
     }
   }
 
-  function saveProviderForm(p: WebsearchProviderView): void {
+  async function persistProviderForm(p: WebsearchProviderView): Promise<boolean> {
     const d = drafts[p.id];
-    if (!d) return;
+    if (!d) return true;
     const n = Number(d.maxResults);
     if (!Number.isInteger(n) || n < 1 || n > 20) {
       toast("返回条数必须是 1–20 的整数", "error");
-      return;
+      return false;
     }
     const baseUrl = d.baseUrl.trim();
     if (baseUrl !== "" && !/^https?:\/\//i.test(baseUrl)) {
       toast("Base URL 必须以 http:// 或 https:// 开头", "error");
-      return;
+      return false;
     }
-    void save({
+    return save({
       providers: {
         [p.id]: {
           maxResults: n,
@@ -136,6 +136,14 @@ export function WebsearchPage() {
   async function test(p: WebsearchProviderView): Promise<void> {
     setTesting(p.id);
     try {
+      // 测试读的是**已保存**的配置 —— 表单有未保存改动时先自动保存再测（同渠道页）。
+      if (isDirty(p, drafts[p.id])) {
+        const ok = await persistProviderForm(p);
+        if (!ok) {
+          setTestResults((prev) => ({ ...prev, [p.id]: "失败：保存未通过" }));
+          return;
+        }
+      }
       const res = await rpc.websearchTest({ provider: p.id });
       setTestResults((prev) => ({
         ...prev,
@@ -236,7 +244,7 @@ export function WebsearchPage() {
             onToggle={(enabled) => void save({ providers: { [current.id]: { enabled } } })}
             onClearKey={() => void save({ providers: { [current.id]: { apiKey: null } } }, "密钥已清除")}
             onTest={() => void test(current)}
-            onSave={() => saveProviderForm(current)}
+            onSave={() => void persistProviderForm(current)}
           />
         ) : null}
       </div>
