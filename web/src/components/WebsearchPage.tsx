@@ -19,13 +19,13 @@ const BRAND: Record<string, { label: string; color: string; mono: string; blurb:
     label: "DeepSeek Search",
     color: "#4D6BFE",
     mono: "DS",
-    blurb: "关键词搜索，支持 site: / -site: / 引号精确短语；中文好、便宜（$0.75/1000 次）。",
+    blurb: "关键词搜索，中文友好。",
   },
   exa: {
     label: "Exa",
     color: "#1F40ED",
     mono: "Ex",
-    blurb: "语义检索：用自然语言描述需求，找「意思相近」的页面；也能读网页正文。",
+    blurb: "语义检索：用自然语言描述需求。",
   },
 };
 
@@ -163,21 +163,16 @@ export function WebsearchPage() {
   }
 
   const current = config.providers.find((p) => p.id === selected) ?? config.providers[0];
-  const anyUsable = config.providers.some((p) => p.enabled && p.hasKey);
-
   return (
     <>
       <h2>联网搜索</h2>
-      <div className={s.sub}>
-        给所有 Bot 的 <code>amicrew_websearch</code> 工具提供搜索与读网页能力（两家的 key 都在各自官网申请）。
-        当前{anyUsable ? "已可用" : "未配置 —— 工具会提示去配置"}。
-      </div>
+      <div className={s.sub}>给所有 Bot 提供搜索与读网页能力。</div>
 
       <div className={`${s.card} ${s.wsDefault}`}>
         <div className={s.wsDefaultText}>
           <div className={s.wsDefaultTitle}>默认服务商</div>
           <div className={s.hint}>
-            模型不指定服务商时用它；默认这家失败会自动换另一家可用的再试一次。
+            模型不指定服务商时用它，默认服务商失败时会自动换另一家重试。
           </div>
         </div>
         <select
@@ -317,7 +312,7 @@ function ProviderDetail({
               placeholder={p.defaultBaseUrl}
               onChange={(e) => patchDraft({ baseUrl: e.target.value })}
             />
-            <div className={s.hint}>留空 = 官方地址（{p.defaultBaseUrl}）；填了走代理 / 中转。</div>
+            <div className={s.hint}>留空 = 官方地址（{p.defaultBaseUrl}）。</div>
           </div>
         </div>
 
