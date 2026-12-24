@@ -30,11 +30,11 @@ import { SessionIndex } from "../server/storage/index.ts";
 
 /** 替换全局 fetch，记录调用并返回预设响应。测试结束记得还原。 */
 function stubFetch(body: unknown, status = 200): {
-  calls: { url: string; headers: Record<string, string>; body: unknown }[];
+  calls: { url: string; headers: Record<string, string>; body: Record<string, any> }[];
   restore: () => void;
 } {
   const original = globalThis.fetch;
-  const calls: { url: string; headers: Record<string, string>; body: unknown }[] = [];
+  const calls: { url: string; headers: Record<string, string>; body: Record<string, any> }[] = [];
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const headers = (init?.headers ?? {}) as Record<string, string>;
