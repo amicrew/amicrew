@@ -108,6 +108,9 @@ type ToolResult = {
   isError?: boolean;
 };
 
+/** 测试里同步等待的上限（真实值 30s，太长）。 */
+const TEST_SYNC_WAIT_MS = 50;
+
 async function callTool(
   h: Harness,
   params: Record<string, unknown>,
@@ -129,6 +132,7 @@ async function callToolAs(
     service: h.service,
     getCurrentSource: () => source,
     allowManage,
+    syncWaitTimeoutMs: TEST_SYNC_WAIT_MS,
   });
   const exec = tool.execute as unknown as (
     id: string,
@@ -241,9 +245,11 @@ test("工具 prompt：提交目标 bot 的回合（origin=bot，source 带派发
       prompt: "检查构建并给结论",
     });
     assert.equal(res.isError, undefined);
-    const details = res.details as { ok: boolean; dispatchId: string; status: string };
+    const details = res.details as { ok: boolean; dispatchId: string; status: string; note?: string };
     assert.equal(details.ok, true);
-    assert.equal(details.status, "running");
+    assert.equal(details.status, "timeout");
+    // 等不到结果时，提醒主 bot 先回用户一句「已派发」
+    assert.match(details.note ?? "", /已派发/);
 
     assert.equal(h.submitter.calls.length, 1);
     const call = h.submitter.calls[0]!;
@@ -342,14 +348,13 @@ test("派发提交失败：记 failed，不吞异常", async () => {
   });
 });
 
-test("工具 wait=true：同步等到结果后返回 answer", async () => {
+test("工具 prompt：同步等到结果直接返回 answer，且不再回投", async () => {
   await withTempHome(async () => {
     const h = setup({} as Harness);
     const pending = callTool(h, {
       action: "prompt",
       botId: h.workerId,
       prompt: "跑一下",
-      wait: true,
     });
     // 等一拍，让派发先提交
     await new Promise((r) => setTimeout(r, 10));
@@ -359,6 +364,21 @@ test("工具 wait=true：同步等到结果后返回 answer", async () => {
     const details = res.details as { status: string; answer?: string };
     assert.equal(details.status, "completed");
     assert.equal(details.answer, "构建通过，产物 12MB");
+    // 结果已经通过工具返回给调用方 —— 不再回投（只有派发那一次 submit）
+    assert.equal(h.submitter.calls.length, 1);
+  });
+});
+
+test("工具 prompt：同步等待超时 → 转异步，跑完后回投主 bot", async () => {
+  await withTempHome(async () => {
+    const h = setup({} as Harness);
+    const res = await callTool(h, { action: "prompt", botId: h.workerId, prompt: "跑一下" });
+    assert.equal((res.details as { status: string }).status, "timeout");
+    assert.equal(h.submitter.calls.length, 1);
+
+    h.service.onTurnFinished(makeTurn({ id: "turn_1", botId: h.workerId }));
+    assert.equal(h.submitter.calls.length, 2);
+    assert.equal(h.submitter.calls[1]!.input.botId, h.primaryId);
   });
 });
 

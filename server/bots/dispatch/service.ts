@@ -22,12 +22,10 @@ import type { Bot, BotDispatch, MessageSource, Turn } from "../../protocol/types
 import { writePrompt } from "../../prompts/store.ts";
 import { BotDispatchStore } from "./store.ts";
 import {
-  DEFAULT_WAIT_TIMEOUT_MS,
   MAX_ANSWER_LENGTH,
   MAX_BOTS,
   MAX_CONCURRENT_DISPATCHES,
   MAX_PROMPT_LENGTH,
-  MAX_WAIT_TIMEOUT_MS,
   SUMMARY_MAX,
   type ChatResolver,
   type CreateBotInput,
@@ -37,14 +35,13 @@ import {
 
 // 限额常量从 types.ts 转出 —— 调用方（含工具与测试）从 service.ts 一处取即可。
 export {
-  DEFAULT_WAIT_TIMEOUT_MS,
   MAX_ANSWER_LENGTH,
   MAX_BOTS,
   MAX_CONCURRENT_DISPATCHES,
   MAX_PROMPT_LENGTH,
-  MAX_WAIT_TIMEOUT_MS,
   SUMMARY_MAX,
-};
+  SYNC_WAIT_TIMEOUT_MS,
+} from "./types.ts";
 export type { ChatResolver, CreateBotInput, DispatchTurnSubmitter, RuntimeStateView };
 
 export type BotDispatchServiceOptions = {
@@ -87,6 +84,8 @@ export class BotDispatchService {
   #pending: ActiveDispatch[] = [];
   /** 等待结果的调用方（同步等待用）。 */
   #waiters = new Map<string, (d: BotDispatch) => void>();
+  /** 结果已被调用方同步取走的派发（取走就不再回投，避免重复汇报）。 */
+  #consumed = new Set<string>();
 
   constructor(opts: BotDispatchServiceOptions) {
     this.#bots = opts.bots;
@@ -406,7 +405,8 @@ export class BotDispatchService {
   /**
    * 同步等待一次派发结束。
    *
-   * 超时**不改**记录状态 —— 子 Bot 可能还在跑，结果稍后会到（用 result 动作查）。
+   * 等到（含「已终态」/ 竞态兜底）→ 标记该派发**已被取走**，回合结束时不再回投；
+   * 超时不改记录状态 —— 子 Bot 可能还在跑，结果稍后会到（用 result 动作查，且会回投）。
    */
   async waitFor(
     requesterBotId: string,
@@ -417,17 +417,20 @@ export class BotDispatchService {
     if (!current) {
       throw new ProtocolError("NOT_FOUND", `派发记录不存在：${dispatchId}`, { dispatchId });
     }
-    if (isTerminal(current.status)) return { dispatch: current, timedOut: false };
+    if (isTerminal(current.status)) {
+      this.#consumed.add(dispatchId);
+      return { dispatch: current, timedOut: false };
+    }
 
-    const timeout = Math.min(Math.max(timeoutMs, 0), MAX_WAIT_TIMEOUT_MS);
     return await new Promise((resolve) => {
       const timer = setTimeout(() => {
         this.#waiters.delete(dispatchId);
         const latest = this.#store.get(requesterBotId, dispatchId) ?? current;
         resolve({ dispatch: latest, timedOut: true });
-      }, timeout);
+      }, Math.max(timeoutMs, 0));
       this.#waiters.set(dispatchId, (d) => {
         clearTimeout(timer);
+        this.#consumed.add(dispatchId);
         resolve({ dispatch: d, timedOut: false });
       });
       // 竞态：注册等待者之前回合刚好结束 —— 直接结算，别等超时。
@@ -435,6 +438,7 @@ export class BotDispatchService {
       if (latest && isTerminal(latest.status)) {
         clearTimeout(timer);
         this.#waiters.delete(dispatchId);
+        this.#consumed.add(dispatchId);
         resolve({ dispatch: latest, timedOut: false });
       }
     });
@@ -490,6 +494,11 @@ export class BotDispatchService {
 
   /** 回投结果到主 Bot 的会话（主 Bot 醒来核实后向用户汇报）。 */
   #deliverResult(dispatch: BotDispatch): void {
+    // 结果已经通过工具返回值同步交给调用方 —— 不再回投，否则主 Bot 会被唤醒两次。
+    if (this.#consumed.delete(dispatch.id)) {
+      this.#log("info", `派发结果已同步取走，不再回投：${dispatch.id}`);
+      return;
+    }
     const text = formatDispatchResult(dispatch);
     const source: MessageSource = {
       kind: "bot",

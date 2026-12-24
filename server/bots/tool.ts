@@ -20,9 +20,8 @@ import type { BotDispatch, MessageSource } from "../protocol/types.ts";
 import { paths } from "../paths.ts";
 import {
   BotDispatchService,
-  DEFAULT_WAIT_TIMEOUT_MS,
   dispatchStatusLabel,
-  MAX_WAIT_TIMEOUT_MS,
+  SYNC_WAIT_TIMEOUT_MS,
 } from "./dispatch/service.ts";
 
 export type BotToolOptions = {
@@ -36,6 +35,8 @@ export type BotToolOptions = {
    * 只有主 Bot 为 true；缺省按 true 处理（旧调用点语义不变）。
    */
   allowManage?: boolean;
+  /** 同步等待上限（毫秒）；缺省 SYNC_WAIT_TIMEOUT_MS。测试可注入小值。 */
+  syncWaitTimeoutMs?: number;
 };
 
 /** 普通 Bot 可用的动作：看状态 + 派活 + 取结果，没有建 / 改 / 删。 */
@@ -64,15 +65,6 @@ const SHARED_PARAMS = {
   dispatchId: {
     type: "string",
     description: "派发 id（result / abort 必填，prompt 的返回里有）",
-  },
-  wait: {
-    type: "boolean",
-    description:
-      "prompt 时是否同步等结果（默认 false = 立即返回启动回执，结果完成后自动注入本会话）",
-  },
-  timeoutMs: {
-    type: "number",
-    description: `wait 时的最长等待毫秒（默认 ${DEFAULT_WAIT_TIMEOUT_MS}，上限 ${MAX_WAIT_TIMEOUT_MS}）`,
   },
   limit: { type: "number", description: "history 返回条数（默认 5，最大 20）" },
 } as const;
@@ -151,17 +143,15 @@ export function createBotTool(opts: BotToolOptions): ToolDefinition {
     label: "Bot 编排",
     description: allowManage
       ? "管理本 Bot 之外的其它 Bot，并给它们派活：创建 / 修改 / 删除 Bot、查 Bot 工作状态、" +
-        "给指定 Bot 发送一段任务指令（prompt）、取回派发的执行结果。" +
-        "派发是**异步**的：prompt 立刻返回启动回执，子 Bot 跑完后结果会自动注入本会话，" +
-        "届时再据结果向用户汇报（不要把启动回执当成完成）。" +
-        "可用 wait=true 同步等结果（适合短任务）。" +
-        "只能派给别的 Bot，不能派给自己。"
+          "给指定 Bot 发送一段任务指令（prompt）、取回派发的执行结果。" +
+          "prompt 会先同步等最多 30 秒：拿到结果就直接返回（不再回投）；" +
+          "30 秒内没拿到就先告诉用户「已派发，完成后回复」，结果跑完后会自动注入本会话。" +
+          "只能派给别的 Bot，不能派给自己。"
       : "查看其它 Bot 的状态，并给它们派活：列出 / 查看 Bot、查工作状态、" +
-        "给指定 Bot 发送一段任务指令（prompt）、取回派发的执行结果。" +
-        "派发是**异步**的：prompt 立刻返回启动回执，对方跑完后结果会自动注入本会话，" +
-        "届时再据结果向用户汇报（不要把启动回执当成完成）。" +
-        "可用 wait=true 同步等结果（适合短任务）。" +
-        "只能派给别的 Bot，不能派给自己；没有创建 / 修改 / 删除 Bot 的权限。",
+          "给指定 Bot 发送一段任务指令（prompt）、取回派发的执行结果。" +
+          "prompt 会先同步等最多 30 秒：拿到结果就直接返回（不再回投）；" +
+          "30 秒内没拿到就先告诉用户「已派发，完成后回复」，结果跑完后会自动注入本会话。" +
+          "只能派给别的 Bot，不能派给自己；没有创建 / 修改 / 删除 Bot 的权限。",
     promptSnippet: allowManage
       ? "amicrew_bot：创建与管理 Bot、给 Bot 派活并取回结果"
       : "amicrew_bot：查看 Bot 状态、给 Bot 派活并取回结果",
@@ -351,45 +341,36 @@ async function handlePrompt(
 
   const dispatch = await opts.service.dispatch(opts.botId, botId, prompt);
 
-  if (args.wait === true) {
-    const raw = typeof args.timeoutMs === "number" ? args.timeoutMs : DEFAULT_WAIT_TIMEOUT_MS;
-    const { dispatch: done, timedOut } = await opts.service.waitFor(
-      opts.botId,
-      dispatch.id,
-      raw,
-    );
-    if (timedOut) {
-      return {
-        ok: true,
-        dispatchId: dispatch.id,
-        targetBotId: dispatch.targetBotId,
-        status: "timeout",
-        note:
-          "等待超时，子 Bot 可能还在跑。用 result 动作按 dispatchId 取结果，" +
-          "结果完成后也会自动注入本会话。",
-      };
-    }
+  // 先同步等 30 秒：等到就直接返回（结果标记已取走，不再回投）；
+  // 等不到就转异步 —— 先让主 Bot 回用户一句「已派发」，子 Bot 跑完再回投。
+  const syncWait = opts.syncWaitTimeoutMs ?? SYNC_WAIT_TIMEOUT_MS;
+  const { dispatch: done, timedOut } = await opts.service.waitFor(
+    opts.botId,
+    dispatch.id,
+    syncWait,
+  );
+  if (timedOut) {
     return {
       ok: true,
-      dispatchId: done.id,
-      targetBotId: done.targetBotId,
-      targetName: done.targetName,
-      status: done.status,
-      durationMs: done.durationMs,
-      ...(done.answer !== undefined ? { answer: done.answer } : {}),
-      ...(done.error !== undefined ? { error: done.error } : {}),
+      dispatchId: dispatch.id,
+      targetBotId: dispatch.targetBotId,
+      targetName: dispatch.targetName,
+      status: "timeout",
+      note:
+        `已派发出去，${Math.round(syncWait / 1000)} 秒内还没跑完。` +
+        "请立刻简短回复用户「已派发给 X，等它跑完我再汇报」（不要编结果），然后结束本回合；" +
+        "子 Bot 跑完后结果会自动注入本会话，届时再向用户汇报。",
     };
   }
-
   return {
     ok: true,
-    dispatchId: dispatch.id,
-    targetBotId: dispatch.targetBotId,
-    targetName: dispatch.targetName,
-    status: dispatch.status,
-    note:
-      "已派发。这只是启动回执，不是完成证据；子 Bot 跑完后结果会自动注入本会话，" +
-      "届时再据结果向用户汇报。",
+    dispatchId: done.id,
+    targetBotId: done.targetBotId,
+    targetName: done.targetName,
+    status: done.status,
+    durationMs: done.durationMs,
+    ...(done.answer !== undefined ? { answer: done.answer } : {}),
+    ...(done.error !== undefined ? { error: done.error } : {}),
   };
 }
 

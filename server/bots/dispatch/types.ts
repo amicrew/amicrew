@@ -52,6 +52,5 @@ export const MAX_PROMPT_LENGTH = 8000;
 export const MAX_ANSWER_LENGTH = 8000;
 /** 摘要长度。 */
 export const SUMMARY_MAX = 200;
-/** 同步等待的默认超时与上限（毫秒）。 */
-export const DEFAULT_WAIT_TIMEOUT_MS = 120_000;
-export const MAX_WAIT_TIMEOUT_MS = 600_000;
+/** 同步等待上限（毫秒）：工具最多阻塞这么久，没拿到就转异步回投。 */
+export const SYNC_WAIT_TIMEOUT_MS = 30_000;
