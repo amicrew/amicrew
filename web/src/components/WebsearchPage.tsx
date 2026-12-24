@@ -6,6 +6,7 @@
  *   - deepseek：关键词搜索（支持 site: / -site: / 引号短语）
  *   - exa     ：语义检索（自然语言描述需求）
  *
+ * 布局照抄渠道页：左列服务商列表 + 右侧详细配置；顶部一行选默认服务商。
  * 密钥永不回显：后端只下发 `hasKey`；输入框留空保存 = 保留原 key，要清空点「清除」。
  */
 import { useEffect, useState } from "react";
@@ -14,14 +15,19 @@ import { useApp } from "../state/store";
 import s from "./config.module.css";
 import ui from "./chat.module.css";
 
-const LABEL: Record<string, string> = {
-  deepseek: "DeepSeek Search",
-  exa: "Exa",
-};
-
-const BLURB: Record<string, string> = {
-  deepseek: "关键词搜索，支持 site: / -site: / 引号精确短语；中文好、便宜（$0.75/1000 次）。",
-  exa: "语义检索：用自然语言描述需求，找「意思相近」的页面；也能读网页正文。",
+const BRAND: Record<string, { label: string; color: string; mono: string; blurb: string }> = {
+  deepseek: {
+    label: "DeepSeek Search",
+    color: "#4D6BFE",
+    mono: "DS",
+    blurb: "关键词搜索，支持 site: / -site: / 引号精确短语；中文好、便宜（$0.75/1000 次）。",
+  },
+  exa: {
+    label: "Exa",
+    color: "#1F40ED",
+    mono: "Ex",
+    blurb: "语义检索：用自然语言描述需求，找「意思相近」的页面；也能读网页正文。",
+  },
 };
 
 type Draft = { apiKey: string; baseUrl: string; maxResults: string };
@@ -30,10 +36,27 @@ function emptyDraft(p: WebsearchProviderView): Draft {
   return { apiKey: "", baseUrl: p.baseUrl, maxResults: String(p.maxResults) };
 }
 
+function isDirty(p: WebsearchProviderView, d?: Draft): boolean {
+  if (!d) return false;
+  const base = emptyDraft(p);
+  return d.apiKey !== base.apiKey || d.baseUrl !== base.baseUrl || d.maxResults !== base.maxResults;
+}
+
+function statusText(p: WebsearchProviderView): string {
+  if (!p.enabled) return "未启用";
+  return p.hasKey ? "已配置" : "缺密钥";
+}
+
+function dotClass(p: WebsearchProviderView) {
+  if (!p.enabled) return s.dotOff;
+  return p.hasKey ? s.dotOn : s.dotWarn;
+}
+
 export function WebsearchPage() {
   const { toast } = useApp();
   const [config, setConfig] = useState<WebsearchConfig>();
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [selected, setSelected] = useState<string>("");
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState<string | undefined>();
   const [testResults, setTestResults] = useState<Record<string, string>>({});
@@ -48,6 +71,7 @@ export function WebsearchPage() {
         const next: Record<string, Draft> = {};
         for (const p of res.config.providers) next[p.id] = emptyDraft(p);
         setDrafts(next);
+        setSelected((cur) => cur || res.config.providers[0]?.id || "");
       })
       .catch((err) => {
         toast(`读取失败：${err instanceof Error ? err.message : String(err)}`, "error");
@@ -57,20 +81,29 @@ export function WebsearchPage() {
     };
   }, [toast]);
 
-  const patchDraft = (id: string, patch: Partial<Draft>) =>
-    setDrafts((prev) => ({ ...prev, [id]: { ...(prev[id] ?? { apiKey: "", baseUrl: "", maxResults: "5" }), ...patch } }));
+  function applyConfig(next: WebsearchConfig): void {
+    setConfig(next);
+    const draftsNext: Record<string, Draft> = {};
+    for (const p of next.providers) draftsNext[p.id] = emptyDraft(p);
+    setDrafts(draftsNext);
+  }
 
-  async function save(patch: WebsearchPatch): Promise<void> {
+  const patchDraft = (id: string, patch: Partial<Draft>) =>
+    setDrafts((prev) => ({
+      ...prev,
+      [id]: { ...(prev[id] ?? { apiKey: "", baseUrl: "", maxResults: "5" }), ...patch },
+    }));
+
+  async function save(patch: WebsearchPatch, okMsg = "已保存，下次调用工具生效"): Promise<boolean> {
     setSaving(true);
     try {
       const res = await rpc.websearchUpdate(patch);
-      setConfig(res.config);
-      const next: Record<string, Draft> = {};
-      for (const p of res.config.providers) next[p.id] = emptyDraft(p);
-      setDrafts(next);
-      toast("已保存，下次调用工具生效");
+      applyConfig(res.config);
+      toast(okMsg);
+      return true;
     } catch (err) {
       toast(`保存失败：${err instanceof Error ? err.message : String(err)}`, "error");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -130,6 +163,7 @@ export function WebsearchPage() {
     );
   }
 
+  const current = config.providers.find((p) => p.id === selected) ?? config.providers[0];
   const anyUsable = config.providers.some((p) => p.enabled && p.hasKey);
 
   return (
@@ -140,7 +174,7 @@ export function WebsearchPage() {
         当前{anyUsable ? "已可用" : "未配置 —— 工具会提示去配置"}。
       </div>
 
-      <div className={`${s.card} ${s.cardSec} ${s.pad}`}>
+      <div className={`${s.card} ${s.pad}`}>
         <div className={s.frow}>
           <label>默认服务商</label>
           <div className={s.fld}>
@@ -154,7 +188,7 @@ export function WebsearchPage() {
               <option value="">自动（第一个可用的）</option>
               {config.providers.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {LABEL[p.id] ?? p.id}
+                  {BRAND[p.id]?.label ?? p.id}
                 </option>
               ))}
             </select>
@@ -165,113 +199,175 @@ export function WebsearchPage() {
         </div>
       </div>
 
-      {config.providers.map((p) => {
-        const d = drafts[p.id] ?? emptyDraft(p);
-        const result = testResults[p.id];
-        return (
-          <div className={`${s.card} ${s.cardSec}`} key={p.id}>
-            <div className={s.sech}>
-              <h3>{LABEL[p.id] ?? p.id}</h3>
-              <div className={s.sp} />
-              <label className={s.check}>
-                <input
-                  type="checkbox"
-                  checked={p.enabled}
-                  disabled={saving}
-                  onChange={(e) => void save({ providers: { [p.id]: { enabled: e.target.checked } } })}
-                />
-                {p.enabled ? "已启用" : "未启用"}
-              </label>
-            </div>
-            <div className={s.pad}>
-              <div className={s.frow}>
-                <label>说明</label>
-                <div className={s.fld}>
-                  <div className={s.hint}>{BLURB[p.id]}</div>
-                </div>
-              </div>
-
-              <div className={s.frow}>
-                <label>API Key</label>
-                <div className={s.fld}>
-                  <input
-                    type="password"
-                    value={d.apiKey}
-                    placeholder={p.hasKey ? "已配置（留空则不修改）" : "••••••••"}
-                    onChange={(e) => patchDraft(p.id, { apiKey: e.target.value })}
-                  />
-                  <div className={s.hint}>
-                    {p.hasKey ? "已保存密钥（不会回显）。" : "尚未配置密钥。"}
-                    {p.hasKey ? (
-                      <>
-                        {" "}
-                        <button
-                          type="button"
-                          className={s.btn}
-                          disabled={saving}
-                          onClick={() => void save({ providers: { [p.id]: { apiKey: null } } })}
-                        >
-                          清除密钥
-                        </button>
-                      </>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-
-              <div className={s.frow}>
-                <label>Base URL</label>
-                <div className={s.fld}>
-                  <input
-                    type="text"
-                    value={d.baseUrl}
-                    placeholder={p.defaultBaseUrl}
-                    onChange={(e) => patchDraft(p.id, { baseUrl: e.target.value })}
-                  />
-                  <div className={s.hint}>留空 = 官方地址（{p.defaultBaseUrl}）；填了走代理 / 中转。</div>
-                </div>
-              </div>
-
-              <div className={s.frow}>
-                <label>返回条数</label>
-                <div className={s.fld}>
-                  <div className={s.numRow}>
-                    <input
-                      type="number"
-                      min={1}
-                      max={20}
-                      value={d.maxResults}
-                      onChange={(e) => patchDraft(p.id, { maxResults: e.target.value })}
-                    />
-                    <span className={s.unit}>条</span>
-                  </div>
-                  <div className={s.hint}>默认返回多少条结果（1–20）。</div>
-                </div>
-              </div>
-
-              <div className={s.actions}>
-                <button
-                  className={ui.btn}
-                  type="button"
-                  disabled={testing === p.id || saving}
-                  onClick={() => void test(p)}
+      <div className={s.chWrap}>
+        {/* 左：服务商列表 */}
+        <nav className={s.chList} aria-label="服务商列表">
+          {config.providers.map((p) => {
+            const b = BRAND[p.id] ?? { label: p.id, color: "#8a8f98", mono: p.id.slice(0, 2) };
+            return (
+              <button
+                key={p.id}
+                type="button"
+                className={`${s.chItem} ${p.id === current?.id ? s.chItemOn : ""}`}
+                onClick={() => setSelected(p.id)}
+              >
+                <span
+                  className={s.chLogo}
+                  style={{ background: `${b.color}22`, color: b.color }}
+                  aria-hidden="true"
                 >
-                  {testing === p.id ? "测试中…" : "测试"}
-                </button>
-                <button
-                  className={`${ui.btn} ${ui.btnPri}`}
-                  type="button"
-                  disabled={saving}
-                  onClick={() => saveProviderForm(p)}
-                >
-                  保存
-                </button>
-                {result ? <span className={s.hint}>{result}</span> : null}
-              </div>
+                  <span className={s.chMono}>{b.mono}</span>
+                </span>
+                <span className={s.chItemText}>
+                  <span className={s.chItemName}>{b.label}</span>
+                  <span className={s.chItemState}>
+                    <span className={`${s.dot} ${dotClass(p)}`} />
+                    {statusText(p)}
+                  </span>
+                </span>
+                {isDirty(p, drafts[p.id]) ? <span className={s.chDirty} title="有未保存的修改" /> : null}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* 右：当前服务商的详细配置 */}
+        {current ? (
+          <ProviderDetail
+            p={current}
+            draft={drafts[current.id] ?? emptyDraft(current)}
+            saving={saving}
+            testing={testing === current.id}
+            testResult={testResults[current.id]}
+            patchDraft={(patch) => patchDraft(current.id, patch)}
+            onToggle={(enabled) => void save({ providers: { [current.id]: { enabled } } })}
+            onClearKey={() => void save({ providers: { [current.id]: { apiKey: null } } }, "密钥已清除")}
+            onTest={() => void test(current)}
+            onSave={() => saveProviderForm(current)}
+          />
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+/** 右侧详情：表单 + 吸底操作条（与渠道页同一套样式）。 */
+function ProviderDetail({
+  p,
+  draft,
+  saving,
+  testing,
+  testResult,
+  patchDraft,
+  onToggle,
+  onClearKey,
+  onTest,
+  onSave,
+}: {
+  p: WebsearchProviderView;
+  draft: Draft;
+  saving: boolean;
+  testing: boolean;
+  testResult?: string;
+  patchDraft: (patch: Partial<Draft>) => void;
+  onToggle: (enabled: boolean) => void;
+  onClearKey: () => void;
+  onTest: () => void;
+  onSave: () => void;
+}) {
+  const b = BRAND[p.id] ?? { label: p.id, color: "#8a8f98", mono: p.id.slice(0, 2), blurb: "" };
+
+  return (
+    <section className={s.chDetail}>
+      <div className={`${s.card} ${s.pad}`}>
+        <div className={s.platHead}>
+          <div>
+            <div className={s.platTitle}>{b.label}</div>
+            <div className={s.hint}>{b.blurb}</div>
+          </div>
+        </div>
+
+        <div className={s.frow}>
+          <label>API Key</label>
+          <div className={s.fld}>
+            <input
+              type="password"
+              value={draft.apiKey}
+              placeholder={p.hasKey ? "已配置（留空则不修改）" : "••••••••"}
+              onChange={(e) => patchDraft({ apiKey: e.target.value })}
+            />
+            <div className={s.hint}>
+              {p.hasKey ? "已保存密钥（不会回显）。" : "尚未配置密钥。"}
+              {p.hasKey ? (
+                <>
+                  {" "}
+                  <button type="button" className={s.btn} disabled={saving} onClick={onClearKey}>
+                    清除密钥
+                  </button>
+                </>
+              ) : null}
             </div>
           </div>
-        );
-      })}
-    </>
+        </div>
+
+        <div className={s.frow}>
+          <label>Base URL</label>
+          <div className={s.fld}>
+            <input
+              type="text"
+              value={draft.baseUrl}
+              placeholder={p.defaultBaseUrl}
+              onChange={(e) => patchDraft({ baseUrl: e.target.value })}
+            />
+            <div className={s.hint}>留空 = 官方地址（{p.defaultBaseUrl}）；填了走代理 / 中转。</div>
+          </div>
+        </div>
+
+        <div className={s.frow}>
+          <label>返回条数</label>
+          <div className={s.fld}>
+            <div className={s.numRow}>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={draft.maxResults}
+                onChange={(e) => patchDraft({ maxResults: e.target.value })}
+              />
+              <span className={s.unit}>条</span>
+            </div>
+            <div className={s.hint}>默认返回多少条结果（1–20）。</div>
+          </div>
+        </div>
+
+        <div className={s.frow}>
+          <label>启用</label>
+          <div className={s.fld}>
+            <label className={s.check}>
+              <input
+                type="checkbox"
+                checked={p.enabled}
+                disabled={saving}
+                onChange={(e) => onToggle(e.target.checked)}
+              />
+              <span>启用 {b.label}</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div className={s.chFoot}>
+        <span className={s.chFootInfo}>
+          状态：{statusText(p)}
+          {testResult ? ` ｜ ${testResult}` : ""}
+        </span>
+        <button className={`${ui.btn} ${ui.btnPri}`} type="button" onClick={onTest} disabled={testing || saving}>
+          {testing ? "测试中…" : "测试"}
+        </button>
+        <button className={ui.btn} type="button" onClick={onSave} disabled={saving}>
+          {saving ? "保存中…" : "保存"}
+        </button>
+      </div>
+    </section>
   );
 }
