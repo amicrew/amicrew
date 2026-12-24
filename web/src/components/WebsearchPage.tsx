@@ -13,7 +13,6 @@ import { useEffect, useState } from "react";
 import { rpc, type WebsearchConfig, type WebsearchPatch, type WebsearchProviderView } from "../lib/rpc";
 import { useApp } from "../state/store";
 import s from "./config.module.css";
-import ui from "./chat.module.css";
 
 const BRAND: Record<string, { label: string; color: string; mono: string; blurb: string }> = {
   deepseek: {
@@ -174,29 +173,28 @@ export function WebsearchPage() {
         当前{anyUsable ? "已可用" : "未配置 —— 工具会提示去配置"}。
       </div>
 
-      <div className={`${s.card} ${s.pad}`}>
-        <div className={s.frow}>
-          <label>默认服务商</label>
-          <div className={s.fld}>
-            <select
-              value={config.defaultProvider}
-              disabled={saving}
-              onChange={(e) =>
-                void save({ defaultProvider: e.target.value as WebsearchConfig["defaultProvider"] })
-              }
-            >
-              <option value="">自动（第一个可用的）</option>
-              {config.providers.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {BRAND[p.id]?.label ?? p.id}
-                </option>
-              ))}
-            </select>
-            <div className={s.hint}>
-              模型不指定服务商时用它；默认这家失败时会自动换另一家可用的再试一次。
-            </div>
+      <div className={`${s.card} ${s.wsDefault}`}>
+        <div className={s.wsDefaultText}>
+          <div className={s.wsDefaultTitle}>默认服务商</div>
+          <div className={s.hint}>
+            模型不指定服务商时用它；默认这家失败会自动换另一家可用的再试一次。
           </div>
         </div>
+        <select
+          className={s.wsDefaultSel}
+          value={config.defaultProvider}
+          disabled={saving}
+          onChange={(e) =>
+            void save({ defaultProvider: e.target.value as WebsearchConfig["defaultProvider"] })
+          }
+        >
+          <option value="">自动（第一个可用的）</option>
+          {config.providers.map((p) => (
+            <option key={p.id} value={p.id}>
+              {BRAND[p.id]?.label ?? p.id}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className={s.chWrap}>
@@ -361,10 +359,10 @@ function ProviderDetail({
           状态：{statusText(p)}
           {testResult ? ` ｜ ${testResult}` : ""}
         </span>
-        <button className={`${ui.btn} ${ui.btnPri}`} type="button" onClick={onTest} disabled={testing || saving}>
+        <button className={s.btn} type="button" onClick={onTest} disabled={testing || saving}>
           {testing ? "测试中…" : "测试"}
         </button>
-        <button className={ui.btn} type="button" onClick={onSave} disabled={saving}>
+        <button className={s.primary} type="button" onClick={onSave} disabled={saving}>
           {saving ? "保存中…" : "保存"}
         </button>
       </div>
