@@ -153,11 +153,7 @@ pi 原生提示词只留 tools / rules / skills：`preamble` 换成 amicrew 开�
 
 ## Bot 派发
 
-主 Bot 用 `amicrew_bot` 给其它 Bot 派任务；记录 append-only（`bots/<发起方>/bot_dispatches.jsonl`）。
-`prompt` 先同步等最多 30 秒（`SYNC_WAIT_TIMEOUT_MS`）：
-- 拿到结果 → 直接作为工具返回值交给主 Bot，**不再回投**（避免同一份结果交付两次、主 Bot 回两遍）；
-- 30 秒内没拿到 → 返回 `status: timeout` 并提示主 Bot 先说「已派发，完成后我再汇报」，结果跑完后回投派发方会话。
-
+主 Bot 用 `amicrew_bot` 给其它 Bot 派任务：先同步等 30s，拿到就不回投；记录 append-only（`bots/<发起方>/bot_dispatches.jsonl`）。
 启动回执 ≠ 完成。
 
 ## 自更新
