@@ -35,6 +35,8 @@ import { TurnRecorder, type TurnContext } from "./eventAdapter.ts";
 import { appendTurn } from "../memory/export.ts";
 import type { MemoryService } from "../memory/service.ts";
 import { createMemoryTool } from "../memory/tool.ts";
+import { createWebsearchTool } from "../websearch/tool.ts";
+import type { WebsearchService } from "../websearch/service.ts";
 import type { PendingItem, QueueFeed } from "./queueFeed.ts";
 import { reconcilePendingSteer } from "./queueFeed.ts";
 import { createAmiCrewExtension } from "./extensions.ts";
@@ -171,6 +173,14 @@ export type BotRuntimeOptions = {
    * 记忆是每个 Bot 自己的事实底座，不分主 / 普通。
    */
   memory?: MemoryService;
+  /**
+   * 联网搜索服务（提供 `amicrew_websearch` 工具）。
+   *
+   * 不传则任何 Bot 都不注册；传了则**每个 Bot 都注册**。
+   * 没配置可用服务商时工具仍在、调用会报错并指路（不在建会话时判 ——
+   * 用户在配置页改了之后，已存在的 runtime 不会重建，那会让「刚改完却不能用」）。
+   */
+  websearch?: WebsearchService;
 };
 
 /**
@@ -459,6 +469,11 @@ export class BotRuntime {
     // 长期记忆：**每个 bot** 都注册（日常 append / 读取都走它）。
     if (opts.memory) {
       customTools.push(createMemoryTool({ botId: bot.id, service: opts.memory }));
+    }
+
+    // 联网搜索：**每个 bot** 都注册（服务商 / key 在每次调用时现读配置）。
+    if (opts.websearch) {
+      customTools.push(createWebsearchTool({ service: opts.websearch }));
     }
 
     const { session } = await createAgentSession({

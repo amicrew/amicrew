@@ -98,6 +98,16 @@ import {
   loadShapingConfig,
   saveShapingConfig,
 } from "../runtime/shaping.ts";
+import {
+  WEBSEARCH_PROVIDERS,
+  WebsearchConfigError,
+  loadWebsearchConfig,
+  saveWebsearchConfig,
+  type WebsearchConfig,
+  type WebsearchProviderId,
+} from "../websearch/config.ts";
+import { WebsearchService } from "../websearch/service.ts";
+import { DEFAULT_BASE_URL } from "../websearch/providers.ts";
 
 export const PROTOCOL_API_VERSION = PROTOCOL_VERSION;
 
@@ -154,6 +164,8 @@ export type RpcDeps = {
   mcp?: McpService;
   /** MCP 市场（ModelScope）—— 搜索 / 取启动配置 / 安装 / 卸载。 */
   mcpMarket?: McpMarket;
+  /** 联网搜索服务（缺省时 RPC 自己建一个，读同一份文件）。 */
+  websearch?: WebsearchService;
 };
 
 export function createRegistry(deps: RpcDeps): RpcRegistry {
@@ -733,8 +745,69 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     }
   });
 
-  registry.register("model.list", async () => {
-    const { models } = await listModels();
+  // ── 联网搜索（全局一份，`~/.amicrew/websearch.json`）─────────────
+
+  /** RPC 视图：**永不带 apiKey**（只给 hasKey）。 */
+  const websearchView = (cfg: WebsearchConfig) => ({
+    defaultProvider: cfg.defaultProvider,
+    providers: WEBSEARCH_PROVIDERS.map((id) => {
+      const p = cfg.providers[id];
+      return {
+        id,
+        enabled: p.enabled,
+        hasKey: p.apiKey.trim() !== "",
+        baseUrl: p.baseUrl,
+        defaultBaseUrl: DEFAULT_BASE_URL[id],
+        maxResults: p.maxResults,
+      };
+    }),
+  });
+
+  const websearchSvc = () => deps.websearch ?? new WebsearchService();
+
+  registry.register("websearch.get", () => ({ config: websearchView(loadWebsearchConfig()) }));
+
+  registry.register("websearch.update", (params) => {
+    const patch = optionalRecord(params, "patch");
+    if (!patch) {
+      throw new ProtocolError("INVALID_ARGUMENT", "Missing parameter: patch", { field: "patch" });
+    }
+    try {
+      return { config: websearchView(saveWebsearchConfig(patch)) };
+    } catch (err) {
+      throw new ProtocolError(
+        "INVALID_ARGUMENT",
+        err instanceof WebsearchConfigError || err instanceof Error ? err.message : String(err),
+        { field: "patch" },
+      );
+    }
+  });
+
+  registry.register("websearch.test", async (params) => {
+    const query = optionalString(params, "query")?.trim() || "amicrew";
+    const provider = optionalString(params, "provider");
+    try {
+      const out = await websearchSvc().search(query, {
+        count: 3,
+        ...(provider ? { provider } : {}),
+      });
+      return {
+        ok: true,
+        provider: out.provider as WebsearchProviderId,
+        resultCount: out.results.length,
+        sample: out.results[0]
+          ? { title: out.results[0].title, url: out.results[0].url }
+          : undefined,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  });
+
+  registry.register("model.list", async () => {    const { models } = await listModels();
     return {
       models: models.map((m) => ({
         id: m.id,

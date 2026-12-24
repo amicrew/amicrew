@@ -15,6 +15,7 @@ import { McpPage } from "./McpPage";
 import { MemoryPage } from "./MemoryPage";
 import { TasksPage } from "./TasksPage";
 import { ShapingPage } from "./ShapingPage";
+import { WebsearchPage } from "./WebsearchPage";
 import { ModelsPage } from "./ModelsPage";
 import { Icon, type IconName } from "./Icon";
 import { AvatarPicker } from "./avatars";
@@ -36,6 +37,7 @@ type NavItem = { id: string; label: string; icon: IconName; available: boolean; 
  */
 const GLOBAL_NAV: NavItem[] = [
   { id: "models", label: "模型", icon: "cube", available: true, group: "能力" },
+  { id: "websearch", label: "联网搜索", icon: "search", available: true, group: "能力" },
   { id: "skills", label: "技能", icon: "sparkle", available: true, group: "能力" },
   { id: "mcp", label: "MCP", icon: "hub", available: true, group: "能力" },
   { id: "sys", label: "系统提示词", icon: "text", available: true, group: "系统" },
@@ -221,6 +223,9 @@ export function ConfigOverlay() {
             {overlay.kind === "global" && overlay.section === "shaping" ? (
               <ShapingPage />
             ) : null}
+            {overlay.kind === "global" && overlay.section === "websearch" ? (
+              <WebsearchPage />
+            ) : null}
             {overlay.kind === "bot" && overlay.section === "prompt" && bot ? (
               <PromptPage
                 scope="bot"
@@ -238,7 +243,7 @@ export function ConfigOverlay() {
             {overlay.kind === "bot" && overlay.section === "tasks" && bot ? (
               <TasksPage botId={bot.id} />
             ) : null}
-            {!["models", "sys", "user", "shaping", "prompt", "memory", "skills", "mcp"].includes(
+            {!["models", "sys", "user", "shaping", "websearch", "prompt", "memory", "skills", "mcp"].includes(
               overlay.section,
             ) &&
             !(overlay.kind === "bot" && ["base", "channels", "crons", "tasks"].includes(overlay.section)) ? (

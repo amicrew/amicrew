@@ -36,3 +36,9 @@ Bot 级白名单 `bot.mcpIds` 只管「从全局继承哪些」：空数组 = �
 **托管型（Hosted）装不了** —— 需先在 ModelScope 部署并登录，匿名拿不到地址，页面会明确报错。
 上游配置里的路径多是 macOS 占位符（`/Users/username/...`），页面上会展开展参数输入框让你改。
 页面：MCP 页「已配置 / 市场」两标签（全局页与 Bot 页都有）。
+
+## 联网搜索
+
+工具 `amicrew_websearch`（所有 Bot）：`action=search`（查询，可 `withContent`）/ `action=fetch`（读网页正文）。
+两家的适配器在 `server/websearch/providers.ts`（`deepseek` 关键词 / `exa` 语义），配置 `~/.amicrew/websearch.json`；
+不填服务商用默认，默认失败自动回退另一家（结果带 `fallbackReason`）。

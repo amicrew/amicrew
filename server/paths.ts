@@ -37,6 +37,10 @@ export const paths = {
   get settingsFile(): string {
     return path.join(agentDir(), "settings.json");
   },
+  /** 联网搜索配置（服务商 / key / baseUrl；0600，key 不入日志）。 */
+  get websearchFile(): string {
+    return path.join(agentDir(), "websearch.json");
+  },
   get mcpFile(): string {
     return path.join(agentDir(), "mcp.json");
   },

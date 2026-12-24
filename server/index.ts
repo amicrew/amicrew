@@ -29,6 +29,7 @@ import { ensureBuiltinSkills } from "./skills/templates.ts";
 import { SkillMarket } from "./skills/market.ts";
 import { McpMarket } from "./mcp/market.ts";
 import { McpService } from "./mcp/service.ts";
+import { WebsearchService } from "./websearch/service.ts";
 import { RuntimePool } from "./runtime/runtimePool.ts";
 import { TurnScheduler } from "./runtime/turnScheduler.ts";
 import { PendingQueueStore } from "./runtime/pendingQueueStore.ts";
@@ -318,6 +319,11 @@ async function serve(args: ServeArgs): Promise<void> {
   const memory = new MemoryService({ index });
   runtimePool.setMemoryService(memory);
 
+  // 为所有 bot 注册 `amicrew_websearch` 工具（联网搜索 / 读网页）。
+  // 服务商与 key 存在 `~/.amicrew/websearch.json`，工具每次调用现读。
+  const websearch = new WebsearchService();
+  runtimePool.setWebsearchService(websearch);
+
   // 跨天划分会话 + 复盘昨天（原「做梦」定时任务，现在挂在「当天第一条消息」上）
   const rollover = new DailyRollover({ bots, memory });
   scheduler.setBeforeTurn((botId) => rollover.beforeTurn(botId));
@@ -444,6 +450,7 @@ async function serve(args: ServeArgs): Promise<void> {
     skillsMarket,
     mcp,
     mcpMarket,
+    websearch,
   });
 
   const server = createServer({ bus, registry });

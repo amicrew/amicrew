@@ -20,6 +20,7 @@ import type { SkillService } from "../skills/service.ts";
 import type { TaskService } from "../tasks/service.ts";
 import type { McpService } from "../mcp/service.ts";
 import type { MemoryService } from "../memory/service.ts";
+import type { WebsearchService } from "../websearch/service.ts";
 import type { PendingItem, QueueFeed } from "./queueFeed.ts";
 
 export type RuntimePoolOptions = {
@@ -67,6 +68,8 @@ export class RuntimePool {
   #mcp: McpService | undefined;
   /** 记忆服务（提供 `amicrew_memory` 工具，每个 bot 都注册）。 */
   #memory: MemoryService | undefined;
+  /** 联网搜索服务（提供 `amicrew_websearch` 工具，每个 bot 都注册）。 */
+  #websearch: WebsearchService | undefined;
   /** 排队快照推送出口（转交给每个 BotRuntime）。 */
   #queueFeed: QueueFeed | undefined;
   /**
@@ -217,6 +220,19 @@ export class RuntimePool {
     this.#creating.clear();
   }
 
+  /**
+   * 设置联网搜索服务 —— 为**所有 bot** 的会话注册 `amicrew_websearch` 工具。
+   *
+   * 与 `setCronService` 同理（工具在会话创建时注册）。
+   */
+  setWebsearchService(service: WebsearchService | undefined): void {
+    this.#websearch = service;
+    if (this.#runtimes.size === 0) return;
+    for (const rt of this.#runtimes.values()) rt.dispose();
+    this.#runtimes.clear();
+    this.#creating.clear();
+  }
+
   /** 取得（必要时创建）某 Bot 的运行时。 */
   async get(botId: string): Promise<BotRuntime> {
     const existing = this.#runtimes.get(botId);
@@ -330,6 +346,7 @@ export class RuntimePool {
       ...(this.#skills ? { skills: this.#skills } : {}),
       ...(this.#mcp ? { mcp: this.#mcp } : {}),
       ...(this.#memory ? { memory: this.#memory } : {}),
+      ...(this.#websearch ? { websearch: this.#websearch } : {}),
       ...(this.#queueFeed ? { queueFeed: this.#queueFeed } : {}),
       ...(opts.onTurnStarted ? { onTurnStarted: opts.onTurnStarted } : {}),
       onTurnFinished: opts.onTurnFinished,

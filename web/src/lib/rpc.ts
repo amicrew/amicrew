@@ -380,6 +380,35 @@ export type ShapingConfig = {
 /** 提示词作用域。 */
 export type PromptScope = "global" | "user" | "bot";
 
+/** 联网搜索：服务商 id（只支持内置两家）。 */
+export type WebsearchProviderId = "deepseek" | "exa";
+
+/** 一个搜索服务商的 RPC 视图（**永不带 apiKey**，只给 hasKey）。 */
+export type WebsearchProviderView = {
+  id: WebsearchProviderId;
+  enabled: boolean;
+  hasKey: boolean;
+  baseUrl: string;
+  defaultBaseUrl: string;
+  maxResults: number;
+};
+
+export type WebsearchConfig = {
+  defaultProvider: WebsearchProviderId | "";
+  providers: WebsearchProviderView[];
+};
+
+/** `websearch.update` 的 patch：apiKey 空串=保留原值，null=清空。 */
+export type WebsearchPatch = {
+  defaultProvider?: WebsearchProviderId | "";
+  providers?: Partial<
+    Record<
+      WebsearchProviderId,
+      { enabled?: boolean; apiKey?: string | null; baseUrl?: string; maxResults?: number }
+    >
+  >;
+};
+
 /** 提示词文件（一个作用域对应一个文件）。 */
 export type PromptFile = {
   scope: PromptScope;
@@ -806,6 +835,20 @@ export const rpc = {
   // ── 消息塑形─────────────────────
   /** 读塑形配置；`defaults` 是引擎里的默认值（「恢复默认」不必在前端硬编码）。 */
   shapingGet: () => call<{ config: ShapingConfig; defaults: ShapingConfig }>("shaping.get"),
+  // ── 联网搜索─────────────────────
+  /** 读联网搜索配置（不含 key，只有 hasKey）。 */
+  websearchGet: () => call<{ config: WebsearchConfig }>("websearch.get"),
+  websearchUpdate: (patch: WebsearchPatch) =>
+    call<{ config: WebsearchConfig }>("websearch.update", { patch }),
+  /** 用当前配置搜一次；失败也返回 ok:false 而不是抛错。 */
+  websearchTest: (params: { query?: string; provider?: WebsearchProviderId } = {}) =>
+    call<{
+      ok: boolean;
+      provider?: WebsearchProviderId;
+      resultCount?: number;
+      sample?: { title: string; url: string };
+      error?: string;
+    }>("websearch.test", params),
   /** 只写传了的字段；服务端校验失败报 INVALID_ARGUMENT。 */
   shapingUpdate: (patch: Partial<ShapingConfig>) =>
     call<{ config: ShapingConfig }>("shaping.update", { patch }),

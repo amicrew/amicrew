@@ -40,6 +40,10 @@ export const METHOD_REGISTRY: readonly RpcMethod[] = [
   // 消息塑形（全局一份）
   { name: "shaping.get", phase: "v1", description: "读消息塑形配置（settings.json › shaping）" },
   { name: "shaping.update", phase: "v1", description: "更新消息塑形配置（部分字段）" },
+  // 联网搜索（全局一份）
+  { name: "websearch.get", phase: "v1", description: "读联网搜索配置（服务商启用 / 是否有 key / 默认）" },
+  { name: "websearch.update", phase: "v1", description: "更新联网搜索配置（服务商 / key / baseUrl / 默认）" },
+  { name: "websearch.test", phase: "v1", description: "测联网搜索（用当前已保存配置搜一次）" },
   // 6.2 消息与回合
   { name: "message.send", phase: "v1", description: "发送输入" },
   { name: "message.list", phase: "v1", description: "列出会话消息与回合" },
