@@ -41,12 +41,12 @@ export type AppState = {
   /** 定时任务数据版本号 —— 每次 cron 事件 +1，页面据此重新拉取。 */
   cronVersion: number;
   /**
-   * 正在跑**独立会话**定时任务的 Bot：botId → taskId 集合。
+   * 各 Bot 正在跑的**异步任务**：botId → 条目列表（定时 / 分身）。
    *
-   * 独立会话不写 `bot.status`（那是主会话的），所以侧栏那枚小转圈只能靠这里。
-   * 主会话任务的运行状态仍由 `bot.status` 的 dot 表达，两者互不干扰。
+   * 独立会话不写 `bot.status`（那是主会话的），所以侧栏的「异步任务」标签只能靠这里。
+   * 主会话的运行状态仍由 `bot.status` 的 dot 表达，两者互不干扰。
    */
-  cronRunning: Record<string, string[]>;
+  asyncTasks: Record<string, AsyncTaskTag[]>;
   /** 任务列表数据版本号 —— 每次 task.changed 事件 +1。 */
   taskVersion: number;
   /** 派发记录数据版本号 —— 每次 bot.dispatch.* 事件 +1。 */
@@ -81,6 +81,15 @@ export type AppState = {
  * `id` 用 `local:` 前缀，和服务端 id 不撞；`clientToken` 是去重键 ——
  * 服务端回显（`message.created`）不带 token，所以按「同文本 + 仍处于 sending」匹配。
  */
+/** 侧栏上的一枚异步任务标签（定时 / 分身）。 */
+export type AsyncTaskTag = {
+  kind: "cron" | "avatar";
+  /** 任务 id / 分身 id */
+  id: string;
+  /** 悬停提示（定时任务名 / 分身标题） */
+  label?: string;
+};
+
 export type PendingSend = {
   id: string;
   clientToken: string;
@@ -108,7 +117,7 @@ export const initialState: AppState = {
   runningTurnId: null,
   connected: false,
   cronVersion: 0,
-  cronRunning: {},
+  asyncTasks: {},
   taskVersion: 0,
   dispatchVersion: 0,
   inbox: {},
@@ -150,11 +159,11 @@ export type Action =
   | { type: "providers/configured"; configured: boolean }
   | { type: "settings/loaded"; settings: { defaultThinkingLevel?: string } }
   | { type: "cron/changed" }
-  /** 独立会话定时任务开始 / 结束某一个（只影响侧栏转圈） */
-  | { type: "cron/running-added"; botId: string; taskId: string }
-  | { type: "cron/running-removed"; botId: string; taskId: string }
-  /** 整份替换（从 cron.list 恢复初值） */
-  | { type: "cron/running-loaded"; running: Record<string, string[]> }
+  /** 异步任务（定时 / 分身）开始 / 结束某一个（只影响侧栏标签） */
+  | { type: "async/added"; botId: string; tag: AsyncTaskTag }
+  | { type: "async/removed"; botId: string; kind: AsyncTaskTag["kind"]; id: string }
+  /** 整份替换（从 cron.list + avatar.list 恢复初值） */
+  | { type: "async/loaded"; tasks: Record<string, AsyncTaskTag[]> }
   | { type: "task/changed" }
   | { type: "dispatch/changed" }
   /** 排队快照（全量替换该 Bot 的） */
@@ -421,28 +430,29 @@ export function reducer(state: AppState, action: Action): AppState {
     case "cron/changed":
       return { ...state, cronVersion: state.cronVersion + 1 };
 
-    case "cron/running-added": {
-      const cur = state.cronRunning[action.botId] ?? [];
-      if (cur.includes(action.taskId)) return state;
+    case "async/added": {
+      const cur = state.asyncTasks[action.botId] ?? [];
+      if (cur.some((t) => t.kind === action.tag.kind && t.id === action.tag.id)) return state;
       return {
         ...state,
-        cronRunning: { ...state.cronRunning, [action.botId]: [...cur, action.taskId] },
+        asyncTasks: { ...state.asyncTasks, [action.botId]: [...cur, action.tag] },
       };
     }
 
-    case "cron/running-removed": {
-      const cur = state.cronRunning[action.botId];
-      if (!cur?.includes(action.taskId)) return state;
-      const next = cur.filter((id) => id !== action.taskId);
-      const map = { ...state.cronRunning };
+    case "async/removed": {
+      const cur = state.asyncTasks[action.botId];
+      if (!cur) return state;
+      const next = cur.filter((t) => !(t.kind === action.kind && t.id === action.id));
+      if (next.length === cur.length) return state;
+      const map = { ...state.asyncTasks };
       // 空数组就删 key —— 否则会攒下一堆无意义的空项
       if (next.length) map[action.botId] = next;
       else delete map[action.botId];
-      return { ...state, cronRunning: map };
+      return { ...state, asyncTasks: map };
     }
 
-    case "cron/running-loaded":
-      return { ...state, cronRunning: action.running };
+    case "async/loaded":
+      return { ...state, asyncTasks: action.tasks };
 
     // 任务列表变了 —— 同理，只打版本号
     case "task/changed":

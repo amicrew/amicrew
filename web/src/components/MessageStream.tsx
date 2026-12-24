@@ -36,6 +36,14 @@ function sourceBadge(
     }
     case "restart":
       return { cls: s.bsCron!, text: "重启" };
+    case "avatar": {
+      // 分身：自己那条并发执行线 / 结果回投
+      const title = source.title ?? source.avatarId;
+      return {
+        cls: s.bsBot!,
+        text: source.role === "result" ? `分身 · 结果 · ${title}` : `分身 · ${title}`,
+      };
+    }
     case "bot": {
       // Bot 间派发/回投：显示发起方是谁（名字缺失时退回 id）
       const name = source.fromBotName ?? botNames.get(source.fromBotId) ?? source.fromBotId;

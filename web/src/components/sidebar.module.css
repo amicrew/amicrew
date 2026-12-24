@@ -97,10 +97,50 @@
   transition: background 0.15s, border-color 0.15s;
 }
 
-/* 头像本体的定位容器 —— 角标要钉在它左上角 */
+/* 头像本体的定位容器 —— 角标要钉在它左上角；下方放异步任务标签 */
 .bot .avatarBox {
   position: relative;
   flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 40px;
+}
+
+/* 头像下方的异步任务标签（定时 / 分身） */
+.bot .asyncTags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+}
+
+.bot .atag {
+  font-size: 9.5px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: var(--r-xs);
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.bot .atagCron {
+  background: var(--panel3);
+  color: var(--fg3);
+  border-color: var(--line);
+}
+
+.bot .atagAvatar {
+  background: var(--purple-soft);
+  color: var(--purple);
+  border-color: var(--purple-line);
+}
+
+.bot .atagMore {
+  background: transparent;
+  color: var(--fg4);
+  border-color: var(--line);
 }
 
 /* 右侧内容列：宽度不够时省略号从这儿生效 */
@@ -225,20 +265,4 @@
   background: var(--danger);
 }
 
-/* 定时任务（独立会话）运行中 —— 与主会话的 dot 并列的第二个标识。
-   独立会话不写 bot.status，所以它只能靠自己这一枚。 */
-.spin {
-  flex: 0 0 auto;
-  width: 11px;
-  height: 11px;
-  border-radius: var(--r-pill);
-  border: 1.5px solid var(--line2);
-  border-top-color: var(--accent);
-  animation: spin 0.8s linear infinite;
-}
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}

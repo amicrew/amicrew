@@ -165,6 +165,14 @@ export const paths = {
     return path.join(agentDir(), "bots", botId, "bot_dispatches.jsonl");
   },
   /**
+   * 分身记录（append-only JSONL，两行式：创建 / 终结）。
+   *
+   * 与 `bot_dispatches.jsonl` 同款：按 Bot 存，一个分身一份会话。
+   */
+  avatarsFile(botId: string): string {
+    return path.join(agentDir(), "bots", botId, "avatars.jsonl");
+  },
+  /**
    * 最近一次入站所在的会话（每 Bot 一条）。
    *
    * **必须落盘**：渠道的「上次在哪个会话」原本只在内存里，
@@ -278,6 +286,15 @@ export const paths = {
    */
   cronSessionsDir(botId: string): string {
     return path.join(agentDir(), "bots", botId, "cron");
+  },
+  /**
+   * 分身独立会话目录（`bots/<botId>/avatar/`）。
+   *
+   * 与 `cron/` 并列、同样在 `sessions/` 之外：一个分身一份 jsonl，用完即弃，
+   * 不参与索引与主会话历史。
+   */
+  avatarSessionsDir(botId: string): string {
+    return path.join(agentDir(), "bots", botId, "avatar");
   },
   /**
    * 在指定目录里按 sessionId 找会话文件。

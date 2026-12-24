@@ -28,6 +28,7 @@
 | mcp.market | `mcp.market.search` / `categories` / `variants` / `install` / `uninstall` | MCP 市场（ModelScope）。`search` / `install` / `uninstall` 可选传 `botId`：传了=装到该 Bot 专属文件 |
 | channel | `channel.list` / `channel.configure` / `channel.setEnabled` / `channel.test` | 渠道（多平台：飞书 / Telegram / Discord / Slack / Mattermost / 钉钉；`platform` 缺省 = 飞书，`channel.list` 返回全部平台） |
 | cron | `cron.list` / `cron.create` / `cron.update` / `cron.delete` / `cron.toggle` / `cron.runs` | 定时任务与运行记录 |
+| avatar | `avatar.list` | 列某 Bot 的分身记录（最新在前；只读，分身由 `/avatar` 或 `amicrew_avatar` 发起） |
 | file | `file.tree` / `file.reveal` | `tree` 列一层（`path` 相对工作目录，`""` = 根）；`reveal` 在系统文件管理器打开该 Bot 工作目录（**只收 `botId`，不收路径**） |
 | fs | `fs.listDirs` | 目录选择器（「工作目录」旁边的「浏览…」）。列**任意**目录下的一层**子目录**（文件不列）：返回 `{ path, parent, entries: [{name, path}], truncated, home }`；不传 `path` = 用户主目录，支持 `~` 展开；到文件系统根时 `parent` 为 `null`；超过 500 项截断并置 `truncated`。**只读目录名，不读内容、不写** —— 所以服务不要绑到公网地址（默认 `--host 127.0.0.1`） |
 | usage | `usage.query` | 用量统计 |
@@ -45,6 +46,7 @@
 
 - Bot：`bot.created` / `bot.updated` / `bot.deleted` / `bot.status`
 - 派发：`bot.dispatch.started` / `bot.dispatch.completed`
+- 分身：`avatar.started` / `avatar.completed`（data 带 `avatar: AvatarTask`）
 - 消息与回合：`message.created`、`message.updated`（目前只用于「已撤回」）、`turn.created` / `turn.started` / `turn.output.delta` / `turn.output.snapshot` / `turn.usage` / `turn.thinking` / `turn.tool.started` / `turn.tool.updated` / `turn.tool.ended` / `turn.completed` / `turn.failed` / `turn.aborted` / `turn.delivered`
 - 排队：`queue.updated`（全量快照，前端直接替换）
 - 任务：`task.changed`

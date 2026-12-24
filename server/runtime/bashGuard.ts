@@ -44,9 +44,9 @@ function block(rule: string, reason: string): BashGuardVerdict {
   return { decision: "block", rule, reason };
 }
 
-/** 自治回合：cron / 派发起（无人值守，命中即拦）。其余都算交互。 */
+/** 自治回合：cron / 派发 / 分身（无人值守，命中即拦）。其余都算交互。 */
 function isAutonomous(source?: MessageSource): boolean {
-  return source?.kind === "cron" || source?.kind === "bot";
+  return source?.kind === "cron" || source?.kind === "bot" || source?.kind === "avatar";
 }
 
 // ---------------------------------------------------------------- 解析

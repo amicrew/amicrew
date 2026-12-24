@@ -103,6 +103,21 @@ export type MessageSource =
    *
    * 深度 1：派发进来 / 回投的回合里不能再派发（见 `server/bots/tool.ts` 护栏）。
    */
+  /**
+   * 分身输入（同一 Bot 的另一条并发执行线，上下文独立）。
+   *
+   * - `role: "task"` —— 分身自己的那一轮（独立会话，用完即弃）；
+   * - `role: "result"` —— 分身跑完，结果回投主会话。
+   *
+   * 深度 1：分身里不能再开分身（见 `server/avatar/tool.ts` 护栏）。
+   */
+  | {
+      kind: "avatar";
+      role: "task" | "result";
+      avatarId: string;
+      /** 分身任务的一行标题（缺省取 task 首行截断）。 */
+      title?: string;
+    }
   | {
       kind: "bot";
       role: "dispatch" | "result";
@@ -321,6 +336,35 @@ export type BotDispatch = {
   /** 子 bot 的最终答复（截断 8000 字）。 */
   answer?: string;
   /** 摘要（200 字），列表展示用。 */
+  summary?: string;
+  error?: string;
+  startedAt: number;
+  endedAt?: number;
+  durationMs?: number;
+  createdAt: number;
+  modifiedAt: number;
+};
+
+export type AvatarStatus = "queued" | "running" | "completed" | "failed" | "aborted";
+
+/**
+ * 一次分身（同一 Bot 的并发执行线）。
+ *
+ * 与派发的区别：执行者是**同一个我**（同一份提示词 / 技能 / 工作目录），
+ * 只是上下文独立；跑完把结果回投本 Bot 主会话。落盘见 `server/avatar/store.ts`。
+ */
+export type AvatarTask = {
+  id: string;
+  botId: string;
+  /** 一行标题（缺省取 task 首行截断）。 */
+  title?: string;
+  /** 交给分身的任务描述原文。 */
+  task: string;
+  status: AvatarStatus;
+  turnId?: string;
+  /** 分身会话 id（`a_<id>`）。 */
+  sessionId?: string;
+  answer?: string;
   summary?: string;
   error?: string;
   startedAt: number;

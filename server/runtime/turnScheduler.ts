@@ -62,6 +62,16 @@ export interface RuntimeProvider {
    * 可选 —— 测试替身可以不给；缺失时 `submitDetached` 报 `UNSUPPORTED`。
    */
   openCron?(botId: string, sessionId: string): Promise<BotRuntimeLike>;
+  /**
+   * 取一条**独立会话**的临时运行时，带类型（cron / avatar 分开的会话目录）。
+   *
+   * 可选 —— 没有时退回 `openCron`（老测试替身）。
+   */
+  openDetached?(
+    botId: string,
+    sessionId: string,
+    kind: "cron" | "avatar",
+  ): Promise<BotRuntimeLike>;
 }
 
 export type SubmitOrigin = "ui" | "channel" | "cron" | "restart" | "bot";
@@ -371,8 +381,17 @@ export class TurnScheduler {
    * 为什么不复用 `#run`：那是单 Bot 串行语义的载体（忙判定 + drain），
    * 后台线跑在另一条线上，两者语义不一致。
    */
-  async submitDetached(input: SubmitInput, sessionId: string): Promise<SubmitResult> {
-    if (!this.#pool.openCron) {
+  async submitDetached(
+    input: SubmitInput,
+    sessionId: string,
+    kind: "cron" | "avatar" = "cron",
+  ): Promise<SubmitResult> {
+    let runtime: BotRuntimeLike;
+    if (this.#pool.openDetached) {
+      runtime = await this.#pool.openDetached(input.botId, sessionId, kind);
+    } else if (this.#pool.openCron) {
+      runtime = await this.#pool.openCron(input.botId, sessionId);
+    } else {
       throw new ProtocolError(
         "UNSUPPORTED",
         `Runtime provider cannot open detached sessions: ${input.botId}`,
@@ -380,7 +399,6 @@ export class TurnScheduler {
       );
     }
     const ids = { messageId: shortId("msg"), turnId: shortId("turn") };
-    const runtime = await this.#pool.openCron(input.botId, sessionId);
     const res = await runtime.send(
       {
         text: input.text,

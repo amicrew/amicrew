@@ -116,8 +116,8 @@ export function Sidebar() {
         {ordered.map((bot) => {
           const active = bot.id === state.currentBotId;
           const status = bot.status ?? "idle";
-          // 定时任务（独立会话）在跑 —— 它不写 bot.status，只能靠自己这一枚转圈
-          const spinning = (state.cronRunning[bot.id] ?? []).length > 0;
+          // 异步任务（定时 / 分身）—— 独立会话不写 bot.status，只能靠自己这些标签
+          const asyncTasks = state.asyncTasks[bot.id] ?? [];
           const dotCls =
             status === "running"
               ? s.dotRun
@@ -166,14 +166,30 @@ export function Sidebar() {
                     {badge > 99 ? "99+" : badge}
                   </span>
                 ) : null}
+                {/* 头像下方：正在跑的异步任务（定时 / 分身）小标签 */}
+                {asyncTasks.length > 0 ? (
+                  <div className={s.asyncTags}>
+                    {asyncTasks.slice(0, 2).map((t) => (
+                      <span
+                        key={`${t.kind}:${t.id}`}
+                        className={t.kind === "cron" ? `${s.atag} ${s.atagCron}` : `${s.atag} ${s.atagAvatar}`}
+                        title={t.label ? `${t.kind === "cron" ? "定时任务" : "分身"} · ${t.label}` : undefined}
+                      >
+                        {t.kind === "cron" ? "定时" : "分身"}
+                      </span>
+                    ))}
+                    {asyncTasks.length > 2 ? (
+                      <span className={`${s.atag} ${s.atagMore}`} title={`另有 ${asyncTasks.length - 2} 个`}>
+                        +{asyncTasks.length - 2}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
 
               <div className={s.main}>
                 <div className={s.r1}>
                   <span className={s.nm}>{bot.name}</span>
-                  {spinning ? (
-                    <span className={s.spin} title="定时任务（独立会话）运行中" />
-                  ) : null}
                   {bot.isPrimary ? <Icon name="crown" size={13} className={s.crown} /> : null}
                   {bot.tag ? <span className={s.tag}>{bot.tag}</span> : null}
                   <span

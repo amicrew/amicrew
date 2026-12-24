@@ -37,6 +37,8 @@
 | `<platform>.json` | 渠道凭证（0600）：`feishu.json` / `telegram.json` / `discord.json` / `slack.json` / `mattermost.json` / `dingtalk.json`；形状 `{ platform, enabled, allowedUsers, credentials }`（旧的扁平飞书形状仍可读） |
 | `cron.json` / `cron_runs.jsonl` | 定时任务配置 / 执行记录（append-only） |
 | `bot_dispatches.jsonl` | Bot 派发记录（按**发起方**存） |
+| `avatar/` | 分身**独立会话**转录（`a_<avatarId>.jsonl`，一个分身一份、用完即弃）；同样在 `sessions/` 之外、不进主对话视图 |
+| `avatars.jsonl` | 分身记录（append-only，两行式：创建 / 终结） |
 | `last-chat.json` | 最近一次入站所在会话（带 `channel_id`）—— 必须落盘，否则重启后回不了渠道 |
 
 ## 工作目录（不在 agentDir 内）

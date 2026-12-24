@@ -37,6 +37,8 @@ import type { MemoryService } from "../memory/service.ts";
 import { createMemoryTool } from "../memory/tool.ts";
 import { createWebsearchTool } from "../websearch/tool.ts";
 import type { WebsearchService } from "../websearch/service.ts";
+import { createAvatarTool } from "../avatar/tool.ts";
+import type { AvatarService } from "../avatar/service.ts";
 import type { PendingItem, QueueFeed } from "./queueFeed.ts";
 import { reconcilePendingSteer } from "./queueFeed.ts";
 import { createAmiCrewExtension } from "./extensions.ts";
@@ -181,6 +183,8 @@ export type BotRuntimeOptions = {
    * 用户在配置页改了之后，已存在的 runtime 不会重建，那会让「刚改完却不能用」）。
    */
   websearch?: WebsearchService;
+  /** 分身服务（提供 `amicrew_avatar` 工具）。不传则不注册；传了每个 Bot 都注册。 */
+  avatar?: AvatarService;
 };
 
 /**
@@ -474,6 +478,17 @@ export class BotRuntime {
     // 联网搜索：**每个 bot** 都注册（服务商 / key 在每次调用时现读配置）。
     if (opts.websearch) {
       customTools.push(createWebsearchTool({ service: opts.websearch }));
+    }
+
+    // 分身：**每个 bot** 都注册（开独立上下文的并发执行线，跑完回投本会话）。
+    if (opts.avatar) {
+      customTools.push(
+        createAvatarTool({
+          botId: bot.id,
+          service: opts.avatar,
+          getCurrentSource: () => turnCtx.source,
+        }),
+      );
     }
 
     const { session } = await createAgentSession({

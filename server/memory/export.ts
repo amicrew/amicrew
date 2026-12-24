@@ -124,6 +124,10 @@ export function describeSource(source?: MessageSource): string {
     }
     case "restart":
       return "系统通知（重启）";
+    case "avatar": {
+      const title = source.title ?? source.avatarId;
+      return source.role === "task" ? `分身「${title}」` : `分身结果「${title}」`;
+    }
     case "bot": {
       const who = botLabel(source.fromBotId, source.fromBotName);
       return source.role === "dispatch" ? `派发 · ${who}` : `结果 · ${who}`;
@@ -272,7 +276,7 @@ function parseSource(raw: unknown): MessageSource | undefined {
   return raw as MessageSource;
 }
 
-const SOURCE_KINDS = new Set(["user", "channel", "cron", "note", "restart", "bot"]);
+const SOURCE_KINDS = new Set(["user", "channel", "cron", "note", "restart", "bot", "avatar"]);
 
 /** 写当日主线摘要到 `sessions/YYYY-MM-DD.summary.txt`（整份覆盖，幂等）。 */
 export function writeDaySummary(botId: string, date: string, text: string): string {

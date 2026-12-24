@@ -28,6 +28,7 @@ export const METHOD_REGISTRY: readonly RpcMethod[] = [
   { name: "bot.delete", phase: "v1", description: "删除 Bot" },
   { name: "bot.status", phase: "v1", description: "取 Bot 运行状态" },
   { name: "bot.dispatch.list", phase: "v1", description: "列 Bot 派发记录" },
+  { name: "avatar.list", phase: "v1", description: "列某 Bot 的分身记录（最新在前）" },
   // 6.11 侧栏聚合
   {
     name: "inbox.summary",

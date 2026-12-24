@@ -21,6 +21,7 @@ import type { TaskService } from "../tasks/service.ts";
 import type { McpService } from "../mcp/service.ts";
 import type { MemoryService } from "../memory/service.ts";
 import type { WebsearchService } from "../websearch/service.ts";
+import type { AvatarService } from "../avatar/service.ts";
 import type { PendingItem, QueueFeed } from "./queueFeed.ts";
 
 export type RuntimePoolOptions = {
@@ -52,6 +53,8 @@ export class RuntimePool {
    * 否则任务 runner 的静默锚点会被 cron 回合污染。
    */
   #onCronTurnFinished: ((turn: Turn, source?: MessageSource) => void)[] = [];
+  /** **分身独立会话**的回合结束回调（与 cron 那条同理，分开记）。 */
+  #onAvatarTurnFinished: ((turn: Turn, source?: MessageSource) => void)[] = [];
   /** 定时任务服务（提供 `amicrew_cron` 工具）。 */
   #cron: CronService | undefined;
   /** 自更新服务（提供 `amicrew_selfupdate` 工具，仅主 bot 注册）。 */
@@ -70,6 +73,8 @@ export class RuntimePool {
   #memory: MemoryService | undefined;
   /** 联网搜索服务（提供 `amicrew_websearch` 工具，每个 bot 都注册）。 */
   #websearch: WebsearchService | undefined;
+  /** 分身服务（提供 `amicrew_avatar` 工具，每个 bot 都注册）。 */
+  #avatar: AvatarService | undefined;
   /** 排队快照推送出口（转交给每个 BotRuntime）。 */
   #queueFeed: QueueFeed | undefined;
   /**
@@ -81,13 +86,13 @@ export class RuntimePool {
   #runtimes = new Map<string, BotRuntime>();
   #creating = new Map<string, Promise<BotRuntime>>();
   /**
-   * 定时任务独立会话的临时运行时（用完即弃）。
+   * 独立会话（定时任务 / 分身）的临时运行时（用完即弃）。
    *
-   * key = `${botId}::${sessionId}`。不进 `#runtimes` 的原因：那张表的主键是 botId，
+   * key = `${kind}::${botId}::${sessionId}`。不进 `#runtimes` 的原因：那张表的主键是 botId，
    * 上层（忙判定 / 队列 / 投递 / bot.status）全部按它推导 ——
    * 把后台线塞进去会让它变成「这个 Bot 在忙」。
    */
-  #cronRuntimes = new Map<string, BotRuntime>();
+  #detachedRuntimes = new Map<string, BotRuntime>();
 
   constructor(opts: RuntimePoolOptions) {
     this.#bots = opts.bots;
@@ -134,6 +139,11 @@ export class RuntimePool {
    */
   addOnCronTurnFinished(fn: (turn: Turn, source?: MessageSource) => void): void {
     this.#onCronTurnFinished.push(fn);
+  }
+
+  /** 追加一个**分身独立会话**的回合结束回调。 */
+  addOnAvatarTurnFinished(fn: (turn: Turn, source?: MessageSource) => void): void {
+    this.#onAvatarTurnFinished.push(fn);
   }
 
   /**
@@ -227,6 +237,19 @@ export class RuntimePool {
    */
   setWebsearchService(service: WebsearchService | undefined): void {
     this.#websearch = service;
+    if (this.#runtimes.size === 0) return;
+    for (const rt of this.#runtimes.values()) rt.dispose();
+    this.#runtimes.clear();
+    this.#creating.clear();
+  }
+
+  /**
+   * 设置分身服务 —— 为各 Bot 的会话注册 `amicrew_avatar` 工具。
+   *
+   * 与 `setCronService` 同理（工具在会话创建时注册）。
+   */
+  setAvatarService(service: AvatarService | undefined): void {
+    this.#avatar = service;
     if (this.#runtimes.size === 0) return;
     for (const rt of this.#runtimes.values()) rt.dispose();
     this.#runtimes.clear();
@@ -347,6 +370,7 @@ export class RuntimePool {
       ...(this.#mcp ? { mcp: this.#mcp } : {}),
       ...(this.#memory ? { memory: this.#memory } : {}),
       ...(this.#websearch ? { websearch: this.#websearch } : {}),
+      ...(this.#avatar ? { avatar: this.#avatar } : {}),
       ...(this.#queueFeed ? { queueFeed: this.#queueFeed } : {}),
       ...(opts.onTurnStarted ? { onTurnStarted: opts.onTurnStarted } : {}),
       onTurnFinished: opts.onTurnFinished,
@@ -362,27 +386,47 @@ export class RuntimePool {
    * 不传 `onTurnStarted` → `bot.status` 不会被它写成 running。
    */
   async openCron(botId: string, sessionId: string): Promise<BotRuntime> {
-    const key = `${botId}::${sessionId}`;
-    const hit = this.#cronRuntimes.get(key);
+    return this.openDetached(botId, sessionId, "cron");
+  }
+
+  /**
+   * 取（必要时创建）一条**独立会话**的运行时（定时任务 / 分身）。
+   *
+   * 生命周期：第一次触发时创建 → 回合结束后 `setTimeout(0)` 摘掉并 dispose。
+   * 用完即弃：不常驻，也不参与主会话的忙判定与队列。
+   */
+  async openDetached(
+    botId: string,
+    sessionId: string,
+    kind: "cron" | "avatar",
+  ): Promise<BotRuntime> {
+    const key = `${kind}::${botId}::${sessionId}`;
+    const hit = this.#detachedRuntimes.get(key);
     if (hit) return hit;
+    const sessionDir =
+      kind === "cron" ? paths.cronSessionsDir(botId) : paths.avatarSessionsDir(botId);
 
     let runtime!: BotRuntime;
     runtime = await this.#createRuntime(botId, {
       sessionId,
-      sessionDir: paths.cronSessionsDir(botId),
+      sessionDir,
       ephemeral: true,
       onTurnFinished: (turn, source) => {
-        this.#fanOut(this.#onCronTurnFinished, turn, source);
+        this.#fanOut(
+          kind === "cron" ? this.#onCronTurnFinished : this.#onAvatarTurnFinished,
+          turn,
+          source,
+        );
         // 在自己的派发栈里 dispose 会话不安全（pi 还在收尾）→ 让出一拍。
         // 二次校验防重：回合结束后可能又起了新的一轮（同一个 key 换了新 runtime）。
         setTimeout(() => {
-          if (this.#cronRuntimes.get(key) !== runtime) return;
-          this.#cronRuntimes.delete(key);
+          if (this.#detachedRuntimes.get(key) !== runtime) return;
+          this.#detachedRuntimes.delete(key);
           runtime.dispose();
         }, 0);
       },
     });
-    this.#cronRuntimes.set(key, runtime);
+    this.#detachedRuntimes.set(key, runtime);
     return runtime;
   }
 
@@ -418,9 +462,10 @@ export class RuntimePool {
   /** 主会话 + 独立会话的全部运行时（按 turnId 反查用）。 */
   *#all(): Generator<{ botId: string; runtime: BotRuntime }> {
     for (const [botId, runtime] of this.#runtimes) yield { botId, runtime };
-    for (const [key, runtime] of this.#cronRuntimes) {
-      const sep = key.indexOf("::");
-      yield { botId: sep >= 0 ? key.slice(0, sep) : key, runtime };
+    for (const [key, runtime] of this.#detachedRuntimes) {
+      // key = `${kind}::${botId}::${sessionId}`
+      const parts = key.split("::");
+      yield { botId: parts[1] ?? key, runtime };
     }
   }
 
@@ -565,8 +610,8 @@ export class RuntimePool {
   disposeAll(): void {
     for (const rt of this.#runtimes.values()) rt.dispose();
     this.#runtimes.clear();
-    for (const rt of this.#cronRuntimes.values()) rt.dispose();
-    this.#cronRuntimes.clear();
+    for (const rt of this.#detachedRuntimes.values()) rt.dispose();
+    this.#detachedRuntimes.clear();
   }
 
   /** 已加载的 Bot 数量（测试用）。 */
@@ -576,8 +621,22 @@ export class RuntimePool {
 
   /** 已缓存的独立会话运行时数量（测试用 —— 验证「用完即弃」）。 */
   get cronRuntimeCount(): number {
-    return this.#cronRuntimes.size;
+    let n = 0;
+    for (const key of this.#detachedRuntimes.keys()) {
+      if (key.startsWith("cron::")) n++;
+    }
+    return n;
   }
+
+  /** 已缓存的分身独立会话运行时数量（测试用）。 */
+  get avatarRuntimeCount(): number {
+    let n = 0;
+    for (const key of this.#detachedRuntimes.keys()) {
+      if (key.startsWith("avatar::")) n++;
+    }
+    return n;
+  }
+
 }
 
 /**

@@ -70,6 +70,7 @@ test("已实现的方法不被 placeholders 列表覆盖", async () => {
     "memory.setBudget",
     "memory.history",
     "memory.backup",
+    "avatar.list",
     "websearch.get",
     "websearch.update",
     "websearch.test",

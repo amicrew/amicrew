@@ -1,0 +1,370 @@
+/**
+ * 分身服务 —— 同一 Bot 的另一条并发执行线。
+ *
+ * 复用 cron 的独立会话机制（`TurnScheduler.submitDetached` + `RuntimePool.openDetached`）：
+ *   - 上下文独立（一份会话 `a_<id>`，用完即弃）—— 与主会话同时跑，不争串行锁；
+ *   - 跑完把结果作为一条 `source.kind="avatar"` 的输入回投本 Bot 主会话。
+ *
+ * 边界：知道 Bot 配置、知道怎么提交回合、知道记录怎么落盘；不知道 pi、不知道 UI。
+ */
+import { BotRegistry } from "../bots/registry.ts";
+import { EventBus } from "../events/bus.ts";
+import { ProtocolError } from "../protocol/errors.ts";
+import { now, shortId } from "../protocol/ids.ts";
+import type { AvatarTask, MessageSource, Turn } from "../protocol/types.ts";
+import { AvatarStore } from "./store.ts";
+import {
+  MAX_ANSWER_LENGTH,
+  MAX_CONCURRENT_AVATARS,
+  MAX_TASK_LENGTH,
+  SUMMARY_MAX,
+  avatarSessionId,
+  defaultAvatarTitle,
+  type AvatarChatResolver,
+  type AvatarTurnSubmitter,
+} from "./types.ts";
+
+export {
+  MAX_ANSWER_LENGTH,
+  MAX_CONCURRENT_AVATARS,
+  MAX_TASK_LENGTH,
+  SUMMARY_MAX,
+} from "./types.ts";
+export type { AvatarChatResolver, AvatarTurnSubmitter };
+
+export type AvatarServiceOptions = {
+  bots: BotRegistry;
+  bus: EventBus;
+  scheduler: AvatarTurnSubmitter;
+  store: AvatarStore;
+  /** 当前会话解析器（渠道层提供）；没有则回投只在会话里可见。 */
+  resolveChat?: AvatarChatResolver;
+  /** 打断某个回合（abort 用）。 */
+  abortTurn?: (turnId: string) => Promise<boolean>;
+  log?: (level: "info" | "warn" | "error", message: string) => void;
+};
+
+/** 一次分身的上下文（内存态）。 */
+type ActiveAvatar = {
+  avatarId: string;
+  botId: string;
+};
+
+export class AvatarService {
+  #bots: BotRegistry;
+  #bus: EventBus;
+  #scheduler: AvatarTurnSubmitter;
+  #store: AvatarStore;
+  #resolveChat: AvatarChatResolver | undefined;
+  #abortTurn: ((turnId: string) => Promise<boolean>) | undefined;
+  #log: (level: "info" | "warn" | "error", message: string) => void;
+
+  /** turnId → 正在跑的分身。 */
+  #active = new Map<string, ActiveAvatar>();
+  /** 已提交但还没拿到 turnId（防 submit 与回合结束的竞态）。 */
+  #pending: ActiveAvatar[] = [];
+
+  constructor(opts: AvatarServiceOptions) {
+    this.#bots = opts.bots;
+    this.#bus = opts.bus;
+    this.#scheduler = opts.scheduler;
+    this.#store = opts.store;
+    this.#resolveChat = opts.resolveChat;
+    this.#abortTurn = opts.abortTurn;
+    this.#log = opts.log ?? (() => {});
+  }
+
+  // ── 分身 ────────────────────────────────────────────────────────
+
+  /**
+   * 开一个分身任务。
+   *
+   * 立即返回启动回执 —— 回合在独立会话里后台跑，结果完成后回投主会话。
+   */
+  async spawn(botId: string, input: { task: string; title?: string }): Promise<AvatarTask> {
+    const text = input.task?.trim();
+    if (!text) {
+      throw new ProtocolError("INVALID_ARGUMENT", "分身任务描述不能为空", { field: "task" });
+    }
+    if (text.length > MAX_TASK_LENGTH) {
+      throw new ProtocolError(
+        "PAYLOAD_TOO_LARGE",
+        `分身任务过长（${text.length} 字，上限 ${MAX_TASK_LENGTH}）`,
+        { field: "task" },
+      );
+    }
+    // 这个 Bot 必须存在（开分身的入口是用户命令 / 工具，botId 可信，但守卫一下）
+    this.#bots.get(botId);
+
+    const inflight = this.#store
+      .list(botId, { limit: 200 })
+      .filter((a) => a.status === "running" || a.status === "queued").length;
+    if (inflight >= MAX_CONCURRENT_AVATARS) {
+      throw new ProtocolError(
+        "RATE_LIMITED",
+        `同时在跑的分身已达上限（${MAX_CONCURRENT_AVATARS}）—— 等前面的跑完再开`,
+        { limit: MAX_CONCURRENT_AVATARS },
+      );
+    }
+
+    if (!this.#scheduler.submitDetached) {
+      throw new ProtocolError("UNSUPPORTED", `调度器不支持分身独立会话：${botId}`, { botId });
+    }
+
+    const id = shortId("av");
+    const sessionId = avatarSessionId(id);
+    const title = input.title?.trim() || defaultAvatarTitle(text);
+    const at = now();
+    const record: AvatarTask = {
+      id,
+      botId,
+      title,
+      task: text,
+      status: "queued",
+      sessionId,
+      startedAt: at,
+      createdAt: at,
+      modifiedAt: at,
+    };
+    this.#store.append(botId, record);
+    this.#bus.emit("avatar.started", { avatar: record }, { botId });
+
+    const active: ActiveAvatar = { avatarId: id, botId };
+    this.#pending.push(active);
+
+    const source: MessageSource = { kind: "avatar", role: "task", avatarId: id, title };
+    try {
+      const res = await this.#scheduler.submitDetached(
+        { botId, text, source },
+        sessionId,
+        "avatar",
+      );
+      const idx = this.#pending.indexOf(active);
+      if (idx >= 0) this.#pending.splice(idx, 1);
+
+      // 竞态：回合可能在 submitDetached 返回前就结束（已被 onTurnFinished 收走）
+      const settled = this.#store.get(botId, id);
+      if (!settled || !isTerminal(settled.status)) {
+        this.#active.set(res.turnId, active);
+      }
+
+      const updated: AvatarTask = {
+        ...record,
+        turnId: res.turnId,
+        status: "running",
+        modifiedAt: now(),
+      };
+      this.#store.append(botId, updated);
+      return updated;
+    } catch (err) {
+      const idx = this.#pending.indexOf(active);
+      if (idx >= 0) this.#pending.splice(idx, 1);
+      const message = errText(err);
+      const failed: AvatarTask = {
+        ...record,
+        status: "failed",
+        error: message,
+        endedAt: now(),
+        durationMs: 0,
+        modifiedAt: now(),
+      };
+      this.#store.append(botId, failed);
+      this.#bus.emit("avatar.completed", { avatar: failed }, { botId });
+      this.#log("error", `分身「${title}」启动失败：${message}`);
+      throw err;
+    }
+  }
+
+  /**
+   * 回合结束回调 —— 收口分身结果 + 回投主会话。
+   *
+   * 由 RuntimePool 的独立会话结束回调（avatar 清单）驱动。
+   */
+  onTurnFinished(turn: Turn): void {
+    let active = this.#active.get(turn.id);
+    if (!active) {
+      // 竞态兜底：回合在 submit 返回前就结束了 —— 取该 Bot 最早一条 pending
+      const idx = this.#pending.findIndex((p) => p.botId === turn.botId);
+      if (idx < 0) return;
+      active = this.#pending.splice(idx, 1)[0]!;
+    } else {
+      this.#active.delete(turn.id);
+    }
+
+    const record = this.#store.get(active.botId, active.avatarId);
+    if (!record) return;
+
+    const failed = turn.status === "failed";
+    const aborted = turn.status === "aborted";
+    const endedAt = now();
+    const next: AvatarTask = {
+      ...record,
+      status: failed ? "failed" : aborted ? "aborted" : "completed",
+      endedAt,
+      durationMs: turn.durationMs ?? endedAt - record.startedAt,
+      modifiedAt: endedAt,
+    };
+    if (turn.answer) {
+      next.answer = turn.answer.slice(0, MAX_ANSWER_LENGTH);
+      next.summary = turn.answer.slice(0, SUMMARY_MAX);
+    }
+    if (failed) next.error = turn.error?.message ?? "回合失败";
+    else if (aborted) next.error = "已中止";
+
+    this.#store.append(active.botId, next);
+    this.#bus.emit("avatar.completed", { avatar: next }, { botId: active.botId, turnId: turn.id });
+    this.#deliverResult(next);
+  }
+
+  /** 打断一个分身（当前回合）。 */
+  async abort(botId: string, avatarId: string): Promise<{ aborted: boolean }> {
+    const record = this.#store.get(botId, avatarId);
+    if (!record) {
+      throw new ProtocolError("NOT_FOUND", `分身记录不存在：${avatarId}`, { avatarId });
+    }
+    if (isTerminal(record.status)) return { aborted: false };
+    if (!record.turnId || !this.#abortTurn) return { aborted: false };
+    const aborted = await this.#abortTurn(record.turnId);
+    return { aborted };
+  }
+
+  /**
+   * 启动兜底：把上次进程遗留的 running / queued 记录标成 failed 并回投一条提示。
+   *
+   * 不自动续跑 —— 分身上下文独立，续跑成本与不确定性都高于重开一个。
+   */
+  sweepOnBoot(): void {
+    for (const bot of this.#bots.list()) {
+      let stale: AvatarTask[];
+      try {
+        stale = this.#store
+          .list(bot.id, { limit: 200 })
+          .filter((a) => a.status === "queued" || a.status === "running");
+      } catch {
+        continue;
+      }
+      if (stale.length === 0) continue;
+      for (const record of stale) {
+        const endedAt = now();
+        const next: AvatarTask = {
+          ...record,
+          status: "failed",
+          error: "服务重启打断",
+          endedAt,
+          durationMs: endedAt - record.startedAt,
+          modifiedAt: endedAt,
+        };
+        this.#store.append(bot.id, next);
+        this.#bus.emit("avatar.completed", { avatar: next }, { botId: bot.id });
+        this.#deliverInterrupted(next);
+      }
+      this.#log("info", `分身启动兜底：${bot.id} 有 ${stale.length} 条被打断`);
+    }
+  }
+
+  /** 删 Bot 的善后：丢内存引用（文件随目录一起消失）。 */
+  removeBot(botId: string): void {
+    for (const [turnId, active] of this.#active) {
+      if (active.botId === botId) this.#active.delete(turnId);
+    }
+    this.#pending = this.#pending.filter((p) => p.botId !== botId);
+  }
+
+  /** 列分身记录（最新在前）。 */
+  list(botId: string, opts?: { limit?: number }): AvatarTask[] {
+    return this.#store.list(botId, opts);
+  }
+
+  // ── 内部 ────────────────────────────────────────────────────────
+
+  /** 回投结果到本 Bot 主会话。 */
+  #deliverResult(avatar: AvatarTask): void {
+    const text = formatAvatarResult(avatar);
+    const source: MessageSource = {
+      kind: "avatar",
+      role: "result",
+      avatarId: avatar.id,
+      ...(avatar.title ? { title: avatar.title } : {}),
+    };
+    const chat = this.#resolveChat?.(avatar.botId);
+    void this.#scheduler
+      .submit(
+        "bot",
+        { botId: avatar.botId, text, source },
+        chat
+          ? { delivery: { botId: avatar.botId, chatId: chat.chatId, channelId: chat.channelId } }
+          : undefined,
+      )
+      .catch((err: unknown) => {
+        this.#log("error", `分身结果回投失败：${errText(err)}`);
+      });
+  }
+
+  /** 重启打断的提示（一条，不冒充执行结果）。 */
+  #deliverInterrupted(avatar: AvatarTask): void {
+    const title = avatar.title ?? avatar.id;
+    const text =
+      `🟣 分身任务被打断 - ${title}\n---\n服务重启，这个分身任务没有跑完（已标记失败）。` +
+      `需要的话请在对话里说一声，重新开一个。`;
+    const source: MessageSource = {
+      kind: "avatar",
+      role: "result",
+      avatarId: avatar.id,
+      ...(avatar.title ? { title: avatar.title } : {}),
+    };
+    const chat = this.#resolveChat?.(avatar.botId);
+    void this.#scheduler
+      .submit(
+        "bot",
+        { botId: avatar.botId, text, source },
+        chat
+          ? { delivery: { botId: avatar.botId, chatId: chat.chatId, channelId: chat.channelId } }
+          : undefined,
+      )
+      .catch((err: unknown) => {
+        this.#log("error", `分身打断提示回投失败：${errText(err)}`);
+      });
+  }
+}
+
+/** 终态判定。 */
+export function isTerminal(status: AvatarTask["status"]): boolean {
+  return status === "completed" || status === "failed" || status === "aborted";
+}
+
+/** 状态中文标签。 */
+export function avatarStatusLabel(status: AvatarTask["status"]): string {
+  switch (status) {
+    case "queued":
+      return "排队中";
+    case "running":
+      return "运行中";
+    case "completed":
+      return "完成";
+    case "failed":
+      return "失败";
+    case "aborted":
+      return "已中止";
+  }
+}
+
+/**
+ * 分身结果的回投文本。
+ *
+ * 格式：摘要行（标题 + 状态 + 耗时）+ 明细，末尾固定附一句「先核实再汇报」。
+ */
+export function formatAvatarResult(avatar: AvatarTask): string {
+  const title = avatar.title ?? avatar.id;
+  const dur =
+    avatar.durationMs !== undefined ? ` · ${Math.round(avatar.durationMs / 1000)}s` : "";
+  const head = `🟣 分身任务${avatarStatusLabel(avatar.status)} - ${title}${dur}`;
+  const detail = avatar.answer ?? avatar.error ?? "（无输出）";
+  const tail =
+    "以上是分身任务的执行结果，请核实后再向用户汇报；不要把未核实的内容当作已完成的事实。";
+  return `${head}\n---\n${detail}\n\n${tail}`;
+}
+
+function errText(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  return String(err);
+}

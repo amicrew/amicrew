@@ -58,6 +58,7 @@ import type { TaskService } from "../tasks/service.ts";
 import type { TaskRunner } from "../tasks/runner.ts";
 import type { TaskPriority, TaskStatus } from "../tasks/types.ts";
 import type { BotDispatchService } from "../bots/dispatch/service.ts";
+import type { AvatarService } from "../avatar/service.ts";
 import { uiBroker } from "../runtime/uiBridge.ts";
 import {
   readGlobalSettings,
@@ -156,6 +157,8 @@ export type RpcDeps = {
   taskRunner?: TaskRunner;
   /** P11：Bot 编排服务（派发记录） */
   dispatch?: BotDispatchService;
+  /** 分身服务（记录查询） */
+  avatar?: AvatarService;
   /** P12：技能服务 */
   skills?: SkillService;
   /** 技能市场（ModelScope）—— 搜索 / 详情 / 安装 / 卸载。 */
@@ -390,6 +393,18 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
       ? deps.dispatch.listDispatches(botId, { limit })
       : [];
     return { dispatches };
+  });
+
+  // ── 分身记录 ────────────────────────────────────────────────────
+  //
+  // 只读：分身由 `/avatar` 命令或 `amicrew_avatar` 工具发起。
+
+  registry.register("avatar.list", (params) => {
+    const botId = requireString(params, "botId");
+    const rawLimit = optionalNumber(params, "limit");
+    const limit = Math.min(Math.max(rawLimit ?? 20, 1), 200);
+    const avatars = deps.avatar ? deps.avatar.list(botId, { limit }) : [];
+    return { avatars };
   });
 
   // ── 6.8 提示词（全局 / 用户 / Bot 级）────────────────────────

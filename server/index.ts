@@ -47,6 +47,8 @@ import { CronStore } from "./cron/store.ts";
 import { CronScheduler } from "./cron/scheduler.ts";
 import { BotDispatchService } from "./bots/dispatch/service.ts";
 import { BotDispatchStore } from "./bots/dispatch/store.ts";
+import { AvatarService } from "./avatar/service.ts";
+import { AvatarStore } from "./avatar/store.ts";
 import { QueueFeed } from "./runtime/queueFeed.ts";
 import { TaskService } from "./tasks/service.ts";
 import { TaskStore } from "./tasks/store.ts";
@@ -289,6 +291,11 @@ async function serve(args: ServeArgs): Promise<void> {
     }
     // 重启后的系统通知：模型据此知道「我刚重启过」
     if (source.kind === "restart") return "[重启]";
+    // 分身：自己那条并发执行线 / 结果回投
+    if (source.kind === "avatar") {
+      const title = source.title ?? source.avatarId;
+      return source.role === "task" ? `[分身 · ${title}]` : `[分身结果 · ${title}]`;
+    }
     // Bot 编排：派发（子 bot 侧）/ 结果回投（主 bot 侧）
     if (source.kind === "bot") {
       const name = source.fromBotName ?? bots.tryGet(source.fromBotId)?.name ?? source.fromBotId;
@@ -394,6 +401,28 @@ async function serve(args: ServeArgs): Promise<void> {
     log: (level, message) => log(`[amicrew:cron:${level}] ${message}`),
   });
 
+  // ── 分身（同一 Bot 的另一条并发执行线）──────────────────────────────
+  //
+  // 复用 cron 的独立会话机制：独立上下文、用完即弃；跑完把结果回投本 Bot 主会话。
+  // 与派发的区别是执行者**就是本 Bot 自己**（同一份提示词 / 技能 / 工作目录）。
+  const avatarService = new AvatarService({
+    bots,
+    bus,
+    scheduler,
+    store: new AvatarStore(),
+    resolveChat: (botId) => channels.resolveChat(botId),
+    abortTurn: (turnId) => runtimePool.findRuntime(turnId)?.abort() ?? Promise.resolve(false),
+    log: (level, message) => log(`[amicrew:avatar:${level}] ${message}`),
+  });
+  runtimePool.setAvatarService(avatarService);
+  runtimePool.addOnAvatarTurnFinished((turn) => avatarService.onTurnFinished(turn));
+  commandDeps.spawnAvatar = async (botId, task) => {
+    const avatar = await avatarService.spawn(botId, { task });
+    return { avatarId: avatar.id };
+  };
+  // 启动兜底：上次进程遗留的 running / queued 分身标 failed 并回投一条提示（不续跑）
+  avatarService.sweepOnBoot();
+
   // ── Bot 编排（派发）────────────────────────────────────────────────
   //
   // 所有 bot 都拿到 `amicrew_bot`：主 bot 可建 / 改 / 删 bot，普通 bot 只能看状态 + 派活。
@@ -424,6 +453,7 @@ async function serve(args: ServeArgs): Promise<void> {
       runtimePool.dispose(botId);
       void channels.remove(botId);
       cronService.removeBot(botId);
+      avatarService.removeBot(botId);
     },
     log: (level, message) => log(`[amicrew:dispatch:${level}] ${message}`),
   });
@@ -446,6 +476,7 @@ async function serve(args: ServeArgs): Promise<void> {
     tasks: taskService,
     taskRunner,
     dispatch: dispatchService,
+    avatar: avatarService,
     skills,
     skillsMarket,
     mcp,

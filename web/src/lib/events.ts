@@ -25,6 +25,8 @@ export type EventTopic =
   | "bot.status"
   | "bot.dispatch.started"
   | "bot.dispatch.completed"
+  | "avatar.started"
+  | "avatar.completed"
   | "notice"
   | "sync.required"
   | "cron.task.created"
@@ -90,6 +92,8 @@ const EVENT_TOPICS: EventTopic[] = [
   "bot.status",
   "bot.dispatch.started",
   "bot.dispatch.completed",
+  "avatar.started",
+  "avatar.completed",
   "notice",
   "sync.required",
   "cron.task.created",

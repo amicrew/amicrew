@@ -18,7 +18,8 @@ Web 端是单页应用，三栏布局，入口 `web/src/App.tsx`。
   - 任务 = `approved + running`，提案 = `proposed`（来自 `inbox.summary`）。悬停看三项拆分。
 - 按 `lastMessageAt` 倒序，新消息靠上；没有消息的沉底。
 - 每行：名字、标签、★（主 Bot）、⋯（打开 Bot 配置）、最后输入预览、状态点 + 时间 + 耗时。
-  定时任务（独立会话）在跑时另有一枚转圈 —— 它不写 `bot.status`，只能靠 `cron.run.*` 事件。
+  正在跑的**异步任务**（定时 / 分身）在**头像下方**各挂一枚小标签（`定时` / `分身`，紫=分身；最多 2 条，其余 `+N`，悬停看任务名 / 分身标题）。
+  它们不写 `bot.status`，靠 `cron.run.*` / `avatar.*` 事件维护（页面重载时由 `cron.list` + `avatar.list` 恢复初值）。
 
 ## 中栏自上而下
 

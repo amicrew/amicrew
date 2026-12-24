@@ -15,7 +15,7 @@ import {
 import { rpc, RpcFailure, type Bot, type Message, type MessageSource, type PendingItem, type ToolCall, type Turn, type UiRequest } from "../lib/rpc";
 import { subscribeEvents, type AmiCrewEvent } from "../lib/events";
 import { notifyTurnDone } from "../lib/notify";
-import { initialState, reducer, type Action, type AppState } from "./reducer";
+import { initialState, reducer, type Action, type AppState, type AsyncTaskTag } from "./reducer";
 import { streamBuffer } from "./streamBuffer";
 
 type AppContextValue = {
@@ -172,23 +172,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // ── 事件订阅 ────────────────────────────────────────────────
   /**
-   * 拉一次「正在跑独立会话的定时任务」。
+   * 拉一次「正在跑的异步任务」（独立会话定时任务 + 分身）。
    *
-   * 事件是增量的，页面一重载就没了 —— 侧栏那枚转圈靠它恢复初值。
-   * 只在连上时拉一次，不轮询（后续变化由 cron.run.* 事件维护）。
+   * 事件是增量的，页面一重载就没了 —— 侧栏的异步任务标签靠它恢复初值。
+   * 只在连上时拉一次，不轮询（后续变化由 cron.run.* / avatar.* 事件维护）。
    */
-  async function loadCronRunning(): Promise<void> {
+  async function loadAsyncRunning(): Promise<void> {
+    const tasks: Record<string, AsyncTaskTag[]> = {};
+    const push = (botId: string, tag: AsyncTaskTag): void => {
+      (tasks[botId] ??= []).push(tag);
+    };
     try {
-      const { tasks } = await rpc.cronList();
-      const running: Record<string, string[]> = {};
-      for (const t of tasks) {
+      const { tasks: cronTasks } = await rpc.cronList();
+      for (const t of cronTasks) {
         if (t.target !== "session" || !t.running) continue;
-        (running[t.botId] ??= []).push(t.id);
+        push(t.botId, { kind: "cron", id: t.id, label: t.name });
       }
-      dispatch({ type: "cron/running-loaded", running });
     } catch {
       // 拉不到就算了：不该因为一个辅助标识把页面初始化拖失败
     }
+    try {
+      const botIds = botsRef.current.map((b) => b.id);
+      const lists = await Promise.all(
+        botIds.map((id) =>
+          rpc
+            .avatarList({ botId: id, limit: 20 })
+            .then((r) => ({ id, avatars: r.avatars }))
+            .catch(() => ({ id, avatars: [] })),
+        ),
+      );
+      for (const { id, avatars } of lists) {
+        for (const a of avatars) {
+          if (a.status !== "running" && a.status !== "queued") continue;
+          push(id, { kind: "avatar", id: a.id, label: a.title ?? a.id });
+        }
+      }
+    } catch {
+      // 同上
+    }
+    dispatch({ type: "async/loaded", tasks });
   }
 
   /**
@@ -228,7 +250,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const unsubscribe = subscribeEvents(handleEvent, {
       onOpen: () => {
         dispatch({ type: "connection/changed", connected: true });
-        void loadCronRunning();
+        void loadAsyncRunning();
         void loadInbox();
       },
       onError: () => dispatch({ type: "connection/changed", connected: false }),
@@ -437,7 +459,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      // 定时运行 —— 维护独立会话的「运行中」标记
+      // 定时运行 —— 维护独立会话的「异步任务」标签
       case "cron.run.started":
       case "cron.run.completed": {
         dispatch({ type: "cron/changed" });
@@ -452,12 +474,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
             }
           | undefined;
         const runBotId = run?.botId ?? botId;
-        // 独立会话的定时任务不写 bot.status（那是主会话的）→ 侧栏转圈靠这里维护
+        // 独立会话的定时任务不写 bot.status（那是主会话的）→ 侧栏标签靠这里维护
         if (run?.target === "session" && run.taskId && runBotId) {
           dispatch(
             e.topic === "cron.run.started"
-              ? { type: "cron/running-added", botId: runBotId, taskId: run.taskId }
-              : { type: "cron/running-removed", botId: runBotId, taskId: run.taskId },
+              ? { type: "async/added", botId: runBotId, tag: { kind: "cron", id: run.taskId } }
+              : { type: "async/removed", botId: runBotId, kind: "cron", id: run.taskId },
+          );
+        }
+        return;
+      }
+
+      // 分身 —— 维护侧栏的「分身」标签
+      case "avatar.started":
+      case "avatar.completed": {
+        const avatar = data.avatar as
+          | { id?: string; botId?: string; title?: string }
+          | undefined;
+        const avatarBotId = avatar?.botId ?? botId;
+        if (avatar?.id && avatarBotId) {
+          dispatch(
+            e.topic === "avatar.started"
+              ? {
+                  type: "async/added",
+                  botId: avatarBotId,
+                  tag: { kind: "avatar", id: avatar.id, label: avatar.title ?? avatar.id },
+                }
+              : { type: "async/removed", botId: avatarBotId, kind: "avatar", id: avatar.id },
           );
         }
         return;

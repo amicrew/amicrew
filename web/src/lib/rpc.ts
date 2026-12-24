@@ -189,6 +189,13 @@ export type MessageSource =
     }
   /** 服务重启后的系统通知（不是用户说的话） */
   | { kind: "restart"; reason: string }
+  /** 分身（同一 Bot 的并发执行线）：分身自己那一轮 / 结果回投主会话 */
+  | {
+      kind: "avatar";
+      role: "task" | "result";
+      avatarId: string;
+      title?: string;
+    }
   /** Bot 编排：派发（子 bot 侧）/ 结果回投（主 bot 侧） */
   | {
       kind: "bot";
@@ -511,6 +518,25 @@ export type CronTask = {
    */
   running?: { turnId: string; startedAt: number };
   nextRunAt?: number;
+  createdAt: number;
+  modifiedAt: number;
+};
+
+/** 一次分身（同一 Bot 的并发执行线）。 */
+export type AvatarTask = {
+  id: string;
+  botId: string;
+  title?: string;
+  task: string;
+  status: "queued" | "running" | "completed" | "failed" | "aborted";
+  turnId?: string;
+  sessionId?: string;
+  answer?: string;
+  summary?: string;
+  error?: string;
+  startedAt: number;
+  endedAt?: number;
+  durationMs?: number;
   createdAt: number;
   modifiedAt: number;
 };
@@ -986,6 +1012,9 @@ export const rpc = {
     call<{ task: CronTask }>("cron.toggle", params),
   cronDelete: (params: { botId: string; taskId: string }) =>
     call<{ ok: true; taskId: string }>("cron.delete", params),
+  /** 列分身记录（最新在前）。 */
+  avatarList: (params: { botId: string; limit?: number }) =>
+    call<{ avatars: AvatarTask[] }>("avatar.list", params),
   /** 执行记录（最新在前）；before 为 startedAt 排他上界，用于翻页。 */
   cronRuns: (params: { botId: string; taskId: string; limit?: number; before?: number }) =>
     call<{ runs: CronRun[] }>("cron.runs", params),

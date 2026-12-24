@@ -37,6 +37,7 @@ const SLASH_COMMANDS: { name: string; desc: string; icon: IconName }[] = [
   { name: "model", desc: "切换模型", icon: "cube" },
   { name: "status", desc: "查看运行状态", icon: "chart" },
   { name: "stop", desc: "停止运行", icon: "close" },
+  { name: "avatar", desc: "开一个分身任务", icon: "sparkle" },
 ];
 
 /** Bot 状态的中文说法（`/status` 用）。 */
@@ -667,6 +668,11 @@ export function Composer() {
     if (name === "model") {
       // 不直接切 —— 先把模型列表弹出来让用户选
       replaceToken(0, text.length, "/model ");
+      return;
+    }
+    if (name === "avatar") {
+      // 不直接开 —— 补成 `/avatar `，让用户接着写任务描述
+      replaceToken(0, text.length, "/avatar ");
       return;
     }
     setText("");

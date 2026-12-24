@@ -45,6 +45,8 @@ export type CommandDeps = {
   status?(botId: string): CommandStatus | undefined;
   /** 停止当前回合（`/stop`，与 UI 停止按钮同一个通道）。false = 当时没有回合在跑。 */
   stop?(botId: string): Promise<boolean>;
+  /** 开一个分身任务（`/avatar <任务描述>`）；返回 avatarId。缺省时命令如实说没接。 */
+  spawnAvatar?(botId: string, task: string): Promise<{ avatarId: string }>;
 };
 
 export type CommandResult = {
@@ -70,7 +72,7 @@ export type CommandStatus = {
 };
 
 /** 内置命令名（小写）。命中这些名字才接管，其它 `/xxx` 原样放行。 */
-const BUILTIN_NAMES = new Set(["model", "status", "stop"]);
+const BUILTIN_NAMES = new Set(["model", "status", "stop", "avatar"]);
 
 /** 列表最多列多少个 —— 飞书一条消息太长会被折叠。 */
 const MAX_LIST = 20;
@@ -99,6 +101,8 @@ export async function runBuiltinCommand(
       return { reply: renderStatus(deps.status?.(botId)) };
     case "stop":
       return { reply: await runStopCommand(botId, deps) };
+    case "avatar":
+      return { reply: await runAvatarCommand(botId, arg, deps) };
     default:
       return undefined;
   }
@@ -155,6 +159,36 @@ async function runStopCommand(botId: string, deps: CommandDeps): Promise<string>
   return queued > 0
     ? `⏹ 已停止当前回合。\n队列里还有 ${queued} 条，会接着跑。`
     : "⏹ 已停止当前回合。";
+}
+
+/**
+ * `/avatar <任务描述>` —— 开一个分身任务（独立上下文并发跑，跑完自动回投主会话）。
+ *
+ * 首行是摘要（web toast 只显示首行）。失败也在 reply 里说清原因，不抛错 ——
+ * 命令路径不该变成 500。
+ */
+async function runAvatarCommand(
+  botId: string,
+  arg: string,
+  deps: CommandDeps,
+): Promise<string> {
+  if (!deps.spawnAvatar) return "⚠️ 当前环境不支持分身（没接运行器）。";
+  if (!arg) {
+    return [
+      "用法：/avatar <任务描述>",
+      "例：/avatar 调研一下 xxx 的异步任务实现，结论写到 workspace 里",
+    ].join("\n");
+  }
+  try {
+    const r = await deps.spawnAvatar(botId, arg);
+    return [
+      `🟣 已开启分身任务（${r.avatarId}）`,
+      "完成后会自动回投到主会话，期间你可以继续聊别的。",
+    ].join("\n");
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return `⚠️ 开分身失败：${msg}`;
+  }
 }
 
 /** 回合终态的短文案（与 web 回合脚注同一套词）。 */
