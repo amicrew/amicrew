@@ -54,11 +54,13 @@ export function createAvatarTool(opts: AvatarToolOptions): ToolDefinition {
     description:
       "开一个分身任务：同一个我（同一份提示词 / 技能 / 工作目录）在**独立的上下文**里并发跑，" +
       "不占主对话、不用等它。跑完结果会**直接贴回本会话**（以你的名义，不触发回合）。\n" +
-      "什么时候用：耗时较长的任务（预计 1 分钟以上 —— 大量搜索 / 读写 / 构建 / 调研）可以开个分身并发做，" +
-      "主会话不必干等。开了之后先简短告诉用户「已开启分身任务，完成后会直接贴在这里」，然后结束本回合 —— " +
+      "什么时候用：\n" +
+      "1) 耗时任务（预计 1 分钟以上 —— 大量搜索 / 读写 / 构建 / 调研）：开个分身去做，主会话不必干等；\n" +
+      "2) 复杂任务：拆成几个互不依赖的子任务，分别开分身**并行**做，最后你来汇总。\n" +
+      "开了之后先简短告诉用户「已开启分身任务，完成后会直接贴在这里」，然后结束本回合 —— " +
       "结果会自己出现在对话里，不需要你再开一轮复述。\n" +
       "注意：分身的上下文是全新的 —— task 里要把背景写全（做什么、在哪做、交付什么）。",
-    promptSnippet: "amicrew_avatar：开分身任务（独立上下文的并发执行线，跑完结果直接贴回）",
+    promptSnippet: "amicrew_avatar：开分身任务（独立上下文的并发执行线，跑完结果直接贴回；耗时任务或可并行的子任务用它）",
     parameters: AVATAR_TOOL_PARAMS as never,
     async execute(_toolCallId: string, params: unknown) {
       const args = (params ?? {}) as Record<string, unknown>;

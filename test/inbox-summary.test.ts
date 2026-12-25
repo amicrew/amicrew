@@ -144,6 +144,62 @@ test("inbox.summary：最后消息时间 / 终答复时间线 / 任务角标", a
   });
 });
 
+/** 一条分身结果留言（custom_message + details.source.kind=avatar）。 */
+function avatarResultEntry(id: string, timestamp: number) {
+  return {
+    id,
+    type: "custom_message",
+    customType: "amicrew.message",
+    timestamp,
+    content: "[分身结果 · 调研] 结论",
+    details: {
+      messageId: id,
+      source: { kind: "avatar", role: "result", avatarId: "av_1", title: "调研" },
+      text: "结论",
+      createdAt: timestamp,
+      note: true,
+    },
+  };
+}
+
+test("inbox.summary：分身结果留言算未读（以 Bot 名义发出）", async () => {
+  await withTempHome(async () => {
+    const bots = new BotRegistry();
+    const bus = new EventBus();
+    const index = new SessionIndex();
+    const primary = bots.ensurePrimary(path.join(process.cwd(), "ws"));
+    const sessionId = bots.ensureSessionId(primary.id);
+
+    const sf = new SessionFile(sessionPath(primary.id, sessionId));
+    sf.append(
+      turnEntry({
+        id: "t1",
+        status: "completed",
+        timestamp: 1_700_000_001_000,
+        answer: "答复",
+        endedAt: 1_700_000_001_500,
+      }),
+    );
+    sf.append(avatarResultEntry("m_av", 1_700_000_002_000));
+    sf.close();
+    index.rebuild();
+
+    const registry = createRegistry({
+      bots,
+      bus,
+      index,
+      startedAt: Date.now(),
+      version: "test",
+    });
+    const res = (await registry.call("inbox.summary", {}, { bus, requestId: null })) as {
+      bots: { botId: string; replyAts: number[] }[];
+    };
+    const entry = res.bots.find((b) => b.botId === primary.id);
+    assert.ok(entry);
+    assert.deepEqual(entry.replyAts, [1_700_000_001_500, 1_700_000_002_000]);
+  });
+});
+
 test("inbox.summary：没有会话的 Bot 不造假时间", async () => {
   await withTempHome(async () => {
     const bots = new BotRegistry();
