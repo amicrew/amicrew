@@ -108,39 +108,69 @@
   width: 40px;
 }
 
-/* 头像下方的异步任务标签（定时 / 分身） */
-.bot .asyncTags {
+/* 异步任务列表（定时 / 分身）：小转圈 + 任务简短描述 */
+.bot .asyncList {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  flex-direction: column;
   gap: 3px;
+  margin-top: 5px;
+  min-width: 0;
 }
 
-.bot .atag {
-  font-size: 9.5px;
-  line-height: 1;
-  padding: 2px 4px;
+.bot .arow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.2;
+  padding: 2px 6px;
   border-radius: var(--r-xs);
   border: 1px solid transparent;
-  white-space: nowrap;
 }
 
-.bot .atagCron {
+.bot .arowCron {
   background: var(--panel3);
   color: var(--fg3);
   border-color: var(--line);
 }
 
-.bot .atagAvatar {
+.bot .arowAvatar {
   background: var(--purple-soft);
   color: var(--purple);
   border-color: var(--purple-line);
 }
 
-.bot .atagMore {
-  background: transparent;
+/* 运行中的小转圈（与独立会话任务卡同款） */
+.bot .aspin {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  opacity: 0.75;
+  animation: sideSpin 0.8s linear infinite;
+}
+
+@keyframes sideSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.bot .alabel {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bot .amore {
+  font-size: 10px;
   color: var(--fg4);
-  border-color: var(--line);
+  padding-left: 2px;
 }
 
 /* 右侧内容列：宽度不够时省略号从这儿生效 */

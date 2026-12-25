@@ -476,9 +476,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const runBotId = run?.botId ?? botId;
         // 独立会话的定时任务不写 bot.status（那是主会话的）→ 侧栏标签靠这里维护
         if (run?.target === "session" && run.taskId && runBotId) {
+          const taskName = typeof data.taskName === "string" ? data.taskName : undefined;
           dispatch(
             e.topic === "cron.run.started"
-              ? { type: "async/added", botId: runBotId, tag: { kind: "cron", id: run.taskId } }
+              ? {
+                  type: "async/added",
+                  botId: runBotId,
+                  tag: { kind: "cron", id: run.taskId, ...(taskName ? { label: taskName } : {}) },
+                }
               : { type: "async/removed", botId: runBotId, kind: "cron", id: run.taskId },
           );
         }

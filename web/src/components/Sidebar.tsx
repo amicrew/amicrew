@@ -166,25 +166,6 @@ export function Sidebar() {
                     {badge > 99 ? "99+" : badge}
                   </span>
                 ) : null}
-                {/* 头像下方：正在跑的异步任务（定时 / 分身）小标签 */}
-                {asyncTasks.length > 0 ? (
-                  <div className={s.asyncTags}>
-                    {asyncTasks.slice(0, 2).map((t) => (
-                      <span
-                        key={`${t.kind}:${t.id}`}
-                        className={t.kind === "cron" ? `${s.atag} ${s.atagCron}` : `${s.atag} ${s.atagAvatar}`}
-                        title={t.label ? `${t.kind === "cron" ? "定时任务" : "分身"} · ${t.label}` : undefined}
-                      >
-                        {t.kind === "cron" ? "定时" : "分身"}
-                      </span>
-                    ))}
-                    {asyncTasks.length > 2 ? (
-                      <span className={`${s.atag} ${s.atagMore}`} title={`另有 ${asyncTasks.length - 2} 个`}>
-                        +{asyncTasks.length - 2}
-                      </span>
-                    ) : null}
-                  </div>
-                ) : null}
               </div>
 
               <div className={s.main}>
@@ -222,6 +203,30 @@ export function Sidebar() {
                     </>
                   ) : null}
                 </div>
+                {/* 正在跑的异步任务（定时 / 分身）：小转圈 + 任务简短描述 */}
+                {asyncTasks.length > 0 ? (
+                  <div className={s.asyncList}>
+                    {asyncTasks.slice(0, 2).map((t) => {
+                      const kindName = t.kind === "cron" ? "定时任务" : "分身";
+                      const label = t.label || kindName;
+                      return (
+                        <div
+                          key={`${t.kind}:${t.id}`}
+                          className={t.kind === "cron" ? `${s.arow} ${s.arowCron}` : `${s.arow} ${s.arowAvatar}`}
+                          title={`${kindName} · ${label}`}
+                        >
+                          <span className={s.aspin} />
+                          <span className={s.alabel}>{label}</span>
+                        </div>
+                      );
+                    })}
+                    {asyncTasks.length > 2 ? (
+                      <div className={s.amore} title={`另有 ${asyncTasks.length - 2} 个`}>
+                        +{asyncTasks.length - 2}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             </div>
           );
