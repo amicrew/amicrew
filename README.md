@@ -28,6 +28,17 @@ Connect it to your IM, hand it your computer — and you have your own personal 
 
 Requires Node.js 22.19+.
 
+**One command (npx, recommended)**
+
+```bash
+npx amicrew
+```
+
+Installs into `~/.amicrew/app`, starts the service and opens the browser (Windows / macOS / Linux; `--no-open` to skip, `--port` to change port).
+To upgrade: run `npx amicrew@latest` again — or let the bot's own `amicrew_selfupdate` do it (it installs the latest version and restarts).
+
+**From source (for development)**
+
 ```bash
 git clone https://github.com/amicrew/amicrew.git
 cd amicrew
@@ -46,6 +57,8 @@ npm run web:dev
 ```
 
 The frontend runs on <http://127.0.0.1:5176> and reloads as you edit; the backend is still the 5175 above, so keep both running.
+
+Release build (compiles `server` → `dist/` and builds the web UI): `npm run build`.
 
 ## On sandboxing
 

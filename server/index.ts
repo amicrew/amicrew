@@ -11,6 +11,7 @@
 // 否则 pi 生态的扩展会把配置写到 ~/.pi/agent（见 agentEnv.ts 头注）。
 import "./agentEnv.ts";
 import fs from "node:fs";
+import path from "node:path";
 import { createServer } from "./http.ts";
 import { EventBus } from "./events/bus.ts";
 import { BotRegistry, PRIMARY_BOT_ID } from "./bots/registry.ts";
@@ -65,7 +66,19 @@ import {
 } from "./models/credentials.ts";
 import { backfillCustomModels, listModels } from "./models/providers.ts";
 
-const VERSION = "0.1.5";
+import { fileURLToPath } from "node:url";
+
+/** 版本号只认 package.json（发布时改一处，避免两处不一致）。 */
+const VERSION = (() => {
+  try {
+    const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "package.json");
+    const pkg = JSON.parse(fs.readFileSync(file, "utf8")) as { version?: unknown };
+    if (typeof pkg.version === "string" && pkg.version !== "") return pkg.version;
+  } catch {
+    /* 读不到就退回占位 */
+  }
+  return "0.0.0-dev";
+})();
 
 type ServeArgs = {
   host: string;
