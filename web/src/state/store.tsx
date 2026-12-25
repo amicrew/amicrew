@@ -128,6 +128,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ]);
       if (!mountedRef.current) return;
       dispatch({ type: "bots/loaded", bots });
+      // 同步写 ref：下面的 loadAsyncRunning 要按 Bot 列表查分身，
+      // 而 SSE 的 onOpen 往往早于 bootstrap 完成（那时 botsRef 还是空的）。
+      botsRef.current = bots;
+      // 侧栏的异步任务行（独立会话定时 / 分身）—— 页面刷新后靠它恢复
+      void loadAsyncRunning();
       dispatch({ type: "models/loaded", models });
       dispatch({ type: "settings/loaded", settings });
       // 有没有接上模型 —— 左栏「配置」靠它提醒。辅助信息，不阻断引导。
