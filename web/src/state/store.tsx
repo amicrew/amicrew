@@ -186,7 +186,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const { tasks: cronTasks } = await rpc.cronList();
       for (const t of cronTasks) {
         if (t.target !== "session" || !t.running) continue;
-        push(t.botId, { kind: "cron", id: t.id, label: t.name });
+        push(t.botId, {
+          kind: "cron",
+          id: t.id,
+          label: t.name,
+          startedAt: t.running?.startedAt ?? Date.now(),
+        });
       }
     } catch {
       // 拉不到就算了：不该因为一个辅助标识把页面初始化拖失败
@@ -204,7 +209,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       for (const { id, avatars } of lists) {
         for (const a of avatars) {
           if (a.status !== "running" && a.status !== "queued") continue;
-          push(id, { kind: "avatar", id: a.id, label: a.title ?? a.id });
+          push(id, {
+            kind: "avatar",
+            id: a.id,
+            label: a.title ?? a.id,
+            startedAt: a.startedAt,
+          });
         }
       }
     } catch {
@@ -471,6 +481,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               status?: string;
               error?: string;
               target?: string;
+              startedAt?: number;
             }
           | undefined;
         const runBotId = run?.botId ?? botId;
@@ -482,7 +493,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
               ? {
                   type: "async/added",
                   botId: runBotId,
-                  tag: { kind: "cron", id: run.taskId, ...(taskName ? { label: taskName } : {}) },
+                  tag: {
+                    kind: "cron",
+                    id: run.taskId,
+                    ...(taskName ? { label: taskName } : {}),
+                    startedAt: run.startedAt ?? Date.now(),
+                  },
                 }
               : { type: "async/removed", botId: runBotId, kind: "cron", id: run.taskId },
           );
@@ -494,7 +510,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       case "avatar.started":
       case "avatar.completed": {
         const avatar = data.avatar as
-          | { id?: string; botId?: string; title?: string }
+          | { id?: string; botId?: string; title?: string; startedAt?: number }
           | undefined;
         const avatarBotId = avatar?.botId ?? botId;
         if (avatar?.id && avatarBotId) {
@@ -503,7 +519,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
               ? {
                   type: "async/added",
                   botId: avatarBotId,
-                  tag: { kind: "avatar", id: avatar.id, label: avatar.title ?? avatar.id },
+                  tag: {
+                    kind: "avatar",
+                    id: avatar.id,
+                    label: avatar.title ?? avatar.id,
+                    startedAt: avatar.startedAt ?? Date.now(),
+                  },
                 }
               : { type: "async/removed", botId: avatarBotId, kind: "avatar", id: avatar.id },
           );

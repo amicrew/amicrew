@@ -108,12 +108,12 @@
   width: 40px;
 }
 
-/* 异步任务列表（定时 / 分身）：小转圈 + 任务简短描述 */
+/* 异步任务列表（定时 / 分身）：标签 + 转圈 + 任务名 + 已运行时长 */
 .bot .asyncList {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  margin-top: 5px;
+  gap: 4px;
+  margin-top: 6px;
   min-width: 0;
 }
 
@@ -123,22 +123,43 @@
   gap: 5px;
   min-width: 0;
   font-size: 11px;
-  line-height: 1.2;
-  padding: 2px 6px;
-  border-radius: var(--r-xs);
+  line-height: 1.4;
+  padding: 2px 6px 2px 3px;
+  border-radius: var(--r-pill);
   border: 1px solid transparent;
 }
 
+/* 配色与消息列表的来源徽标保持一致：定时 = bsCron（紫），分身 = bsBot（黄） */
 .bot .arowCron {
-  background: var(--panel3);
-  color: var(--fg3);
-  border-color: var(--line);
-}
-
-.bot .arowAvatar {
   background: var(--purple-soft);
   color: var(--purple);
   border-color: var(--purple-line);
+}
+
+.bot .arowAvatar {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-color: var(--warn-line);
+}
+
+/* 种类标签（定时 / 分身）—— 实心小胶囊，和右侧任务名拉开层级 */
+.bot .akind {
+  flex: none;
+  font-size: 10px;
+  line-height: 1.5;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  color: var(--panel);
+}
+
+.bot .arowCron .akind {
+  background: var(--purple);
+  color: var(--panel);
+}
+
+.bot .arowAvatar .akind {
+  background: var(--warn);
+  color: var(--panel);
 }
 
 /* 运行中的小转圈（与独立会话任务卡同款） */
@@ -150,7 +171,7 @@
   border: 1.5px solid currentColor;
   border-top-color: transparent;
   opacity: 0.75;
-  animation: sideSpin 0.8s linear infinite;
+  animation: sideSpin 1.6s linear infinite;
 }
 
 @keyframes sideSpin {
@@ -167,10 +188,12 @@
   white-space: nowrap;
 }
 
-.bot .amore {
+/* 已运行时长 —— 固定宽度等宽数字，不随秒数跳动挤任务名 */
+.bot .atime {
+  flex: none;
   font-size: 10px;
-  color: var(--fg4);
-  padding-left: 2px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
 }
 
 /* 右侧内容列：宽度不够时省略号从这儿生效 */

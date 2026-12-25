@@ -86,8 +86,10 @@ export type AsyncTaskTag = {
   kind: "cron" | "avatar";
   /** 任务 id / 分身 id */
   id: string;
-  /** 悬停提示（定时任务名 / 分身标题） */
+  /** 任务名 / 分身标题 */
   label?: string;
+  /** 开始时间戳 —— 侧栏用来算「已运行时长」 */
+  startedAt: number;
 };
 
 export type PendingSend = {

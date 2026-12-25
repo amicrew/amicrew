@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../state/store";
 import type { Bot } from "../lib/rpc";
 import { NewBotDialog } from "./NewBotDialog";
@@ -203,28 +203,26 @@ export function Sidebar() {
                     </>
                   ) : null}
                 </div>
-                {/* 正在跑的异步任务（定时 / 分身）：小转圈 + 任务简短描述 */}
+                {/* 正在跑的异步任务（定时 / 分身）：标签 + 转圈 + 任务名 + 已运行时长 */}
                 {asyncTasks.length > 0 ? (
                   <div className={s.asyncList}>
-                    {asyncTasks.slice(0, 2).map((t) => {
-                      const kindName = t.kind === "cron" ? "定时任务" : "分身";
+                    {asyncTasks.map((t) => {
+                      const isCron = t.kind === "cron";
+                      const kindName = isCron ? "定时任务" : "分身";
                       const label = t.label || kindName;
                       return (
                         <div
                           key={`${t.kind}:${t.id}`}
-                          className={t.kind === "cron" ? `${s.arow} ${s.arowCron}` : `${s.arow} ${s.arowAvatar}`}
+                          className={isCron ? `${s.arow} ${s.arowCron}` : `${s.arow} ${s.arowAvatar}`}
                           title={`${kindName} · ${label}`}
                         >
+                          <span className={s.akind}>{isCron ? "定时" : "分身"}</span>
                           <span className={s.aspin} />
                           <span className={s.alabel}>{label}</span>
+                          <AsyncElapsed since={t.startedAt} />
                         </div>
                       );
                     })}
-                    {asyncTasks.length > 2 ? (
-                      <div className={s.amore} title={`另有 ${asyncTasks.length - 2} 个`}>
-                        +{asyncTasks.length - 2}
-                      </div>
-                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -252,6 +250,35 @@ export function formatTime(ts: number): string {
 }
 
 /** 用时格式化：45s / 1m30s（不足 1 秒才给毫秒）。秒数四舍五入到整数，避免出现 1m60s。 */
+/**
+ * 异步任务已运行时长 —— 与 LiveElapsed 同理，DOM 直写、每秒 tick，
+ * 不把整条侧栏拖进每秒重渲染。
+ */
+function AsyncElapsed({ since }: { since: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const tick = () => {
+      el.textContent = formatElapsed(Date.now() - since);
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [since]);
+  return <span className={s.atime} ref={ref} />;
+}
+
+/** 已运行时长：0:15 / 2:05 / 1:02:05 */
+export function formatElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
+}
+
 export function formatDuration(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)}ms`;
   const total = Math.round(ms / 1000);
