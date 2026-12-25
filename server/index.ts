@@ -304,8 +304,8 @@ async function serve(args: ServeArgs): Promise<void> {
     }
     return channels.formatSourceLabel(botId, source);
   });
-  // 回合结束 → 投递回渠道
-  runtimePool.setOnTurnFinished((turn) => channels.handleTurnFinished(turn));
+  // 回合结束 → 投递回渠道（带 source：web 回合要同步一份给已接入的渠道）
+  runtimePool.setOnTurnFinished((turn, source) => channels.handleTurnFinished(turn, source));
   // 回合启动前登记出站投递目标（定时任务的结果要回到创建它的会话）
   scheduler.setDeliveryRegistry({
     register: (turnId, target) => channels.registerDelivery(turnId, target),

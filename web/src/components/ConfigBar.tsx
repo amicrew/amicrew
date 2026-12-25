@@ -9,6 +9,16 @@ function openConfig(detail: { section?: string; botId?: string }): void {
   window.dispatchEvent(new CustomEvent("amicrew:open-config", { detail }));
 }
 
+/** 渠道平台 id → 显示名（与后端 `server/channels/platforms.ts` 的 label 一致）。 */
+const PLATFORM_LABELS: Record<string, string> = {
+  feishu: "飞书",
+  telegram: "Telegram",
+  discord: "Discord",
+  slack: "Slack",
+  mattermost: "Mattermost",
+  dingtalk: "钉钉",
+};
+
 /**
  * 生效配置条 —— 迁移自原型 .cfgbar。
  *
@@ -171,7 +181,13 @@ export function ConfigBar() {
       <Cap
         icon="chat"
         label="渠道"
-        value={enabledChannels.length > 0 ? `${enabledChannels.length} 个已接入` : "未接入"}
+        value={
+          enabledChannels.length === 0
+            ? "未接入"
+            : enabledChannels.length === 1
+              ? (PLATFORM_LABELS[enabledChannels[0]!.platform] ?? enabledChannels[0]!.platform)
+              : `${enabledChannels.length} 个已接入`
+        }
         onClick={() => openConfig({ section: "channels", botId: bot.id })}
       />
       <Cap

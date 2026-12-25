@@ -26,6 +26,7 @@ Web 端是单页应用，三栏布局，入口 `web/src/App.tsx`。
 
 - **ChatHeader**：Bot 名称、标签、状态气泡（运行中 / 空闲）、**botId**。
 - **ConfigBar**：一行「本 Bot 生效」的 chip —— 技能 / MCP / 渠道 / 任务 / 提案 / 定时，显示**真实数量**，点开对应配置页。
+  - 渠道：接入 1 个时显示平台名（如「飞书」），多于 1 个显示「N 个已接入」，未接入显示「未接入」。
   - 任务 = `approved` 条数，提案 = `proposed` 条数；只有这两项 > 0 时高亮（满屏彩色等于没重点）。
 - **消息区** `StreamView.tsx` + `MessageStream.tsx`，右下角叠 `PendingQueue.tsx`。
   分身结果不进回合，作为一条左侧 Bot 消息渲染（徽标「分身 · 标题」+ 耗时 + 正文）。

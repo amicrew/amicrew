@@ -703,10 +703,18 @@ export class ChannelManager {
    * 回合结束 → 投递回渠道。
    *
    * 由 RuntimePool 的回合结束回调驱动（见 server/index.ts 的接线）。
+   *
+   * 两类来源两种投递：
+   *   - 渠道来的回合（#pending 有登记）→ 回到**发起它的那个会话**（带 replyTo）；
+   *   - web 里用户说的回合（source.kind === "user"）→ 这个 Bot 接了渠道就**顺带同步一份**
+   *     到最近会话（「默认同时向消息渠道发消息」）。定时 / 派发 / 留言 / 重启等系统来源不镜像。
    */
-  async handleTurnFinished(turn: Turn): Promise<void> {
+  async handleTurnFinished(turn: Turn, source?: MessageSource): Promise<void> {
     const pending = this.#pending.get(turn.id);
-    if (!pending) return;
+    if (!pending) {
+      if (source?.kind === "user") await this.#mirrorTurn(turn);
+      return;
+    }
     this.#pending.delete(turn.id);
 
     const channel = this.#channels.get(channelKey(pending.botId, pending.platform));
@@ -745,6 +753,27 @@ export class ChannelManager {
         },
         { botId: pending.botId, turnId: turn.id },
       );
+    }
+  }
+
+  /**
+   * web 回合的答复同步到渠道最近会话（不挂 replyTo，作为新消息发）。
+   *
+   * 只在**有答复**时发：失败 / 中止不是「回复用户」，不往渠道甩报错。
+   * 渠道没跑（或这个 Bot 根本没接渠道 → 没有最近会话）就安静跳过。
+   */
+  async #mirrorTurn(turn: Turn): Promise<void> {
+    if (turn.status !== "completed") return;
+    const answer = turn.answer?.trim();
+    if (!answer) return;
+    const chat = this.resolveChat(turn.botId);
+    if (!chat || !isPlatformId(chat.channelId)) return;
+    const channel = this.#channels.get(channelKey(turn.botId, chat.channelId));
+    if (!channel) return;
+    try {
+      await channel.send(chat.chatId, answer);
+    } catch (err) {
+      this.#log("warn", `[${turn.botId}/${chat.channelId}] 回合结果同步到渠道失败：${errText(err)}`);
     }
   }
 

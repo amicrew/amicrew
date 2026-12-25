@@ -429,6 +429,81 @@ test("P3 · 非渠道回合不投递", async () => {
   });
 });
 
+// ── web 回合同步到渠道 ─────────────────────────────────────────────────
+
+test("web 回合（user）完成 → 同时发到已接入渠道的最近会话", async () => {
+  await withTempHome(async () => {
+    const h = makeHarness();
+    const botId = makeBot(h.bots);
+    writeFeishuConfig(botId, { appId: "cli_a", appSecret: "s", allowedUsers: ["ou_1"] });
+    await h.manager.start(botId);
+    const ch = h.channels.get(botId)!;
+    // 先在飞书聊一句 → 记下最近会话
+    await ch.deliver({ platformEventId: "om_1", text: "在吗", messageId: "om_1" });
+    ch.sent.length = 0;
+
+    const turn: Turn = {
+      id: "turn_web",
+      botId,
+      sessionId: "sess",
+      inputMessageId: "msg_web",
+      status: "completed",
+      answer: "我在 web 里回的",
+      createdAt: Date.now(),
+    };
+    await h.manager.handleTurnFinished(turn, { kind: "user" });
+    assert.equal(ch.sent.length, 1, "应该同步一份到渠道");
+    assert.equal(ch.sent[0]!.text, "我在 web 里回的");
+    assert.equal(ch.sent[0]!.replyTo, undefined, "不是回复某条消息 → 作为新消息发");
+  });
+});
+
+test("web 回合：失败 / 中止不往渠道发；非 user 来源（定时）不同步", async () => {
+  await withTempHome(async () => {
+    const h = makeHarness();
+    const botId = makeBot(h.bots);
+    writeFeishuConfig(botId, { appId: "cli_a", appSecret: "s", allowedUsers: ["ou_1"] });
+    await h.manager.start(botId);
+    const ch = h.channels.get(botId)!;
+    await ch.deliver({ platformEventId: "om_1", text: "在吗", messageId: "om_1" });
+    ch.sent.length = 0;
+
+    const base: Turn = {
+      id: "turn_x",
+      botId,
+      sessionId: "sess",
+      inputMessageId: "msg_x",
+      status: "failed",
+      answer: "不该发",
+      createdAt: Date.now(),
+    };
+    await h.manager.handleTurnFinished(base, { kind: "user" });
+    await h.manager.handleTurnFinished(
+      { ...base, id: "turn_cron", status: "completed", answer: "定时任务的结论" },
+      { kind: "cron", taskId: "t1", taskName: "每日巡检" },
+    );
+    assert.equal(ch.sent.length, 0, "失败回合 / 定时任务都不应同步到渠道");
+  });
+});
+
+test("web 回合：没接过渠道（无最近会话）时安静跳过", async () => {
+  await withTempHome(async () => {
+    const h = makeHarness();
+    const botId = makeBot(h.bots);
+    const turn: Turn = {
+      id: "turn_web",
+      botId,
+      sessionId: "sess",
+      inputMessageId: "msg_web",
+      status: "completed",
+      answer: "没人看的回复",
+      createdAt: Date.now(),
+    };
+    await h.manager.handleTurnFinished(turn, { kind: "user" });
+    assert.equal(h.channels.size, 0, "没有渠道时不该建通道");
+  });
+});
+
 // ── 杂项 ────────────────────────────────────────────────────────────────
 
 test("P3 · 展示用原话：来源标注只留给 LLM", () => {
