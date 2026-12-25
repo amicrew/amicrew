@@ -86,9 +86,10 @@
 }
 
 .bot {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 10px;
   padding: 9px 11px;
   border-radius: var(--r-lg);
   cursor: pointer;
@@ -108,43 +109,30 @@
   width: 40px;
 }
 
-/* 异步任务列表（定时 / 分身）：标签 + 转圈 + 任务名 + 已运行时长 */
+/* 异步任务列表（定时 / 分身）：整行无底色，跨两列 —— 标签在头像列（右对齐头像右缘），
+   转圈 + 任务名 + 已运行时长在内容列，与 Bot 名字左对齐 */
 .bot .asyncList {
+  grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   margin-top: 6px;
   min-width: 0;
 }
 
 .bot .arow {
-  display: flex;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 10px;
   align-items: center;
-  gap: 5px;
   min-width: 0;
   font-size: 11px;
-  line-height: 1.4;
-  padding: 2px 6px 2px 3px;
-  border-radius: var(--r-pill);
-  border: 1px solid transparent;
+  line-height: 1.5;
 }
 
-/* 配色与消息列表的来源徽标保持一致：定时 = bsCron（紫），分身 = bsBot（黄） */
-.bot .arowCron {
-  background: var(--purple-soft);
-  color: var(--purple);
-  border-color: var(--purple-line);
-}
-
-.bot .arowAvatar {
-  background: var(--warn-soft);
-  color: var(--warn);
-  border-color: var(--warn-line);
-}
-
-/* 种类标签（定时 / 分身）—— 实心小胶囊，和右侧任务名拉开层级 */
+/* 种类标签（定时 / 分身）—— 实心小胶囊，右缘与头像右缘对齐 */
 .bot .akind {
-  flex: none;
+  justify-self: end;
   font-size: 10px;
   line-height: 1.5;
   padding: 0 5px;
@@ -152,14 +140,21 @@
   color: var(--panel);
 }
 
+/* 配色与消息列表的来源徽标保持一致：定时 = bsCron（紫），分身 = bsBot（黄） */
 .bot .arowCron .akind {
   background: var(--purple);
-  color: var(--panel);
 }
 
 .bot .arowAvatar .akind {
   background: var(--warn);
-  color: var(--panel);
+}
+
+.bot .abody {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--fg2);
 }
 
 /* 运行中的小转圈（与独立会话任务卡同款） */
@@ -170,8 +165,9 @@
   border-radius: var(--r-pill);
   border: 1.5px solid currentColor;
   border-top-color: transparent;
-  opacity: 0.75;
-  animation: sideSpin 1.6s linear infinite;
+  color: var(--fg3);
+  opacity: 0.8;
+  animation: sideSpin 2.4s linear infinite;
 }
 
 @keyframes sideSpin {
@@ -193,7 +189,7 @@
   flex: none;
   font-size: 10px;
   font-variant-numeric: tabular-nums;
-  opacity: 0.7;
+  color: var(--fg4);
 }
 
 /* 右侧内容列：宽度不够时省略号从这儿生效 */

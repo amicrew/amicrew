@@ -203,29 +203,33 @@ export function Sidebar() {
                     </>
                   ) : null}
                 </div>
-                {/* 正在跑的异步任务（定时 / 分身）：标签 + 转圈 + 任务名 + 已运行时长 */}
-                {asyncTasks.length > 0 ? (
-                  <div className={s.asyncList}>
-                    {asyncTasks.map((t) => {
-                      const isCron = t.kind === "cron";
-                      const kindName = isCron ? "定时任务" : "分身";
-                      const label = t.label || kindName;
-                      return (
-                        <div
-                          key={`${t.kind}:${t.id}`}
-                          className={isCron ? `${s.arow} ${s.arowCron}` : `${s.arow} ${s.arowAvatar}`}
-                          title={`${kindName} · ${label}`}
-                        >
-                          <span className={s.akind}>{isCron ? "定时" : "分身"}</span>
+              </div>
+
+              {/* 正在跑的异步任务（定时 / 分身）：跨两列；标签在头像列（右对齐头像），
+                  转圈 + 任务名 + 已运行时长在内容列；整行无底色 */}
+              {asyncTasks.length > 0 ? (
+                <div className={s.asyncList}>
+                  {asyncTasks.map((t) => {
+                    const isCron = t.kind === "cron";
+                    const kindName = isCron ? "定时任务" : "分身";
+                    const label = t.label || kindName;
+                    return (
+                      <div
+                        key={`${t.kind}:${t.id}`}
+                        className={isCron ? `${s.arow} ${s.arowCron}` : `${s.arow} ${s.arowAvatar}`}
+                        title={`${kindName} · ${label}`}
+                      >
+                        <span className={s.akind}>{isCron ? "定时" : "分身"}</span>
+                        <span className={s.abody}>
                           <span className={s.aspin} />
                           <span className={s.alabel}>{label}</span>
                           <AsyncElapsed since={t.startedAt} />
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : null}
-              </div>
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
             </div>
           );
         })}
