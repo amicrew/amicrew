@@ -1,4 +1,5 @@
-/* 派发记录页 —— 主 bot → 子 bot 的派发流水（只读）。 */
+/* 派发记录页 —— Bot → Bot 的派发流水（只读）。
+   版式对齐任务页（tasks.module.css）：网格行 + 分页 + 右侧详情抽屉。 */
 
 .page {
   display: flex;
@@ -10,7 +11,7 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .head h2 {
@@ -50,6 +51,10 @@
   color: var(--fg2);
   font-size: 11.5px;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
 }
 
 .reload:hover {
@@ -58,53 +63,76 @@
   background: var(--accent-soft);
 }
 
-.tableWrap {
+/* ── 列表 ─────────────────────────────────────────────────────── */
+.table {
   position: relative;
+  display: flex;
+  flex-direction: column;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  box-shadow: var(--sh1);
+  border-radius: var(--r);
   overflow: hidden;
 }
 
-.tbl {
-  width: 100%;
-  border-collapse: collapse;
+.row {
+  display: grid;
+  grid-template-columns: 78px 168px 66px 56px minmax(200px, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
   font-size: 12.5px;
+  cursor: pointer;
 }
 
-.tbl th {
-  text-align: left;
-  color: var(--fg3);
-  font-weight: 600;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel2);
-  white-space: nowrap;
-}
-
-.tbl td {
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--line);
-  color: var(--fg2);
-  vertical-align: top;
-}
-
-.tbl tbody tr:last-child td {
+.row:last-child {
   border-bottom: none;
 }
 
-.tbl tbody tr:hover td {
-  background: var(--panel2);
+.row:hover {
+  background: var(--panel3);
+}
+
+.rowHead {
+  background: var(--panel);
+  color: var(--fg3);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: default;
+}
+
+.rowHead:hover {
+  background: var(--panel);
+}
+
+/* 选中行：与 hover 底色区分开。 */
+.rowSel,
+.rowSel:hover {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* 窄屏：横向滚动，不拆列 */
+@media (max-width: 980px) {
+  .table {
+    overflow-x: auto;
+  }
+
+  .row {
+    min-width: 880px;
+  }
 }
 
 .time {
   white-space: nowrap;
   color: var(--fg3);
+  line-height: 1.5;
 }
 
 .route {
-  white-space: nowrap;
+  min-width: 0;
+  line-height: 1.5;
+  word-break: break-word;
 }
 
 .arrow {
@@ -116,51 +144,76 @@
   font-weight: 600;
 }
 
-.prompt {
-  max-width: 460px;
-  word-break: break-word;
-  white-space: pre-wrap;
-  color: var(--fg);
+.cellTitle {
+  min-width: 0;
 }
 
-.result {
-  margin-top: 4px;
-  max-width: 460px;
-  word-break: break-word;
-  white-space: pre-wrap;
+.promptPrev {
+  color: var(--fg);
+  line-height: 1.45;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.resultPrev {
+  margin-top: 3px;
   color: var(--fg3);
   font-size: 12px;
+  line-height: 1.5;
+  word-break: break-word;
 }
 
-.run {
+/* 长文本最多两行（结论 / 错误），完整内容在详情抽屉里。 */
+.clamp2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+/* ── 状态徽标（与任务页 .status 同一套） ──────────────────────── */
+.status {
+  display: inline-block;
+  font-size: 11.5px;
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--line);
+  color: var(--fg2);
+  white-space: nowrap;
+}
+
+.status[data-st="running"] {
+  border-color: var(--accent);
   color: var(--accent);
-  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
-.queued {
-  color: var(--warn);
-  font-weight: 600;
+.status[data-st="queued"] {
+  border-color: #d68400;
+  color: #d68400;
 }
 
-.ok {
-  color: var(--ok);
-  font-weight: 600;
+.status[data-st="completed"] {
+  border-color: #2f855a;
+  color: #2f855a;
 }
 
-.bad {
-  color: var(--danger);
-  font-weight: 600;
+.status[data-st="failed"] {
+  border-color: #c0392b;
+  color: #c0392b;
 }
 
-.warn {
-  color: var(--warn);
-  font-weight: 600;
+.status[data-st="aborted"],
+.status[data-st="timeout"] {
+  border-color: #d68400;
+  color: #d68400;
 }
 
 .loading {
   position: absolute;
   right: 12px;
-  top: 10px;
+  top: 46px;
   font-size: 11.5px;
   color: var(--fg4);
 }
@@ -179,4 +232,207 @@
   display: inline-flex;
   margin-bottom: 10px;
   opacity: 0.5;
+}
+
+/* ── 分页条（与任务页同一套外观） ─────────────────────────────── */
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 11.5px;
+  color: var(--fg3);
+}
+
+.pagerInfo {
+  white-space: nowrap;
+}
+
+.pageBtn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line2);
+  background: var(--panel);
+  color: var(--fg2);
+  font-size: 11.5px;
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+}
+
+.pageBtn:hover:not([disabled]) {
+  border-color: var(--accent-line);
+  color: var(--accent-fg);
+  background: var(--accent-soft);
+}
+
+.pageBtn[disabled] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pageInfo {
+  font-size: 11.5px;
+  color: var(--fg3);
+  white-space: nowrap;
+  flex: none;
+}
+
+/* ── 详情抽屉（点列表行从右侧滑出，非模态） ──────────────────── */
+.drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(560px, 100vw);
+  /* 配置浮层是 z-index 100；toast 400。 */
+  z-index: 120;
+  background: var(--panel);
+  border-left: 1px solid var(--line2);
+  box-shadow: var(--sh3);
+  display: flex;
+  flex-direction: column;
+  animation: drawerIn 0.18s ease-out;
+}
+
+@keyframes drawerIn {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+.dHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+
+.dId {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--fg2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+
+.dClose {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fg3);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.dClose:hover {
+  background: var(--panel3);
+  color: var(--fg);
+}
+
+.dBody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dMeta {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 5px 10px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.dMeta dt {
+  color: var(--fg3);
+}
+
+.dMeta dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--fg2);
+  word-break: break-word;
+}
+
+.dSec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dSecHead {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fg3);
+}
+
+.dText {
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--fg);
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+.dMono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.dNote {
+  color: var(--ok);
+  background: var(--ok-soft);
+  border-color: var(--ok-line);
+}
+
+.dErr {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: var(--danger-line);
+}
+
+.dFoot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.dFoot button {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--fg2);
+  border-radius: var(--r-sm);
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.dFoot button:hover {
+  background: var(--panel3);
 }

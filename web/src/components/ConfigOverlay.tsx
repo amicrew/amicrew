@@ -117,12 +117,7 @@ export function ConfigOverlay() {
           ? "派发记录"
           : `Bot 配置 · ${bot?.name ?? ""}`;
   // Bot 配置页与全局配置页右上角那句说明都去掉了（用户嫌多余）；其它浮层保留各自的副标题。
-  const hint =
-    overlay.kind === "usage"
-      ? "按回合累计的 token 用量"
-      : overlay.kind === "dispatch"
-        ? "主 Bot 派给其它 Bot 的任务与结果"
-        : "";
+  const hint = overlay.kind === "usage" ? "按回合累计的 token 用量" : "";
 
   return (
     <div className={`${s.layer} ${s.layerShow}`}>
