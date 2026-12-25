@@ -2,7 +2,7 @@
  * 分身工具 —— `amicrew_avatar`。
  *
  * 单一工具 + `action` 枚举（与 amicrew_bot / amicrew_cron 同款）：
- *   spawn：开一个分身任务（独立上下文，跑完回投本会话）
+ *   spawn：开一个分身任务（独立上下文，跑完结果直接贴回本会话）
  *   list ：看最近的分身记录
  *   stop ：打断正在跑的分身
  *
@@ -53,12 +53,12 @@ export function createAvatarTool(opts: AvatarToolOptions): ToolDefinition {
     label: "分身",
     description:
       "开一个分身任务：同一个我（同一份提示词 / 技能 / 工作目录）在**独立的上下文**里并发跑，" +
-      "不占主对话、不用等它。跑完结果会自动回投到本会话。\n" +
+      "不占主对话、不用等它。跑完结果会**直接贴回本会话**（以你的名义，不触发回合）。\n" +
       "什么时候用：耗时较长的任务（预计 1 分钟以上 —— 大量搜索 / 读写 / 构建 / 调研）可以开个分身并发做，" +
-      "主会话不必干等。开了之后先简短告诉用户「已开启分身任务，完成后我会汇报」，然后结束本回合；" +
-      "分身跑完结果会自动回投到本会话，届时再汇报。\n" +
+      "主会话不必干等。开了之后先简短告诉用户「已开启分身任务，完成后会直接贴在这里」，然后结束本回合 —— " +
+      "结果会自己出现在对话里，不需要你再开一轮复述。\n" +
       "注意：分身的上下文是全新的 —— task 里要把背景写全（做什么、在哪做、交付什么）。",
-    promptSnippet: "amicrew_avatar：开分身任务（独立上下文的并发执行线，跑完自动回投）",
+    promptSnippet: "amicrew_avatar：开分身任务（独立上下文的并发执行线，跑完结果直接贴回）",
     parameters: AVATAR_TOOL_PARAMS as never,
     async execute(_toolCallId: string, params: unknown) {
       const args = (params ?? {}) as Record<string, unknown>;
@@ -90,8 +90,8 @@ export function createAvatarTool(opts: AvatarToolOptions): ToolDefinition {
             status: avatar.status,
             title: avatar.title,
             note:
-              "已开启分身任务。请先简短回复用户「已开启分身任务，完成后我会汇报」，然后结束本回合；" +
-              "结果会自动回投到本会话。",
+              "已开启分身任务。请先简短回复用户「已开启分身任务，完成后会直接贴在这里」，然后结束本回合；" +
+              "结果会自己贴回本会话，不需要你再汇报。",
           });
         }
         if (action === "list") {

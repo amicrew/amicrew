@@ -291,7 +291,7 @@ async function serve(args: ServeArgs): Promise<void> {
     }
     // 重启后的系统通知：模型据此知道「我刚重启过」
     if (source.kind === "restart") return "[重启]";
-    // 分身：自己那条并发执行线 / 结果回投
+    // 分身：自己那条并发执行线 / 结果贴回
     if (source.kind === "avatar") {
       const title = source.title ?? source.avatarId;
       return source.role === "task" ? `[分身 · ${title}]` : `[分身结果 · ${title}]`;
@@ -403,7 +403,8 @@ async function serve(args: ServeArgs): Promise<void> {
 
   // ── 分身（同一 Bot 的另一条并发执行线）──────────────────────────────
   //
-  // 复用 cron 的独立会话机制：独立上下文、用完即弃；跑完把结果回投本 Bot 主会话。
+  // 复用 cron 的独立会话机制：独立上下文、用完即弃；跑完把结果作为一条留言贴回本 Bot 主会话
+  //（不触发回合 —— 分身与主 Bot 是同一个我，没必要再让主 Bot 开一轮复述）。
   // 与派发的区别是执行者**就是本 Bot 自己**（同一份提示词 / 技能 / 工作目录）。
   const avatarService = new AvatarService({
     bots,
@@ -411,6 +412,8 @@ async function serve(args: ServeArgs): Promise<void> {
     scheduler,
     store: new AvatarStore(),
     resolveChat: (botId) => channels.resolveChat(botId),
+    notes: (botId, input) => runtimePool.notifyMain(botId, input),
+    sendToChannel: (botId, text) => channels.sendMessage(botId, { text }),
     abortTurn: (turnId) => runtimePool.findRuntime(turnId)?.abort() ?? Promise.resolve(false),
     log: (level, message) => log(`[amicrew:avatar:${level}] ${message}`),
   });
@@ -420,7 +423,7 @@ async function serve(args: ServeArgs): Promise<void> {
     const avatar = await avatarService.spawn(botId, { task });
     return { avatarId: avatar.id };
   };
-  // 启动兜底：上次进程遗留的 running / queued 分身标 failed 并回投一条提示（不续跑）
+  // 启动兜底：上次进程遗留的 running / queued 分身标 failed 并贴一条提示（不续跑）
   avatarService.sweepOnBoot();
 
   // ── Bot 编排（派发）────────────────────────────────────────────────

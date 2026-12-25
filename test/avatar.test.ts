@@ -80,6 +80,8 @@ type Harness = {
   store: AvatarStore;
   service: AvatarService;
   submitter: FakeSubmitter;
+  notes: { botId: string; text: string; source: MessageSource }[];
+  channelSent: string[];
   botId: string;
   events: string[];
 };
@@ -94,12 +96,22 @@ function setup(h: Harness): Harness {
   });
   h.store = new AvatarStore();
   h.submitter = new FakeSubmitter();
+  h.notes = [];
+  h.channelSent = [];
   h.service = new AvatarService({
     bots: h.bots,
     bus: h.bus,
     scheduler: h.submitter,
     store: h.store,
     resolveChat: (botId) => ({ channelId: "feishu", chatId: `chat_${botId}` }),
+    notes: async (botId, input) => {
+      h.notes.push({ botId, ...input });
+      return { botId, messageId: `msg_note_${h.notes.length}` };
+    },
+    sendToChannel: async (botId, text) => {
+      h.channelSent.push(`${botId}:${text}`);
+      return {};
+    },
   });
   h.botId = h.bots.ensurePrimary(os.homedir()).id;
   return h;
@@ -142,7 +154,7 @@ test("spawn：记录落盘 + avatar.started + 分身独立会话提交", () =>
     assert.equal(h.store.get(h.botId, avatar.id)!.status, "running");
   }));
 
-test("回合结束：收敛终态 + avatar.completed + 回投主会话", () =>
+test("回合结束：收敛终态 + avatar.completed + 结果作为留言贴回主会话（不开回合）", () =>
   withTempHome(async () => {
     const h = setup({} as Harness);
     const avatar = await h.service.spawn(h.botId, { task: "做点事", title: "调研" });
@@ -157,15 +169,24 @@ test("回合结束：收敛终态 + avatar.completed + 回投主会话", () =>
     assert.ok(record.durationMs !== undefined);
     assert.ok(h.events.includes("avatar.completed"));
 
-    // 回投主会话
-    assert.equal(h.submitter.mainCalls.length, 1);
-    const call = h.submitter.mainCalls[0]!;
-    assert.equal(call.origin, "bot");
-    assert.equal(call.input.source.kind, "avatar");
-    assert.equal((call.input.source as { role: string }).role, "result");
-    assert.match(call.input.text, /分身任务完成/);
-    assert.match(call.input.text, /调研/);
-    assert.match(call.input.text, /先核实|请核实/);
+    // 主会话一点没动（不再 submit 开一轮）
+    assert.equal(h.submitter.mainCalls.length, 0);
+
+    // 结果走留言通道：正文就是答复原文，来源带 avatar/result + 结局 + 耗时
+    assert.equal(h.notes.length, 1);
+    const note = h.notes[0]!;
+    assert.equal(note.botId, h.botId);
+    assert.equal(note.text, "调研完了，结论是 xxx");
+    assert.equal(note.source.kind, "avatar");
+    assert.equal((note.source as { role: string }).role, "result");
+    assert.equal((note.source as { status?: string }).status, "completed");
+    assert.ok((note.source as { durationMs?: number }).durationMs !== undefined);
+    // 不再带「请核实」那类给模型看的尾巴
+    assert.doesNotMatch(note.text, /请核实/);
+
+    // 渠道那边直接发一份
+    assert.equal(h.channelSent.length, 1);
+    assert.match(h.channelSent[0]!, /调研完了/);
   }));
 
 test("并发上限：超出 MAX_CONCURRENT_AVATARS 被拒", () =>
@@ -251,19 +272,20 @@ test("/avatar 命令：无参给用法，有参触发分身，不建主会话回
     assert.match(noRunner!.reply, /不支持分身/);
   }));
 
-test("启动兜底：遗留的 running 记录标 failed 并回投一条提示", () =>
+test("启动兜底：遗留的 running 记录标 failed 并贴一条提示", () =>
   withTempHome(async () => {
     const h = setup({} as Harness);
     await h.service.spawn(h.botId, { task: "会被重启打断", title: "半路活" });
-    h.submitter.mainCalls.length = 0;
+    h.notes.length = 0;
     h.service.sweepOnBoot();
 
     const records = h.service.list(h.botId, { limit: 10 });
     assert.equal(records.length, 1);
     assert.equal(records[0]!.status, "failed");
     assert.match(records[0]!.error ?? "", /重启/);
-    assert.equal(h.submitter.mainCalls.length, 1);
-    assert.match(h.submitter.mainCalls[0]!.input.text, /被打断/);
+    assert.equal(h.submitter.mainCalls.length, 0);
+    assert.equal(h.notes.length, 1);
+    assert.match(h.notes[0]!.text, /被打断/);
   }));
 
 test("bash 闸门：分身回合算自治（危险命令照样拦）", () => {
@@ -284,21 +306,30 @@ test("来源标签：describeSource 对两种 role 都给得出来", () => {
   );
 });
 
-test("回投文本格式：标题 + 耗时 + 明细 + 核实提示", () => {
-  const text = formatAvatarResult({
+test("结果正文：完成给答复原文，失败给原因", () => {
+  const base = {
     id: "av_1",
     botId: "b1",
     title: "调研",
     task: "t",
-    status: "completed",
-    answer: "结论",
     startedAt: 0,
     durationMs: 42000,
     createdAt: 0,
     modifiedAt: 0,
-  });
-  assert.match(text.split("\n")[0]!, /🟣 分身任务完成 - 调研 · 42s/);
-  assert.match(text, /结论/);
+  };
+  assert.equal(
+    formatAvatarResult({ ...base, status: "completed", answer: "结论" }),
+    "结论",
+  );
+  assert.equal(
+    formatAvatarResult({ ...base, status: "completed" }),
+    "（无输出）",
+  );
+  assert.equal(
+    formatAvatarResult({ ...base, status: "failed", error: "模型报错" }),
+    "分身任务失败：模型报错",
+  );
+  assert.equal(formatAvatarResult({ ...base, status: "aborted" }), "分身任务已中止：已中止");
 });
 
 test("RPC avatar.list：正常返回记录", () =>

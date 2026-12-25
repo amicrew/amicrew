@@ -1030,6 +1030,7 @@ export class BotRuntime {
           role: "user",
           source: input.source,
           text,
+          note: true,
           createdAt,
         },
       },

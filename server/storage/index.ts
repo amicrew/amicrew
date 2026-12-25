@@ -516,6 +516,7 @@ export function toMessage(entry: SessionEntry): unknown | undefined {
     createdAt,
     ...(details.platformEventId ? { platformEventId: details.platformEventId } : {}),
     ...(details.turnId ? { turnId: details.turnId } : {}),
+    ...(details.note === true ? { note: true } : {}),
     ...(restoreAttachments(details.attachments) ?? {}),
   };
 }

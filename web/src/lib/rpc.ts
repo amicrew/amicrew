@@ -189,12 +189,16 @@ export type MessageSource =
     }
   /** 服务重启后的系统通知（不是用户说的话） */
   | { kind: "restart"; reason: string }
-  /** 分身（同一 Bot 的并发执行线）：分身自己那一轮 / 结果回投主会话 */
+  /** 分身（同一 Bot 的并发执行线）：分身自己那一轮 / 结果贴回主会话 */
   | {
       kind: "avatar";
       role: "task" | "result";
       avatarId: string;
       title?: string;
+      /** 仅 result：分身结局（决定徽标颜色）。 */
+      status?: "queued" | "running" | "completed" | "failed" | "aborted";
+      /** 仅 result：跑了多久（毫秒）。 */
+      durationMs?: number;
     }
   /** Bot 编排：派发（子 bot 侧）/ 结果回投（主 bot 侧） */
   | {
@@ -227,6 +231,8 @@ export type Message = {
   createdAt: number;
   turnId?: string;
   platformEventId?: string;
+  /** true = 留言（后台结果贴回 / amicrew_message to:main）：进上下文与消息列表，不触发回合。 */
+  note?: boolean;
   /** true = 轮内补充（插进正在跑的那一回合，不新开一轮）。 */
   steered?: boolean;
   /** true = 这条在排队面板上被点了 X 撤回（模型永远看不到它）。 */

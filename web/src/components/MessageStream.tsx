@@ -37,11 +37,12 @@ function sourceBadge(
     case "restart":
       return { cls: s.bsCron!, text: "重启" };
     case "avatar": {
-      // 分身：自己那条并发执行线 / 结果回投
+      // 分身：自己那条并发执行线 / 结果贴回主会话
       const title = source.title ?? source.avatarId;
+      const bad = source.role === "result" && (source.status === "failed" || source.status === "aborted");
       return {
-        cls: s.bsBot!,
-        text: source.role === "result" ? `分身 · 结果 · ${title}` : `分身 · ${title}`,
+        cls: bad ? s.bsFailed! : s.bsBot!,
+        text: `分身 · ${title}`,
       };
     }
     case "bot": {
@@ -59,6 +60,33 @@ function sourceBadge(
       return { cls: s.bsUser!, text: "用户" };
     }
   }
+}
+
+/**
+ * 分身结果 —— 左侧 Bot 消息（不再是右侧用户气泡）。
+ *
+ * 分身跑完的结果直接作为一条留言贴进主会话，不走回合：
+ * 徽标（分身 · 标题）+ 耗时 + 正文，层级跟回合的终答复一致。
+ */
+export function AvatarResultView({ message }: { message: Message }) {
+  const src = message.source;
+  const html = useMemo(() => renderMarkdown(message.text), [message.text]);
+  if (src.kind !== "avatar") return null;
+  const badge = sourceBadge(src, new Map());
+  const dur = src.durationMs !== undefined ? formatDuration(src.durationMs) : "";
+  return (
+    <div className={s.avatarRes}>
+      <div className={s.arhead}>
+        <span className={`${s.bs} ${badge.cls}`}>{badge.text}</span>
+        {dur ? <span className={s.arDur} title="分身用时">{dur}</span> : null}
+        <span className={s.ts}>{formatTime(message.createdAt)}</span>
+      </div>
+      <div
+        className={`${s.msgtext} ${s.md}`}
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    </div>
+  );
 }
 
 /** 用户输入气泡 —— 迁移自原型 .userrow。 */

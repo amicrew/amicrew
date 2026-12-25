@@ -162,7 +162,7 @@ async function runStopCommand(botId: string, deps: CommandDeps): Promise<string>
 }
 
 /**
- * `/avatar <任务描述>` —— 开一个分身任务（独立上下文并发跑，跑完自动回投主会话）。
+ * `/avatar <任务描述>` —— 开一个分身任务（独立上下文并发跑，跑完结果直接贴回主会话）。
  *
  * 首行是摘要（web toast 只显示首行）。失败也在 reply 里说清原因，不抛错 ——
  * 命令路径不该变成 500。
@@ -183,7 +183,7 @@ async function runAvatarCommand(
     const r = await deps.spawnAvatar(botId, arg);
     return [
       `🟣 已开启分身任务（${r.avatarId}）`,
-      "完成后会自动回投到主会话，期间你可以继续聊别的。",
+      "完成后结果会直接贴到主会话，期间你可以继续聊别的。",
     ].join("\n");
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

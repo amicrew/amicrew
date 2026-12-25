@@ -3,7 +3,8 @@
  *
  * 复用 cron 的独立会话机制（`TurnScheduler.submitDetached` + `RuntimePool.openDetached`）：
  *   - 上下文独立（一份会话 `a_<id>`，用完即弃）—— 与主会话同时跑，不争串行锁；
- *   - 跑完把结果作为一条 `source.kind="avatar"` 的输入回投本 Bot 主会话。
+ *   - 跑完把结果作为一条留言（`source.kind="avatar"` / `role="result"`）贴进本 Bot 主会话，
+ *     **不触发回合** —— 分身跟主 Bot 是同一个我，不需要主 Bot 再开一轮复述。
  *
  * 边界：知道 Bot 配置、知道怎么提交回合、知道记录怎么落盘；不知道 pi、不知道 UI。
  */
@@ -21,6 +22,7 @@ import {
   avatarSessionId,
   defaultAvatarTitle,
   type AvatarChatResolver,
+  type AvatarNoteNotifier,
   type AvatarTurnSubmitter,
 } from "./types.ts";
 
@@ -30,15 +32,19 @@ export {
   MAX_TASK_LENGTH,
   SUMMARY_MAX,
 } from "./types.ts";
-export type { AvatarChatResolver, AvatarTurnSubmitter };
+export type { AvatarChatResolver, AvatarNoteNotifier, AvatarTurnSubmitter };
 
 export type AvatarServiceOptions = {
   bots: BotRegistry;
   bus: EventBus;
   scheduler: AvatarTurnSubmitter;
   store: AvatarStore;
-  /** 当前会话解析器（渠道层提供）；没有则回投只在会话里可见。 */
+  /** 当前会话解析器（渠道层提供）；没有则结果只在会话里可见。 */
   resolveChat?: AvatarChatResolver;
+  /** 留言通道：把结果直接贴进本 Bot 主会话（不触发回合）。 */
+  notes?: AvatarNoteNotifier;
+  /** 直接往渠道发一条消息（结果同步到飞书用）；不传则只在会话里可见。 */
+  sendToChannel?: (botId: string, text: string) => Promise<unknown>;
   /** 打断某个回合（abort 用）。 */
   abortTurn?: (turnId: string) => Promise<boolean>;
   log?: (level: "info" | "warn" | "error", message: string) => void;
@@ -56,6 +62,8 @@ export class AvatarService {
   #scheduler: AvatarTurnSubmitter;
   #store: AvatarStore;
   #resolveChat: AvatarChatResolver | undefined;
+  #notes: AvatarNoteNotifier | undefined;
+  #sendToChannel: ((botId: string, text: string) => Promise<unknown>) | undefined;
   #abortTurn: ((turnId: string) => Promise<boolean>) | undefined;
   #log: (level: "info" | "warn" | "error", message: string) => void;
 
@@ -70,6 +78,8 @@ export class AvatarService {
     this.#scheduler = opts.scheduler;
     this.#store = opts.store;
     this.#resolveChat = opts.resolveChat;
+    this.#notes = opts.notes;
+    this.#sendToChannel = opts.sendToChannel;
     this.#abortTurn = opts.abortTurn;
     this.#log = opts.log ?? (() => {});
   }
@@ -277,7 +287,7 @@ export class AvatarService {
 
   // ── 内部 ────────────────────────────────────────────────────────
 
-  /** 回投结果到本 Bot 主会话。 */
+  /** 回投结果到本 Bot 主会话（留言，不触发回合）。 */
   #deliverResult(avatar: AvatarTask): void {
     const text = formatAvatarResult(avatar);
     const source: MessageSource = {
@@ -285,45 +295,46 @@ export class AvatarService {
       role: "result",
       avatarId: avatar.id,
       ...(avatar.title ? { title: avatar.title } : {}),
+      status: avatar.status,
+      ...(avatar.durationMs !== undefined ? { durationMs: avatar.durationMs } : {}),
     };
-    const chat = this.#resolveChat?.(avatar.botId);
-    void this.#scheduler
-      .submit(
-        "bot",
-        { botId: avatar.botId, text, source },
-        chat
-          ? { delivery: { botId: avatar.botId, chatId: chat.chatId, channelId: chat.channelId } }
-          : undefined,
-      )
-      .catch((err: unknown) => {
-        this.#log("error", `分身结果回投失败：${errText(err)}`);
+    if (!this.#notes) {
+      this.#log("warn", `分身「${avatar.title ?? avatar.id}」结果没有留言通道，只留在记录里`);
+      return;
+    }
+    void this.#notes(avatar.botId, { text, source }).catch((err: unknown) => {
+      this.#log("error", `分身结果回投失败：${errText(err)}`);
+    });
+    // 渠道那边：以前靠「主会话跑一轮 + 回合结束投递」带过去，现在没回合了，直接发。
+    if (this.#resolveChat?.(avatar.botId) && this.#sendToChannel) {
+      void this.#sendToChannel(avatar.botId, text).catch((err: unknown) => {
+        this.#log("warn", `分身结果发渠道失败：${errText(err)}`);
       });
+    }
   }
 
   /** 重启打断的提示（一条，不冒充执行结果）。 */
   #deliverInterrupted(avatar: AvatarTask): void {
     const title = avatar.title ?? avatar.id;
-    const text =
-      `🟣 分身任务被打断 - ${title}\n---\n服务重启，这个分身任务没有跑完（已标记失败）。` +
+    const text = `分身任务被打断 - ${title}\n服务重启，这个分身任务没有跑完（已标记失败）。` +
       `需要的话请在对话里说一声，重新开一个。`;
     const source: MessageSource = {
       kind: "avatar",
       role: "result",
       avatarId: avatar.id,
       ...(avatar.title ? { title: avatar.title } : {}),
+      status: avatar.status,
+      ...(avatar.durationMs !== undefined ? { durationMs: avatar.durationMs } : {}),
     };
-    const chat = this.#resolveChat?.(avatar.botId);
-    void this.#scheduler
-      .submit(
-        "bot",
-        { botId: avatar.botId, text, source },
-        chat
-          ? { delivery: { botId: avatar.botId, chatId: chat.chatId, channelId: chat.channelId } }
-          : undefined,
-      )
-      .catch((err: unknown) => {
-        this.#log("error", `分身打断提示回投失败：${errText(err)}`);
+    if (!this.#notes) return;
+    void this.#notes(avatar.botId, { text, source }).catch((err: unknown) => {
+      this.#log("error", `分身打断提示回投失败：${errText(err)}`);
+    });
+    if (this.#resolveChat?.(avatar.botId) && this.#sendToChannel) {
+      void this.#sendToChannel(avatar.botId, text).catch((err: unknown) => {
+        this.#log("warn", `分身打断提示发渠道失败：${errText(err)}`);
       });
+    }
   }
 }
 
@@ -349,19 +360,15 @@ export function avatarStatusLabel(status: AvatarTask["status"]): string {
 }
 
 /**
- * 分身结果的回投文本。
+ * 分身结果正文（贴进主会话 / 发渠道的那一段）。
  *
- * 格式：摘要行（标题 + 状态 + 耗时）+ 明细，末尾固定附一句「先核实再汇报」。
+ * 不再加「🟣 分身任务完成」抬头与「请核实后再向用户汇报」尾巴：
+ * 它直接作为 Bot 的一条消息展示，不是给模型下的指令。
  */
 export function formatAvatarResult(avatar: AvatarTask): string {
-  const title = avatar.title ?? avatar.id;
-  const dur =
-    avatar.durationMs !== undefined ? ` · ${Math.round(avatar.durationMs / 1000)}s` : "";
-  const head = `🟣 分身任务${avatarStatusLabel(avatar.status)} - ${title}${dur}`;
-  const detail = avatar.answer ?? avatar.error ?? "（无输出）";
-  const tail =
-    "以上是分身任务的执行结果，请核实后再向用户汇报；不要把未核实的内容当作已完成的事实。";
-  return `${head}\n---\n${detail}\n\n${tail}`;
+  if (avatar.status === "completed") return avatar.answer ?? "（无输出）";
+  const why = avatar.error ?? (avatar.status === "aborted" ? "已中止" : "未知原因");
+  return `分身任务${avatarStatusLabel(avatar.status)}：${why}`;
 }
 
 function errText(err: unknown): string {

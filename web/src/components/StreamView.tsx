@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useApp } from "../state/store";
-import { TurnView, UserBubble } from "./MessageStream";
+import { AvatarResultView, TurnView, UserBubble } from "./MessageStream";
 import type { Message, Turn } from "../lib/rpc";
 import type { PendingSend } from "../state/reducer";
 import s from "./chat.module.css";
@@ -214,13 +214,17 @@ export function StreamView() {
       <div className={empty ? `${s.sinner} ${s.sinnerEmpty}` : s.sinner} ref={innerRef}>
         {empty ? <div className={s.welcome}>Hi，有什么我可以帮你的。</div> : null}
         {items.map((item) =>
-          item.kind === "message" ? (
-            <UserBubble
-              key={`m-${item.message.id}`}
-              message={item.message}
-              botNames={botNames}
-            />
-          ) : item.kind === "pending" ? (
+          item.kind === "message" ?
+            item.message.source.kind === "avatar" && item.message.source.role === "result" ? (
+              <AvatarResultView key={`m-${item.message.id}`} message={item.message} />
+            ) : (
+              <UserBubble
+                key={`m-${item.message.id}`}
+                message={item.message}
+                botNames={botNames}
+              />
+            )
+          : item.kind === "pending" ? (
             <UserBubble
               key={`p-${item.pending.clientToken}`}
               message={{

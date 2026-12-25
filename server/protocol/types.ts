@@ -107,7 +107,7 @@ export type MessageSource =
    * 分身输入（同一 Bot 的另一条并发执行线，上下文独立）。
    *
    * - `role: "task"` —— 分身自己的那一轮（独立会话，用完即弃）；
-   * - `role: "result"` —— 分身跑完，结果回投主会话。
+   * - `role: "result"` —— 分身跑完，结果作为一条留言直接贴进主会话（不触发回合）。
    *
    * 深度 1：分身里不能再开分身（见 `server/avatar/tool.ts` 护栏）。
    */
@@ -117,6 +117,10 @@ export type MessageSource =
       avatarId: string;
       /** 分身任务的一行标题（缺省取 task 首行截断）。 */
       title?: string;
+      /** 仅 result：这次分身的结局（消息列表按它决定徽标颜色）。 */
+      status?: AvatarStatus;
+      /** 仅 result：跑了多久（毫秒）。 */
+      durationMs?: number;
     }
   | {
       kind: "bot";
@@ -157,6 +161,11 @@ export type Message = {
   turnId?: string;
   /** 渠道输入的平台事件 id：幂等去重键，跨重启有效。UI 输入无此字段。 */
   platformEventId?: string;
+  /**
+   * true = 这条是**留言**（`amicrew_message to:"main"` / 后台结果贴回），
+   * 不是谁对 Bot 说的话。只进上下文与消息列表，不触发回合。
+   */
+  note?: boolean;
   /**
    * true = 这条是**轮内补充**（steer）—— 插进正在跑的那一回合，不新开一轮。
    * 展示层据此标注「已插入当前任务」。
