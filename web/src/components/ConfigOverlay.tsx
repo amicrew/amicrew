@@ -389,6 +389,19 @@ function BotBasePage({
       <div className={`${s.card} ${s.cardSec}`}>
         <div className={s.pad}>
           <div className={s.frow}>
+            <label>ID</label>
+            <div className={s.fld}>
+              <input
+                type="text"
+                value={bot.id}
+                readOnly
+                tabIndex={-1}
+                title="Bot ID（只读）"
+                style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", color: "var(--fg3)" }}
+              />
+            </div>
+          </div>
+          <div className={s.frow}>
             <label>名称</label>
             <div className={s.fld}>
               <input type="text" value={name} onChange={(e) => setName(e.target.value)} />

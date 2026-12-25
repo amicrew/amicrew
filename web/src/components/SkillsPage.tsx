@@ -202,8 +202,9 @@ export function SkillsPage({ botId }: Props) {
         setSkills(mine.skills);
         setGlobalSkills(all.skills.filter((x) => x.scope === "global"));
       } else {
+        // 全局页只展示全局技能 —— 各 Bot 的专属技能在自己的 Bot 配置里看
         const res = await rpc.skillList();
-        setSkills(res.skills);
+        setSkills(res.skills.filter((x) => x.scope === "global"));
       }
     } catch (err) {
       toast(`读取技能失败：${err instanceof Error ? err.message : String(err)}`, "error");
@@ -420,7 +421,6 @@ export function SkillsPage({ botId }: Props) {
                   <SkillRow
                     key={`${skill.scope}:${skill.botId ?? ""}:${skill.id}`}
                     skill={skill}
-                    note={skill.scope === "bot" ? `Bot·${botName(skill.botId)}` : "全局"}
                     onToggle={() => void toggle(skill)}
                     onEdit={() => void edit(skill)}
                     onRemove={() => void remove(skill)}

@@ -61,20 +61,39 @@ function unlock(): void {
   if (ac && ac.state === "suspended") void ac.resume().catch(() => {});
 }
 
-/** 一声短促的提示音。 */
-function tone(ac: AudioContext, freq: number, at: number, dur: number): void {
-  const osc = ac.createOscillator();
+/**
+ * 一声提示音。
+ *
+ * 两层振荡器（基频 + 高八度泛音）叠在一起 —— 单音 sine 在小喇叭上听着发闷，
+ * 加一份泛音后穿透力明显好一截。音量也抬到 0.26（原来 0.16 在系统音量偏小时几乎听不见）。
+ */
+function tone(
+  ac: AudioContext,
+  freq: number,
+  at: number,
+  dur: number,
+  type: OscillatorType = "sine",
+): void {
   const gain = ac.createGain();
-  osc.type = "sine";
-  osc.frequency.value = freq;
   // 从近乎无声起振再衰减 —— 直接给满幅会有「咔」的爆音
   gain.gain.setValueAtTime(0.0001, at);
-  gain.gain.exponentialRampToValueAtTime(0.16, at + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.26, at + 0.012);
   gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-  osc.connect(gain);
+  for (const [mult, level] of [
+    [1, 1],
+    [2, 0.35],
+  ] as const) {
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = type;
+    osc.frequency.value = freq * mult;
+    g.gain.value = level;
+    osc.connect(g);
+    g.connect(gain);
+    osc.start(at);
+    osc.stop(at + dur + 0.02);
+  }
   gain.connect(ac.destination);
-  osc.start(at);
-  osc.stop(at + dur + 0.02);
 }
 
 function soundEnabled(): boolean {
@@ -93,11 +112,14 @@ function playSound(failed: boolean): void {
     if (ac.state !== "running") return;
     const t = ac.currentTime + 0.01;
     if (failed) {
-      // 失败两声低音 —— 听得出和成功不一样
-      tone(ac, 440, t, 0.14);
-      tone(ac, 440, t + 0.17, 0.14);
+      // 失败：三声下行低音 —— 听得出和成功不一样
+      tone(ac, 392, t, 0.16, "triangle");
+      tone(ac, 349, t + 0.18, 0.16, "triangle");
+      tone(ac, 294, t + 0.36, 0.22, "triangle");
     } else {
-      tone(ac, 880, t, 0.16);
+      // 成功：两声上行清脆音（C6 → E6），比单音更明确地「响完了」
+      tone(ac, 1047, t, 0.14);
+      tone(ac, 1319, t + 0.11, 0.2);
     }
   };
   if (ac.state === "running") {

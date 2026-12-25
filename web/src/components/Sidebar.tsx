@@ -172,7 +172,8 @@ export function Sidebar() {
                 <div className={s.r1}>
                   <span className={s.nm}>{bot.name}</span>
                   {bot.isPrimary ? <Icon name="crown" size={13} className={s.crown} /> : null}
-                  {bot.tag ? <span className={s.tag}>{bot.tag}</span> : null}
+                  {/* 主 Bot 只显示王冠 —— 不再额外挂「主 bot」标签 */}
+                  {!bot.isPrimary && bot.tag ? <span className={s.tag}>{bot.tag}</span> : null}
                   <span
                     className={s.more}
                     title="Bot 配置"
@@ -190,18 +191,28 @@ export function Sidebar() {
                 <div className={s.meta}>
                   <span className={s.dot + " " + dotCls} />
                   <span>{statusText}</span>
-                  {bot.lastInputAt ? (
+                  {status === "running" && bot.lastInputAt ? (
+                    // 运行中：显示本轮已消耗的时间（每秒走），不再显示上一轮完成时间
                     <>
                       <span>·</span>
-                      <span>{formatTime(bot.lastInputAt)}</span>
+                      <AsyncElapsed since={bot.lastInputAt} />
                     </>
-                  ) : null}
-                  {bot.lastDurationMs !== undefined ? (
+                  ) : (
                     <>
-                      <span>·</span>
-                      <span>{formatDuration(bot.lastDurationMs)}</span>
+                      {bot.lastInputAt ? (
+                        <>
+                          <span>·</span>
+                          <span>{formatTime(bot.lastInputAt)}</span>
+                        </>
+                      ) : null}
+                      {bot.lastDurationMs !== undefined ? (
+                        <>
+                          <span>·</span>
+                          <span>{formatDuration(bot.lastDurationMs)}</span>
+                        </>
+                      ) : null}
                     </>
-                  ) : null}
+                  )}
                 </div>
               </div>
 
