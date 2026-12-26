@@ -127,6 +127,30 @@ test("amicrew_message · to:\"<botId>\" 留言到指定 Bot 的主会话", async
   });
 });
 
+test("amicrew_message · 派发回合里禁止留言（结果自动回投，否则同一结论贴两遍）", async () => {
+  const { sender } = fakeSender();
+  const { notes, calls } = fakeNotes();
+  const tool = createMessageTool({
+    botId: "bot_self",
+    sender,
+    notes,
+    getCurrentSource: () => ({
+      kind: "bot",
+      role: "dispatch",
+      fromBotId: "bot_chief",
+      fromBotName: "Amy",
+      dispatchId: "dsp_1",
+    }),
+  });
+
+  const toMain = await callTool(tool, { text: "今日瓜正文", to: "main" });
+  assert.equal(toMain.isError, true);
+  assert.match(toMain.content[0]!.text, /派发/);
+  const toOther = await callTool(tool, { text: "今日瓜正文", to: "bot_other" });
+  assert.equal(toOther.isError, true);
+  assert.equal(calls.length, 0, "派发回合不该往任何会话留言");
+});
+
 test("amicrew_message · 渠道目标仍然走出站（留言分支不抢）", async () => {
   const { sender, sent } = fakeSender();
   const { notes, calls } = fakeNotes();

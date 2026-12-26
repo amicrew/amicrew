@@ -152,8 +152,16 @@ export function createMessageTool(opts: MessageToolOptions): ToolDefinition {
             "当前运行时未接入留言通道（不支持 to:\"main\" / to:\"<botId>\"）",
           );
         }
+        const current = opts.getCurrentSource?.();
+        // 派发来的回合：结果由系统自动回投给派发方，再留言就是同一句话出现两遍
+        // （而且 to:"main" 会落进自己的主会话 —— 看起来像 Bot 自己重复回复）。
+        if (current?.kind === "bot" && current.role === "dispatch") {
+          return errorResult(
+            "这是别的 Bot 派来的任务：把结果作为最终答复写出来即可，系统会自动回投给派发方；不需要再调 amicrew_message 留言。",
+          );
+        }
         const targetBotId = target === MAIN_TARGET ? opts.botId : target;
-        const source = noteSource(opts.botId, opts.botName, opts.getCurrentSource?.());
+        const source = noteSource(opts.botId, opts.botName, current);
         try {
           const result = await opts.notes.notify(targetBotId, { text: noteText, source });
           return okResult({

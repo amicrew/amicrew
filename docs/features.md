@@ -85,7 +85,7 @@ web 用户回合完成后顺带把答复发一份到该 Bot 最近会话（接�
     —— 缺省发到该 Bot 最近一次入站的会话，换群 / 换渠道不用重建任务。
   - 内部任务（目前只有任务 runner）只能 `main`。
 - 触发时正文前统一加 `本次任务由定时任务「<名字>」触发。` + 空行（`internal` 不加；头里不带时刻，由 runtime 注入）。
-- 后台结论告知用户：`amicrew_message` `to:"main"` / `to:"<botId>"`，只追加一条带 `[定时任务「X」留言]` 前缀的消息，**不触发回合、不烧 token**。
+- 后台结论用 `amicrew_message` `to:"main"`/`to:"<botId>"` 留言（加 `[…留言]` 前缀，**不触发回合、不烧 token**）。
 
 ## 时间戳注入
 
@@ -148,7 +148,7 @@ pi 原生提示词只留 tools / rules / skills：`preamble` 换成 amicrew 开�
 
 ## Bot 派发
 
-主 Bot 用 `amicrew_bot` 给其它 Bot 派任务：派出去即返回，结果留言贴回发起方主会话（左侧、算未读、不开回合）；记录 append-only（`bots/<发起方>/bot_dispatches.jsonl`）。
+主 Bot 用 `amicrew_bot` 给其它 Bot 派任务：派出去即返回，结果留言贴回发起方主会话（左侧、算未读、不开回合）；派发回合禁止调 `amicrew_message`（终答复即结果）；记录 `bots/<发起方>/bot_dispatches.jsonl`）。
 
 ## 分身（avatar）
 
