@@ -251,6 +251,19 @@ export function Sidebar() {
         ) : null}
       </div>
 
+      {/* 左下角：问题反馈 —— 直接开 GitHub Issues（新标签页） */}
+      <div className={s.foot}>
+        <a
+          className={s.fitem}
+          href="https://github.com/amicrew/amicrew/issues"
+          target="_blank"
+          rel="noreferrer"
+          title="问题反馈 —— 到 GitHub Issues 提一个"
+        >
+          <Icon name="bug" size={16} className={`${s.ic} ico`} />问题反馈
+        </a>
+      </div>
+
       {newBotOpen ? <NewBotDialog onClose={() => setNewBotOpen(false)} /> : null}
     </aside>
   );

@@ -65,6 +65,18 @@
   color: var(--warn);
 }
 
+/* 左栏页脚（问题反馈）—— 贴底，与顶部入口同款行样式 */
+.foot {
+  flex: none;
+  padding: 6px 10px 10px;
+  border-top: 1px solid var(--line);
+}
+
+/* 页脚是 <a>（开新标签页），去掉链接下划线 */
+a.fitem {
+  text-decoration: none;
+}
+
 .sep {
   height: 1px;
   background: var(--line);
