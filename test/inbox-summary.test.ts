@@ -31,6 +31,7 @@ function turnEntry(args: {
   timestamp: number;
   answer?: string;
   endedAt?: number;
+  inputMessageId?: string;
 }) {
   return {
     id: `e_${args.id}_${args.status}`,
@@ -40,6 +41,7 @@ function turnEntry(args: {
     data: {
       id: args.id,
       status: args.status,
+      ...(args.inputMessageId !== undefined ? { inputMessageId: args.inputMessageId } : {}),
       ...(args.answer !== undefined ? { answer: args.answer } : {}),
       ...(args.endedAt !== undefined ? { endedAt: args.endedAt } : {}),
     },
@@ -342,5 +344,75 @@ test("inbox.summary：回合进行中（只有 running 壳 + 中间产物）不�
     // 排序时间仍停在上一轮的答复 —— 正在跑的 Bot 不会因为中间产物窜到列表最上面
     assert.equal(entry.lastMessageAt, 1_700_000_001_500);
     assert.deepEqual(entry.replyAts, [1_700_000_001_500]);
+  });
+});
+
+test("inbox.summary：被派发的回合不算未读、不抬排序（只在消息列表里可见）", async () => {
+  await withTempHome(async () => {
+    const bots = new BotRegistry();
+    const index = new SessionIndex();
+    const primary = bots.ensurePrimary(path.join(process.cwd(), "ws"));
+    const worker = bots.create({ name: "狗仔", workspacePath: path.join(process.cwd(), "ws2") });
+    const sessionId = bots.ensureSessionId(worker.id);
+
+    const sf = new SessionFile(sessionPath(worker.id, sessionId));
+    // 上一轮（用户自己问的）—— 这一轮算未读、是排序时间
+    sf.append(
+      turnEntry({
+        id: "t1",
+        status: "completed",
+        timestamp: 1_700_000_001_000,
+        answer: "上一轮答复",
+        endedAt: 1_700_000_001_500,
+      }),
+    );
+    // 被派发来的任务：派发指令消息 + 它开的那个回合
+    sf.append({
+      id: "m_dispatch",
+      type: "custom_message",
+      customType: "amicrew.message",
+      timestamp: 1_700_000_009_000,
+      content: "[派发 · Bot「Amy」] 查一下今日八卦",
+      details: {
+        messageId: "msg_dispatch",
+        turnId: "t_dispatch",
+        source: {
+          kind: "bot",
+          role: "dispatch",
+          fromBotId: primary.id,
+          fromBotName: "Amy",
+          dispatchId: "dsp_1",
+        },
+        text: "查一下今日八卦",
+        createdAt: 1_700_000_009_000,
+      },
+    });
+    sf.append(
+      turnEntry({
+        id: "t_dispatch",
+        status: "completed",
+        timestamp: 1_700_000_009_500,
+        inputMessageId: "msg_dispatch",
+        answer: "查到了：……",
+        endedAt: 1_700_000_010_000,
+      }),
+    );
+    sf.close();
+    index.rebuild();
+
+    const registry = createRegistry({
+      bots,
+      bus: new EventBus(),
+      index,
+      startedAt: Date.now(),
+      version: "test",
+    });
+    const res = (await registry.call("inbox.summary", {}, { bus: new EventBus(), requestId: null })) as {
+      bots: { botId: string; lastMessageAt?: number; replyAts: number[] }[];
+    };
+    const entry = res.bots.find((b) => b.botId === worker.id);
+    assert.ok(entry);
+    assert.deepEqual(entry.replyAts, [1_700_000_001_500]);
+    assert.equal(entry.lastMessageAt, 1_700_000_001_500);
   });
 });

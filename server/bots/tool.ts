@@ -54,7 +54,8 @@ const SHARED_PARAMS = {
   prompt: {
     type: "string",
     description:
-      "派给目标 bot 的任务指令（prompt 必填）。写清：做什么、在哪做、检查什么、交付什么结论",
+      "派给目标 bot 的任务指令（prompt 必填）。写清：做什么、在哪做、检查什么、交付什么结论。" +
+      "只写任务本身，不要附加「结果自动回投 / 不用调 amicrew_message」这类元指令",
   },
   dispatchId: {
     type: "string",

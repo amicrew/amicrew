@@ -331,6 +331,44 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
       let lastMessageAt: number | undefined;
 
       if (bot.sessionId) {
+        // 消息条目扫一遍：
+        //   1. 结果类留言以 Bot 的名义贴进主会话 —— 用户没看也算未读：
+        //      - 分身结果（source.kind=avatar, role=result）
+        //      - 派发结果回投（source.kind=bot, role=result）
+        //      - 留言（source.kind=note：amicrew_message to:"main"/"<botId>"）
+        //      它们是 custom_message，不是回合壳；时间取 details.createdAt（entry.timestamp 是落盘时刻）。
+        //   2. 派发指令（source.kind=bot, role=dispatch）是别的 Bot 派来的活：
+        //      它开的那个回合**不算未读、不抬排序**（只在消息列表里看得见）。
+        const { entries: messages } = index.query(bot.id, bot.sessionId, {
+          types: ["custom_message"],
+          limit: 120,
+        });
+        const dispatchTurnIds = new Set<string>();
+        const dispatchInputIds = new Set<string>();
+        for (const entry of messages) {
+          if (!isMessageEntry(entry)) continue;
+          const msg = toMessage(entry) as
+            | {
+                id?: string;
+                source?: { kind?: string; role?: string };
+                createdAt?: number;
+                turnId?: string;
+              }
+            | undefined;
+          const src = msg?.source;
+          if (!src) continue;
+          if (src.kind === "bot" && src.role === "dispatch") {
+            if (typeof msg?.turnId === "string") dispatchTurnIds.add(msg.turnId);
+            if (typeof msg?.id === "string") dispatchInputIds.add(msg.id);
+            continue;
+          }
+          const isResult =
+            src.kind === "note" ||
+            ((src.kind === "avatar" || src.kind === "bot") && src.role === "result");
+          if (!isResult) continue;
+          if (typeof msg?.createdAt === "number") replyAts.push(msg.createdAt);
+        }
+
         // 终答复 = 回合终态壳里带正文的那些。限定 custom 避免读整份历史。
         const { entries } = index.query(bot.id, bot.sessionId, {
           types: ["custom"],
@@ -344,6 +382,15 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
           if (data.status === "running") continue;
           if (typeof data.answer !== "string" || data.answer.trim() === "") continue;
           const turnId = typeof data.id === "string" ? data.id : undefined;
+          const inputMessageId =
+            typeof data.inputMessageId === "string" ? data.inputMessageId : undefined;
+          // 派发触发的回合：不算未读（被派发的 Bot 那边只展示在消息列表里）
+          if (
+            (turnId !== undefined && dispatchTurnIds.has(turnId)) ||
+            (inputMessageId !== undefined && dispatchInputIds.has(inputMessageId))
+          ) {
+            continue;
+          }
           if (turnId) {
             if (seen.has(turnId)) continue;
             seen.add(turnId);
@@ -355,30 +402,6 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
                 ? data.createdAt
                 : toMillis(entry.timestamp);
           if (at !== undefined) replyAts.push(at);
-        }
-
-        // 结果类留言以 Bot 的名义贴进主会话 —— 用户没看也算未读：
-        //   - 分身结果（source.kind=avatar, role=result）
-        //   - 派发结果回投（source.kind=bot, role=result）
-        //   - 留言（source.kind=note：amicrew_message to:"main"/"<botId>"）
-        // 它们是 custom_message，不是回合壳，单独扫一遍；
-        // 时间取 details.createdAt（entry.timestamp 是落盘时刻）。
-        const { entries: notes } = index.query(bot.id, bot.sessionId, {
-          types: ["custom_message"],
-          limit: 120,
-        });
-        for (const entry of notes) {
-          if (!isMessageEntry(entry)) continue;
-          const msg = toMessage(entry) as
-            | { source?: { kind?: string; role?: string }; createdAt?: number }
-            | undefined;
-          const src = msg?.source;
-          if (!src) continue;
-          const isResult =
-            src.kind === "note" ||
-            ((src.kind === "avatar" || src.kind === "bot") && src.role === "result");
-          if (!isResult) continue;
-          if (typeof msg.createdAt === "number") replyAts.push(msg.createdAt);
         }
         replyAts.sort((a, b) => a - b);
         // 排序时间 = 最后一条对外可见的答复（终答复 / 结果类留言）
