@@ -145,10 +145,11 @@ export function buildBotPrompt(
  */
 export function buildPromptPlan(
   bot: Pick<Bot, "id" | "name" | "workspacePath">,
-  opts?: { bots?: Bot[] },
+  opts?: { bots?: Bot[]; canDispatch?: boolean },
 ): PromptPlan {
   const global = loadGlobalPrompt();
-  const bots = buildBotsSection(bot.id, opts?.bots);
+  // bots 段只给能派活的（主 bot、非分身）；其余 Bot 没有 amicrew_bot 工具，列出来只会误导。
+  const bots = opts?.canDispatch === false ? undefined : buildBotsSection(bot.id, opts?.bots);
   const botPrompt = buildBotPrompt(bot);
   const profile = loadUserProfile();
   const memory = buildMemorySection(bot.id);

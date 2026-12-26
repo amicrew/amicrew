@@ -431,7 +431,7 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
 
   // ── 6.10 Bot 编排（派发）─────────────────────────────────────────
   //
-  // 派发记录只读：派发本身由 `amicrew_bot` 工具发起（主 bot 与普通 bot 都能派），
+  // 派发记录只读：派发本身由 `amicrew_bot` 工具发起（只有主 bot 有该工具），
   // 界面只负责看「派给谁了、结果如何」。
 
   registry.register("bot.dispatch.list", (params) => {

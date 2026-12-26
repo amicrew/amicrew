@@ -441,7 +441,7 @@ async function serve(args: ServeArgs): Promise<void> {
 
   // ── Bot 编排（派发）────────────────────────────────────────────────
   //
-  // 所有 bot 都拿到 `amicrew_bot`：主 bot 可建 / 改 / 删 bot，普通 bot 只能看状态 + 派活。
+  // 只有主 bot 拿到 `amicrew_bot`（建 / 改 / 删 bot + 派活）；普通 bot 与分身会话都不注册。
   // 派发 = 给目标 bot 提交一次回合（复用 TurnScheduler）；
   // 子 bot 跑完后，结果作为一条留言（`source.kind="bot"` / role=result）贴回发起方主会话，
   // 不触发回合（与分身结果同一条留言通道）。
@@ -477,7 +477,7 @@ async function serve(args: ServeArgs): Promise<void> {
     },
     log: (level, message) => log(`[amicrew:dispatch:${level}] ${message}`),
   });
-  // 为所有 bot 注册 `amicrew_bot` 工具（runtime 是懒创建的，此刻还没有）
+  // 为主 bot 注册 `amicrew_bot` 工具（runtime 是懒创建的，此刻还没有）
   runtimePool.setDispatchService(dispatchService);
   // 回合结束 → 收口派发结果并回投发起方主会话（留言）
   runtimePool.addOnTurnFinished((turn) => dispatchService.onTurnFinished(turn));

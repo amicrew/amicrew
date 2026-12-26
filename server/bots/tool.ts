@@ -1,10 +1,8 @@
 /**
  * Bot 工具 —— 以 pi 工具的形式暴露给模型。
  *
- * 工具名 `amicrew_bot`，**所有 Bot 都注册**，按身份分两档权限（`allowManage`）：
- *   - 主 Bot（`allowManage: true`）：全量动作 —— 建 / 改 / 删 Bot + 派活；
- *   - 普通 Bot（`allowManage: false`）：只能看状态、派活、取结果，
- *     `create / update / delete` 连 schema 里都不出现（模型看不见就不会去试）。
+ * 工具名 `amicrew_bot`，**只有主 Bot 注册**（建 / 改 / 删 Bot + 派活）。
+ * 普通 Bot 与分身任务里根本没有这个工具（见 `botRuntime.ts` 的注册条件）。
  *
  * 单一工具 + `action` 枚举（与 amicrew_cron / amicrew_selfupdate 同款）：
  * 为每个动作各注册一个工具会白占模型的工具槽位。
@@ -26,20 +24,20 @@ export type BotToolOptions = {
   service: BotDispatchService;
   /** 当前回合的来源（判来源 / 审计 / 防递归）。 */
   getCurrentSource: () => MessageSource | undefined;
-  /**
-   * 是否有管理权（创建 / 修改 / 删除 Bot）。
-   * 只有主 Bot 为 true；缺省按 true 处理（旧调用点语义不变）。
-   */
-  allowManage?: boolean;
 };
 
-/** 普通 Bot 可用的动作：看状态 + 派活 + 取结果，没有建 / 改 / 删。 */
-const WORKER_ACTIONS = ["list", "get", "status", "prompt", "result", "abort", "history"] as const;
-
-/** 管理动作：只给主 Bot。 */
-const MANAGE_ACTIONS = ["create", "update", "delete"] as const;
-
-const ACTION_LIST = [...WORKER_ACTIONS, ...MANAGE_ACTIONS] as const;
+const ACTION_LIST = [
+  "list",
+  "get",
+  "create",
+  "update",
+  "delete",
+  "status",
+  "prompt",
+  "result",
+  "abort",
+  "history",
+] as const;
 
 /** 只读动作（定时任务触发的回合里只允许这些）。 */
 const READ_ACTIONS = new Set(["list", "get", "status", "result", "history"]);
@@ -65,110 +63,70 @@ const SHARED_PARAMS = {
   limit: { type: "number", description: "history 返回条数（默认 5，最大 20）" },
 } as const;
 
-/**
- * 参数 schema：管理权不同，暴露的参数也不同。
- * 普通 Bot 不需要 name / botPrompt 这类只管建 Bot 的参数 —— 不暴露就不占上下文。
- */
-function buildParams(allowManage: boolean) {
-  const action = {
-    type: "string",
-    enum: allowManage ? [...ACTION_LIST] : [...WORKER_ACTIONS],
-    description: allowManage
-      ? "list=列出所有 bot；get=看某个 bot 的配置；create=创建 bot；update=改 bot 配置；" +
+const BOT_TOOL_PARAMS = {
+  type: "object",
+  properties: {
+    action: {
+      type: "string",
+      enum: [...ACTION_LIST],
+      description:
+        "list=列出所有 bot；get=看某个 bot 的配置；create=创建 bot；update=改 bot 配置；" +
         "delete=删除 bot；status=查 bot 工作状态；prompt=给 bot 派一个任务；" +
-        "result=取某次派发的执行结果；abort=打断正在跑的派发；history=看派发记录"
-      : "list=列出所有 bot；get=看某个 bot 的配置；status=查 bot 工作状态；" +
-        "prompt=给 bot 派一个任务；result=取某次派发的执行结果；abort=打断正在跑的派发；" +
-        "history=看派发记录",
-  };
-
-  const botId = {
-    type: "string",
-    description: allowManage
-      ? "目标 bot id（get/update/delete/status/prompt/result/abort 必填；先用 list 查）"
-      : "目标 bot id（get/status/prompt/result/abort 必填；先用 list 查）",
-  };
-
-  if (!allowManage) {
-    return {
-      type: "object",
-      properties: { action, botId, ...SHARED_PARAMS },
-      required: ["action"],
-    } as const;
-  }
-
-  return {
-    type: "object",
-    properties: {
-      action,
-      botId,
-      name: { type: "string", description: "bot 名称（create 必填），如「小明 · 构建巡检」" },
-      description: {
-        type: "string",
-        description:
-          "bot 的一句话职责描述（create/update 可选），用于拼进其他 Bot 的系统提示词清单",
-      },
-      botPrompt: {
-        type: "string",
-        description:
-          "bot 提示词（create/update 可选）：写成该 bot 的 AGENT.md（它的系统提示词），" +
-          "如「你只负责构建巡检，检查项是……」。create 时建议给，否则这个 bot 没有角色设定",
-      },
-      tag: { type: "string", description: "bot 标签（create 可选），如「构建」" },
-      workspacePath: {
-        type: "string",
-        description: "工作目录（create 可选，缺省用 ~/.amicrew/bots/{botId}/workspace）",
-      },
-      modelId: {
-        type: "string",
-        description: "模型（create/update 可选），如 'anthropic/claude-sonnet-4'；缺省用全局默认",
-      },
-      thinkingLevel: {
-        type: "string",
-        enum: ["off", "low", "medium", "high", "xhigh", "follow"],
-        description: "思考级别（create/update 可选）",
-      },
-      ...SHARED_PARAMS,
+        "result=取某次派发的执行结果；abort=打断正在跑的派发；history=看派发记录",
     },
-    required: ["action"],
-  } as const;
-}
+    botId: {
+      type: "string",
+      description: "目标 bot id（get/update/delete/status/prompt/result/abort 必填；先用 list 查）",
+    },
+    name: { type: "string", description: "bot 名称（create 必填），如「小明 · 构建巡检」" },
+    description: {
+      type: "string",
+      description:
+        "bot 的一句话职责描述（create/update 可选），用于拼进其他 Bot 的系统提示词清单",
+    },
+    botPrompt: {
+      type: "string",
+      description:
+        "bot 提示词（create/update 可选）：写成该 bot 的 AGENT.md（它的系统提示词），" +
+        "如「你只负责构建巡检，检查项是……」。create 时建议给，否则这个 bot 没有角色设定",
+    },
+    tag: { type: "string", description: "bot 标签（create 可选），如「构建」" },
+    workspacePath: {
+      type: "string",
+      description: "工作目录（create 可选，缺省用 ~/.amicrew/bots/{botId}/workspace）",
+    },
+    modelId: {
+      type: "string",
+      description: "模型（create/update 可选），如 'anthropic/claude-sonnet-4'；缺省用全局默认",
+    },
+    thinkingLevel: {
+      type: "string",
+      enum: ["off", "low", "medium", "high", "xhigh", "follow"],
+      description: "思考级别（create/update 可选）",
+    },
+    ...SHARED_PARAMS,
+  },
+  required: ["action"],
+} as const;
 
 export function createBotTool(opts: BotToolOptions): ToolDefinition {
-  const allowManage = opts.allowManage !== false;
-  const actions = allowManage ? ACTION_LIST : WORKER_ACTIONS;
-
   return {
     name: "amicrew_bot",
     label: "Bot 编排",
-    description: allowManage
-      ? "管理本 Bot 之外的其它 Bot，并给它们派活：创建 / 修改 / 删除 Bot、查 Bot 工作状态、" +
-          "给指定 Bot 发送一段任务指令（prompt）、取回派发的执行结果。" +
-          "prompt 派出去就立即返回，不等待执行：先简短告诉用户「已派发给 X」，说清它做完之后会把答复发回来，然后结束本回合；" +
-          "子 Bot 跑完后的答复会自动出现在本会话里。" +
-          "只能派给别的 Bot，不能派给自己。"
-      : "查看其它 Bot 的状态，并给它们派活：列出 / 查看 Bot、查工作状态、" +
-          "给指定 Bot 发送一段任务指令（prompt）、取回派发的执行结果。" +
-          "prompt 派出去就立即返回，不等待执行：先简短告诉用户「已派发给 X」，说清它做完之后会把答复发回来，然后结束本回合；" +
-          "子 Bot 跑完后的答复会自动出现在本会话里。" +
-          "只能派给别的 Bot，不能派给自己；没有创建 / 修改 / 删除 Bot 的权限。",
-    promptSnippet: allowManage
-      ? "amicrew_bot：创建与管理 Bot、给 Bot 派活并取回结果"
-      : "amicrew_bot：查看 Bot 状态、给 Bot 派活并取回结果",
-    parameters: buildParams(allowManage) as never,
+    description:
+      "管理本 Bot 之外的其它 Bot，并给它们派活：创建 / 修改 / 删除 Bot、查 Bot 工作状态、" +
+      "给指定 Bot 发送一段任务指令（prompt）、取回派发的执行结果。" +
+      "prompt 派出去就立即返回，不等待执行：先简短告诉用户「已派发给 X」，说清它做完之后会把答复发回来，然后结束本回合；" +
+      "子 Bot 跑完后的答复会自动出现在本会话里。" +
+      "只能派给别的 Bot，不能派给自己。",
+    promptSnippet: "amicrew_bot：创建与管理 Bot、给 Bot 派活并取回结果",
+    parameters: BOT_TOOL_PARAMS as never,
     async execute(_toolCallId: string, params: unknown) {
       const args = (params ?? {}) as Record<string, unknown>;
       const action = readString(args.action);
 
-      // 护栏⓪：普通 Bot 不得建 / 改 / 删 Bot（schema 已经不给这几个动作，这里双保险）。
-      if (action && !allowManage && (MANAGE_ACTIONS as readonly string[]).includes(action)) {
-        return errorResult(
-          "当前 Bot 没有管理权限，不能创建 / 修改 / 删除 Bot。需要调整请让主 Bot 处理。",
-        );
-      }
-
-      if (!action || !(actions as readonly string[]).includes(action)) {
-        return errorResult(`action 必须是以下之一：${actions.join(" / ")}`);
+      if (!action || !(ACTION_LIST as readonly string[]).includes(action)) {
+        return errorResult(`action 必须是以下之一：${ACTION_LIST.join(" / ")}`);
       }
 
       const source = opts.getCurrentSource();

@@ -24,6 +24,8 @@ import { createBotTool } from "../server/bots/tool.ts";
 import { readPrompt } from "../server/prompts/store.ts";
 import { createRegistry } from "../server/rpc/methods.ts";
 import { SessionIndex } from "../server/storage/index.ts";
+import { RuntimePool } from "../server/runtime/runtimePool.ts";
+import { SelfUpdateService } from "../server/selfupdate/service.ts";
 import type { MessageSource, Turn } from "../server/protocol/types.ts";
 
 /** 假的回合提交器：记录调用，按调用次序发不同的 turnId。 */
@@ -125,14 +127,13 @@ async function callTool(
   params: Record<string, unknown>,
   source?: MessageSource,
 ): Promise<ToolResult> {
-  return callToolAs(h, h.primaryId, true, params, source);
+  return callToolAs(h, h.primaryId, params, source);
 }
 
-/** 指定「谁在调用」以及它有没有管理权。 */
+/** 指定「谁在调用」。 */
 async function callToolAs(
   h: Harness,
   botId: string,
-  allowManage: boolean,
   params: Record<string, unknown>,
   source?: MessageSource,
 ): Promise<ToolResult> {
@@ -140,7 +141,6 @@ async function callToolAs(
     botId,
     service: h.service,
     getCurrentSource: () => source,
-    allowManage,
   });
   const exec = tool.execute as unknown as (
     id: string,
@@ -538,93 +538,59 @@ test("RPC：bot.dispatch.list 可用", async () => {
   });
 });
 
-// ── 普通 Bot 的权限档（allowManage: false）──────────────────────────────
+// ── 工具注册范围：只有主 bot 有 amicrew_bot（分身会话也没有）──────────
 
-test("普通 Bot：schema 里没有 create / update / delete", async () => {
+test("只有主 bot 注册 amicrew_bot：普通 bot 没有这个工具", async () => {
   await withTempHome(async () => {
-    const h = setup({} as Harness);
-    const workerTool = createBotTool({
-      botId: h.workerId,
-      service: h.service,
-      getCurrentSource: () => undefined,
-      allowManage: false,
-    });
-    const params = workerTool.parameters as unknown as {
-      properties: Record<string, { enum?: string[] }>;
-    };
-    const actions = params.properties.action!.enum!;
-    assert.deepEqual(actions.sort(), [
-      "abort",
-      "get",
-      "history",
-      "list",
-      "prompt",
-      "result",
-      "status",
-    ]);
+    const bots = new BotRegistry();
+    const pool = new RuntimePool({ bots, bus: new EventBus() });
+    const primary = bots.ensurePrimary(os.homedir());
+    const worker = bots.create({ name: "小明", workspacePath: os.homedir() });
+    pool.setDispatchService(
+      new BotDispatchService({
+        bots,
+        bus: new EventBus(),
+        scheduler: { submit: async () => ({ messageId: "m", turnId: "t", queued: false }) },
+        store: new BotDispatchStore(),
+      }),
+    );
 
-    // 管 Bot 的参数（name / botPrompt …）也不暴露，省上下文
-    assert.equal(params.properties.name, undefined);
-    assert.equal(params.properties.botPrompt, undefined);
+    const primaryRt = await pool.get(primary.id);
+    assert.ok(primaryRt.toolDefinition("amicrew_bot"), "主 bot 应注册 amicrew_bot");
 
-    // 主 bot 仍然是全量
-    const adminTool = createBotTool({
-      botId: h.primaryId,
-      service: h.service,
-      getCurrentSource: () => undefined,
-      allowManage: true,
-    });
-    const adminParams = adminTool.parameters as unknown as {
-      properties: Record<string, { enum?: string[] }>;
-    };
-    assert.ok(adminParams.properties.action!.enum!.includes("create"));
-    assert.ok(adminParams.properties.name);
+    const workerRt = await pool.get(worker.id);
+    assert.equal(workerRt.toolDefinition("amicrew_bot"), undefined, "普通 bot 不应有 amicrew_bot");
   });
 });
 
-test("普通 Bot：调 create / update / delete 被拒", async () => {
+test("分身会话不注册 amicrew_bot / amicrew_selfupdate（主 bot 的分身也不行）", async () => {
   await withTempHome(async () => {
-    const h = setup({} as Harness);
-    for (const action of ["create", "update", "delete"]) {
-      const res = await callToolAs(h, h.workerId, false, { action, name: "x", botId: h.workerId });
-      assert.equal(res.isError, true, `${action} 应被拒`);
-      assert.match(res.content[0]!.text, /没有管理权限/);
-    }
-    // 没建出东西来
-    assert.equal(h.bots.list().length, 2);
+    const bots = new BotRegistry();
+    const pool = new RuntimePool({ bots, bus: new EventBus() });
+    const primary = bots.ensurePrimary(os.homedir());
+    pool.setDispatchService(
+      new BotDispatchService({
+        bots,
+        bus: new EventBus(),
+        scheduler: { submit: async () => ({ messageId: "m", turnId: "t", queued: false }) },
+        store: new BotDispatchStore(),
+      }),
+    );
+    pool.setSelfUpdateService(
+      new SelfUpdateService({ bots, cwd: os.homedir(), gate: async () => ({ ok: true, duration_ms: 0, steps: [] }) }),
+    );
+
+    const mainRt = await pool.get(primary.id);
+    assert.ok(mainRt.toolDefinition("amicrew_bot"));
+    assert.ok(mainRt.toolDefinition("amicrew_selfupdate"));
+
+    const avatarRt = await pool.openDetached(primary.id, "a_test", "avatar");
+    assert.equal(avatarRt.toolDefinition("amicrew_bot"), undefined, "分身不应有 amicrew_bot");
+    assert.equal(avatarRt.toolDefinition("amicrew_selfupdate"), undefined, "分身不应有 amicrew_selfupdate");
   });
 });
 
-test("普通 Bot：可以看状态、派活、取结果", async () => {
-  await withTempHome(async () => {
-    const h = setup({} as Harness);
-    const list = await callToolAs(h, h.workerId, false, { action: "list" });
-    assert.equal(list.isError, undefined);
-
-    const status = await callToolAs(h, h.workerId, false, {
-      action: "status",
-      botId: h.primaryId,
-    });
-    assert.equal(status.isError, undefined);
-
-    const prompted = await callToolAs(h, h.workerId, false, {
-      action: "prompt",
-      botId: h.primaryId,
-      prompt: "帮我查一下今天的计划",
-    });
-    assert.equal(prompted.isError, undefined);
-    const details = prompted.details as { ok: boolean; dispatchId: string; targetBotId: string };
-    assert.equal(details.targetBotId, h.primaryId);
-    // 派发记在发起方名下
-    assert.equal(h.store.get(h.workerId, details.dispatchId)?.requesterBotId, h.workerId);
-
-    // 自己的派发历史能看，别人的看不到
-    const history = await callToolAs(h, h.workerId, false, { action: "history" });
-    assert.equal((history.details as { count: number }).count, 1);
-    const primaryHistory = await callTool(h, { action: "history" });
-    assert.equal((primaryHistory.details as { count: number }).count, 0);
-  });
-});
+// ── 护栏 ────────────────────────────────────────────────────────────
 
 test("护栏：被别的 Bot 派活时不能再往外派（深度 1）", async () => {
   await withTempHome(async () => {
@@ -635,7 +601,7 @@ test("护栏：被别的 Bot 派活时不能再往外派（深度 1）", async (
       fromBotId: h.primaryId,
       dispatchId: "dsp_x",
     };
-    const res = await callToolAs(h, h.workerId, false, {
+    const res = await callToolAs(h, h.workerId, {
       action: "prompt",
       botId: h.primaryId,
       prompt: "转手派活",
@@ -644,7 +610,7 @@ test("护栏：被别的 Bot 派活时不能再往外派（深度 1）", async (
     assert.match(res.content[0]!.text, /深度 1/);
 
     // 只读仍然允许
-    const status = await callToolAs(h, h.workerId, false, { action: "status", botId: h.primaryId }, source);
+    const status = await callToolAs(h, h.workerId, { action: "status", botId: h.primaryId }, source);
     assert.equal(status.isError, undefined);
   });
 });

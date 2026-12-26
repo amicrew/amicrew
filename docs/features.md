@@ -121,7 +121,7 @@ Bot 的「要干什么」清单（有审批与生命周期）；定时任务是�
 | 段 | 来源 |
 |---|---|
 | `global_prompt` | `~/.amicrew/GLOBAL.md`（缺失时按仓库根同名模板初始化） |
-| `bots` | 其他 Bot 清单（id / 名称 / 职责，排除自己；`description` 空回退 `tag`） |
+| `bots` | 其他 Bot 清单（id / 名称 / 职责，排除自己；`description` 空回退 `tag`；仅主 Bot） |
 | `bot_prompt` | 「你是「名字」…工作目录：…」一行 + `bots/<id>/AGENT.md` |
 | `user_profile` | `~/.amicrew/USER.md` |
 | `memory` | `bots/<id>/MEMORY.md`（两区 + 预算，见 context.md） |
@@ -148,12 +148,12 @@ pi 原生提示词只留 tools / rules / skills：`preamble` 换成 amicrew 开�
 
 ## Bot 派发
 
-主 Bot 用 `amicrew_bot` 给其它 Bot 派任务：派出去即返回，结果留言贴回发起方主会话（左侧、算未读、不开回合）；派发回合禁止调 `amicrew_message`（终答复即结果）；记录 `bots/<发起方>/bot_dispatches.jsonl`）。
+仅主 Bot 有 `amicrew_bot`（建 / 改 / 删 Bot + 派活；普通 Bot 与分身不注册）：派出去即返回，结果留言贴回发起方主会话（左侧、算未读、不开回合）；派发回合禁止调 `amicrew_message`（终答复即结果）；记录 `bots/<发起方>/bot_dispatches.jsonl`）。
 
 ## 分身（avatar）
 
 另一条并发执行线：提示词/技能/工作目录同源，上下文独立；跑完留言贴回主会话（不开回合，算未读）。
-入口 `/avatar` 或 `amicrew_avatar`；深度 1；并发 ≤ 4；重启遗留 running 标 failed；用于耗时或并行子任务。
+入口 `/avatar` 或 `amicrew_avatar`；深度 1；并发 ≤ 4；重启遗留 running 标 failed；用于耗时或并行子任务；分身无 `amicrew_bot` / `amicrew_selfupdate`。
 
 ## 自更新
 

@@ -129,6 +129,19 @@ test("bots 段：只有自己时不产生该段", async () => {
   });
 });
 
+test("bots 段：canDispatch=false（普通 Bot / 分身）时不产生该段", async () => {
+  await withTempHome(async () => {
+    const bots = [
+      { id: "b1", name: "Amy", workspacePath: "/tmp/ws" },
+      { id: "b2", name: "小明", tag: "巡检", workspacePath: "/tmp/ws" },
+    ] as never;
+    // 默认（未传 canDispatch）仍产生 —— 老调用点语义不变
+    assert.ok(buildPromptPlan(BOT, { bots }).sections[SECTION_BOTS]);
+    // 普通 Bot / 分身：没有 amicrew_bot 工具，清单也不给
+    assert.equal(buildPromptPlan(BOT, { bots, canDispatch: false }).sections[SECTION_BOTS], undefined);
+  });
+});
+
 test("缺失或空文件不产生 section；bot_prompt 恒在（名称兜底）", async () => {
   await withTempHome(async (home) => {
     fs.mkdirSync(path.join(home, "bots", "b1"), { recursive: true });

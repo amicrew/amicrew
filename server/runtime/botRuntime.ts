@@ -99,6 +99,11 @@ export type BotRuntimeOptions = {
    * 代价：独立会话的实时进度不可见（进度改由 `cron.run.*` 承担）。
    */
   ephemeral?: boolean;
+  /**
+   * 分身会话：不注册 `amicrew_bot` / `amicrew_selfupdate`（分身不是主 Bot，
+   * 既不能管 Bot 也不能重启服务）。
+   */
+  isAvatar?: boolean;
   bus: EventBus;
   /** 注入到用户输入正文的来源标注（渠道输入用；UI 输入传 undefined）。 */
   formatSourceLabel?: (botId: string, source: MessageSource) => string | undefined;
@@ -130,8 +135,8 @@ export type BotRuntimeOptions = {
   selfUpdate?: SelfUpdateService;
   /**
    * Bot 编排服务（提供 `amicrew_bot` 工具）。
-   * 不传则**任何** Bot 都不注册该工具；传了则每个 Bot 都注册，
-   * 但权限分两档：主 bot 可建 / 改 / 删 Bot，普通 bot 只能看状态 + 派活。
+   * 不传则**任何** Bot 都不注册该工具；传了也只有**主 bot** 注册
+   * （建 / 改 / 删 Bot + 派活都是主 Bot 的能力），分身会话不注册。
    */
   dispatch?: BotDispatchService;
   /**
@@ -390,7 +395,11 @@ export class BotRuntime {
           botId: bot.id,
           // 每次回合重新读配置：GLOBAL.md / AGENT.md / USER.md 改了立即生效
           getPrompt: () =>
-            buildPromptPlan(holder.bot, opts.listBots ? { bots: opts.listBots() } : undefined),
+            buildPromptPlan(holder.bot, {
+              ...(opts.listBots ? { bots: opts.listBots() } : {}),
+              // 只有能派活的（主 bot、非分身）才看得到其他 Bot 清单
+              canDispatch: holder.bot.isPrimary && opts.isAvatar !== true,
+            }),
           // bash 闸门的自治/交互判定：读本回合来源（每回合在 #runTurn 里写）
           getSource: () => turnCtx.source,
           onApi: (api) => {
@@ -439,7 +448,7 @@ export class BotRuntime {
         }),
       );
     }
-    if (opts.selfUpdate && bot.isPrimary) {
+    if (opts.selfUpdate && bot.isPrimary && !opts.isAvatar) {
       customTools.push(
         createSelfUpdateTool({
           botId: bot.id,
@@ -448,14 +457,13 @@ export class BotRuntime {
         }),
       );
     }
-    if (opts.dispatch) {
+    // Bot 编排（建 / 改 / 删 Bot + 派活）：**只有主 bot**，分身会话不注册。
+    if (opts.dispatch && bot.isPrimary && !opts.isAvatar) {
       customTools.push(
         createBotTool({
           botId: bot.id,
           service: opts.dispatch,
           getCurrentSource: () => turnCtx.source,
-          // 建 / 改 / 删 Bot 只有主 bot 能碰；普通 bot 只能看状态 + 派活。
-          allowManage: bot.isPrimary,
         }),
       );
     }
