@@ -27,6 +27,12 @@ function npm(args) {
 
 const mode = process.argv[2];
 
+// npm 安装包（npx）里只有 web/dist、没有 web/package.json —— 没有可安装的依赖，直接跳过。
+// 不然 postinstall 会去 npm install 一堆 vite/react，装完还没用。
+if (!existsSync(join(web, "package.json"))) {
+  process.exit(0);
+}
+
 if (mode === "install") {
   if (!existsSync(join(web, "node_modules"))) {
     console.log("[ensure-web] 安装 web/ 依赖…");

@@ -158,8 +158,8 @@ pi 原生提示词只留 tools / rules / skills：`preamble` 换成 amicrew 开�
 
 ## 自更新
 
-只有主 Bot 有 `amicrew_selfupdate`：独立分支 → 提交 → 工具内验证（单测 / 服务端与前端类型检查 / 前端构建）→ 快进合并 → 重启。
-验证不过不重启；定时任务回合里禁用（会打断所有会话）。服务须由 `npm run supervisor` 启动，否则被拒。
+只有主 Bot 有 `amicrew_selfupdate`：独立分支 → 提交 → 验证（单测 / 类型检查 / 前端构建）→ 快进合并 → 重启；不过不重启，定时任务回合禁用。须 supervisor 托管。
+npm 形态（`~/.amicrew/app`，无 `.git`）：装 `amicrew@latest` → 75 退出重启，回滚记版本号。
 
 ## 重启与消息同步
 

@@ -28,6 +28,17 @@
 
 需要 Node.js 22.19+。
 
+**一行命令（npx，推荐）**
+
+```bash
+npx amicrew
+```
+
+自动装到 `~/.amicrew/app`、起服务、开浏览器（Windows / macOS / Linux 通用；`--no-open` 不开窗，`--port` 换端口）。
+升级：再敲一次 `npx amicrew@latest`；Bot 自己的 `amicrew_selfupdate` 也能在 npm 形态下直接升（装最新版后重启）。
+
+**从源码跑（开发用）**
+
 ```bash
 git clone https://github.com/amicrew/amicrew.git
 cd amicrew
@@ -46,6 +57,8 @@ npm run web:dev
 ```
 
 前端跑在 <http://127.0.0.1:5176>，改代码即时生效；后端还是上面那个 5175，两个要一起开着。
+
+发布构建（编译 `server` → `dist/` + 构建前端）：`npm run build`。
 
 ## 关于沙箱
 

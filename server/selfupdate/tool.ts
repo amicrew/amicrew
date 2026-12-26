@@ -68,6 +68,9 @@ export function createSelfUpdateTool(opts: SelfUpdateToolOptions): ToolDefinitio
       "通过后合并到发布分支并重启服务，让新代码生效。只有主 bot 有这个工具。" +
       "前置条件：① 改动在独立分支上；② 改动已提交（工作区不能有未提交内容）；" +
       `③ 代码仓库在 ${opts.service.cwd}。` +
+      (opts.service.npmMode
+        ? "⚠ 当前是 npm 安装形态（没有 git 仓库）：restart 会把 amicrew@latest 装到安装目录然后重启，不跑验证、不看分支。"
+        : "") +
       "调用后服务会在本回合结束时重启 —— 你会收到一条重启通知，再向用户汇报结果。" +
       "验证不通过时不会重启，返回值里是失败步骤的输出。",
     promptSnippet: "amicrew_selfupdate：验证并重启，让自己的代码改动生效",

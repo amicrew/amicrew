@@ -24,9 +24,37 @@
  *   node scripts/supervisor.mjs [--port 5175] [--host 127.0.0.1]
  */
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { bumpAttempts, readAttempts, resetAttempts } from "../server/selfupdate/store.ts";
+
+// 两种安装形态：
+//   - 源码：本脚本在 <repo>/scripts/，入口 server/index.ts（Node 直接剥类型）；
+//   - npm 包（npx 装到 ~/.amicrew/app/node_modules/amicrew）：入口 dist/index.js，
+//     而 node_modules 里的 .ts 不能被 Node 剥类型（ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING），
+//     所以状态读写也要走编译后的那份。
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const DIST = path.join(REPO, "dist", "index.js");
+/** 这是 npm 包装上的（`<app>/node_modules/amicrew`，没 .git）吗。 */
+const IS_NPM =
+  REPO.split(/[\\/]/).includes("node_modules") &&
+  !fs.existsSync(path.join(REPO, ".git")) &&
+  fs.existsSync(DIST);
+/**
+ * 子进程的 cwd。
+ *
+ * **不能是包目录本身**：Windows 上进程的 cwd 会锁住那个目录，
+ * 升级时 npm 要把 `node_modules/amicrew` 改名换新版 → EBUSY。
+ * npm 形态用 appDir（`node_modules` 的上一层），源码形态就是仓库根。
+ */
+const CHILD_CWD = IS_NPM ? path.dirname(path.dirname(REPO)) : REPO;
+const ENTRY = fs.existsSync(path.join(REPO, "server", "index.ts"))
+  ? path.join(REPO, "server", "index.ts")
+  : DIST;
+const STORE = fs.existsSync(path.join(REPO, "server", "selfupdate", "store.ts"))
+  ? "../server/selfupdate/store.ts"
+  : "../dist/selfupdate/store.js";
+const { bumpAttempts, readAttempts, resetAttempts } = await import(STORE);
 
 /** 有意重启的退出码 —— 与 server/selfupdate/service.ts 的 RESTART_EXIT_CODE 一致。 */
 const RESTART_EXIT_CODE = 75;
@@ -39,8 +67,6 @@ const RESTART_DELAY_MS = 1500;
 
 /** 崩溃后等多久再拉起。 */
 const CRASH_DELAY_MS = 3000;
-
-const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function parseArgs(argv) {
   const args = { host: process.env.AMICREW_HOST ?? "127.0.0.1", port: Number.parseInt(process.env.AMICREW_PORT ?? "5175", 10) };
@@ -77,9 +103,9 @@ function start() {
   log(`启动 amicrew（http://${args.host}:${args.port}）…`);
   child = spawn(
     process.execPath,
-    [path.join(REPO, "server", "index.ts"), "serve", "--port", String(args.port), "--host", args.host],
+    [ENTRY, "serve", "--port", String(args.port), "--host", args.host],
     {
-      cwd: REPO,
+      cwd: CHILD_CWD,
       stdio: "inherit",
       env: { ...process.env, AMICREW_SUPERVISED: "1" },
       windowsHide: true,

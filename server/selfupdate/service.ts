@@ -37,6 +37,7 @@ import {
 } from "./git.ts";
 import { repoRoot } from "./repo.ts";
 import { paths } from "../paths.ts";
+import { appDirOf, installNpm, isNpmInstall, packageVersion, type InstallResult } from "./npm.ts";
 import {
   clearPendingRestart,
   readAttempts,
@@ -91,6 +92,8 @@ export type SelfUpdateServiceOptions = {
   bootGraceMs?: number;
   /** 把通知投进某个 Bot 的会话（启动后注入通知用） */
   deliverNotice?: (botId: string, text: string) => Promise<void> | void;
+  /** npm 安装器（测试注入假实现） */
+  npmInstaller?: (appDir: string, spec: string) => Promise<InstallResult>;
   log?: (level: "info" | "warn" | "error", message: string) => void;
 };
 
@@ -151,6 +154,13 @@ export class SelfUpdateService {
   /** 状态目录：构造时定下（定时器回调里再惰性读 paths 会读到别的 AMICREW_HOME）。 */
   #stateDir: string;
   #bootGraceMs: number;
+  /**
+   * npm 安装形态（`npx amicrew` 装到 `~/.amicrew/app`）：没有 .git，
+   * 升级走 `npm install amicrew@latest` 而不是 git 分支。
+   * 构造时定下 —— 运行中再检测会随文件状态漂移。
+   */
+  #npm: boolean;
+  #installNpm: (appDir: string, spec: string) => Promise<InstallResult>;
 
   constructor(opts: SelfUpdateServiceOptions) {
     this.#bots = opts.bots;
@@ -169,6 +179,13 @@ export class SelfUpdateService {
     this.#deliverNotice = opts.deliverNotice;
     this.#log = opts.log ?? (() => {});
     this.#stateDir = paths.stateDir;
+    this.#npm = isNpmInstall(this.#cwd);
+    this.#installNpm = opts.npmInstaller ?? installNpm;
+  }
+
+  /** 是否是 npm 安装形态（npx）。 */
+  get npmMode(): boolean {
+    return this.#npm;
   }
 
   get cwd(): string {
@@ -209,6 +226,9 @@ export class SelfUpdateService {
           "请改用 `npm run supervisor` 启动，或设 AMICREW_ALLOW_UNSUPERVISED_RESTART=1 强制放行。",
       };
     }
+
+    // npm 安装形态：没有 git 仓库，走 npm 通道（装最新版 → 重启）
+    if (this.#npm) return this.#requestNpmUpdate(req);
 
     const branch = req.branch?.trim() || currentBranch(this.#cwd);
     if (!branch) {
@@ -290,6 +310,38 @@ export class SelfUpdateService {
     return { ok: true, gate, branch, commit, changedFiles: changed, scheduled: true };
   }
 
+  /**
+   * npm 通道的自更新：把 `amicrew@latest` 装进 appDir → 写重启请求 → 排期退出。
+   *
+   * 没有「验证闸门」也没有「分支」—— npm 上的版本是已经发布出去的成品，
+   * 验证在发布前做；装坏了靠下一次启动的连续失败计数自愈回滚（见 `#rollback`）。
+   */
+  async #requestNpmUpdate(req: RestartRequest): Promise<RestartResult> {
+    const from = packageVersion(this.#cwd);
+    const appDir = appDirOf(this.#cwd);
+    this.#log("info", `[selfupdate] npm 更新：${from} → amicrew@latest（${appDir}）…`);
+    const res = await this.#installNpm(appDir, "amicrew@latest");
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: `npm 安装失败（amicrew@latest）：${res.output.slice(-2000)}`,
+      };
+    }
+    const to = res.version ?? "";
+    if (to === from) {
+      return { ok: true, commit: to, branch: "npm", changedFiles: [], scheduled: false };
+    }
+    this.#log("info", `[selfupdate] 已安装 amicrew ${to}（当前 ${from}），准备重启`);
+    const pending = this.#buildPending(req, "npm", "npm", to, [], {
+      ok: true,
+      steps: [],
+      duration_ms: 0,
+    });
+    writePendingRestart(pending);
+    this.#scheduleExit(req.botId);
+    return { ok: true, branch: "npm", commit: to, changedFiles: [], scheduled: true };
+  }
+
   #buildPending(
     req: RestartRequest,
     branch: string,
@@ -361,7 +413,7 @@ export class SelfUpdateService {
   }
 
   /** 连续启动失败 → 回滚到上一个可用版本。 */
-  #rollback(count: number): BootOutcome {
+  async #rollback(count: number): Promise<BootOutcome> {
     const good = readGoodCommit();
     if (!good) {
       this.#log(
@@ -370,12 +422,15 @@ export class SelfUpdateService {
       );
       return { action: "stuck", detail: "没有可回滚的版本" };
     }
-    const res = resetTo(this.#cwd, good.branch, good.commit);
+    const res = this.#npm
+      ? await this.#rollbackNpm(good.commit)
+      : resetTo(this.#cwd, good.branch, good.commit);
     if (!res.ok) {
       this.#log("error", `[selfupdate] 回滚失败：${res.stderr || res.stdout}`);
       return { action: "stuck", detail: res.stderr || res.stdout };
     }
-    this.#log("warn", `[selfupdate] 已回滚到 ${good.branch}@${good.commit.slice(0, 7)}`);
+    const label = versionLabel(good.branch, good.commit);
+    this.#log("warn", `[selfupdate] 已回滚到 ${label}`);
 
     // 写一份回滚通知 —— 回滚后的下一个进程会把它投给用户
     writePendingRestart({
@@ -388,13 +443,20 @@ export class SelfUpdateService {
       commit: good.commit,
       changed_files: [],
       gate: { ok: false, steps: [], duration_ms: 0, failed_step: "启动自检" },
-      note: `已自动回滚到上一个可用版本（${good.branch} @ ${good.commit.slice(0, 7)}）。请人工复查这次改动。`,
+      note: `已自动回滚到上一个可用版本（${label}）。请人工复查这次改动。`,
     });
     resetAttempts();
 
     // 退出 → supervisor 重新拉起（这次跑的是回滚后的代码）
     setTimeout(() => this.#requestShutdown?.(RESTART_EXIT_CODE), 200);
-    return { action: "rollback", detail: `${good.branch}@${good.commit.slice(0, 7)}` };
+    return { action: "rollback", detail: label };
+  }
+
+  /** npm 形态的回滚：装回上一个可用版本号（`resetTo` 的 npm 等价物）。 */
+  async #rollbackNpm(version: string): Promise<{ ok: boolean; stdout: string; stderr: string }> {
+    if (!version) return { ok: false, stdout: "", stderr: "回滚目标缺版本号" };
+    const res = await this.#installNpm(appDirOf(this.#cwd), `amicrew@${version}`);
+    return { ok: res.ok, stdout: res.output, stderr: res.output };
   }
 
   /** 投通知（延后一点，等飞书长连接连上）。 */
@@ -410,6 +472,13 @@ export class SelfUpdateService {
   /** 进程活过宽限期 → 当前代码记为「可用版本」（回滚目标）。 */
   #scheduleGoodCommitRecord(): void {
     setTimeout(() => {
+      if (this.#npm) {
+        const version = packageVersion(this.#cwd);
+        if (!version) return;
+        writeGoodCommit({ branch: "npm", commit: version, recorded_at: now() }, this.#stateDir);
+        this.#log("info", `[selfupdate] 已记录可用版本 npm@${version}`);
+        return;
+      }
       const branch = currentBranch(this.#cwd);
       const commit = headCommit(this.#cwd);
       if (!branch || !commit) return;
@@ -424,11 +493,11 @@ export class SelfUpdateService {
     if (pending.kind === "rollback") {
       lines.push("【系统通知】服务刚刚完成了自愈回滚。");
       lines.push(`原因：${pending.reason}`);
-      lines.push(`当前版本：${pending.release_branch} @ ${pending.commit.slice(0, 7)}`);
+      lines.push(`当前版本：${versionLabel(pending.release_branch, pending.commit)}`);
     } else {
       lines.push("【系统通知】服务刚刚完成了一次重启。");
       lines.push(`改动原因：${pending.reason}`);
-      lines.push(`当前版本：${pending.release_branch} @ ${pending.commit.slice(0, 7)}`);
+      lines.push(`当前版本：${versionLabel(pending.release_branch, pending.commit)}`);
       if (pending.changed_files.length > 0) {
         lines.push(`改动文件（${pending.changed_files.length}）：${pending.changed_files.join("、")}`);
       }
@@ -447,6 +516,21 @@ export class SelfUpdateService {
   /** 当前自更新相关状态（给工具的 status 动作用）。 */
   status(): SelfUpdateStatus {
     const good = readGoodCommit();
+    if (this.#npm) {
+      const good = readGoodCommit();
+      const version = packageVersion(this.#cwd);
+      return {
+        repo: this.#cwd,
+        releaseBranch: "npm",
+        branch: "npm",
+        commit: version,
+        dirty: false,
+        dirtyFiles: [],
+        pendingRestart: readPendingRestart() !== undefined,
+        attempts: readAttempts().count,
+        ...(good ? { goodCommit: { branch: good.branch, commit: good.commit } } : {}),
+      };
+    }
     return {
       repo: this.#cwd,
       releaseBranch: this.#releaseBranch,
@@ -463,6 +547,11 @@ export class SelfUpdateService {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** 版本展示：npm 形态没有 commit，只有版本号。 */
+function versionLabel(branch: string, commit: string): string {
+  return branch === "npm" ? `amicrew ${commit}` : `${branch} @ ${commit.slice(0, 7)}`;
 }
 
 function errText(err: unknown): string {
