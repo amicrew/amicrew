@@ -14,6 +14,7 @@ import {
   buildPromptPlan,
   trimPiSystemPrompt,
   SECTION_BOT_PROMPT,
+  SECTION_BOTS,
   SECTION_GLOBAL_PROMPT,
   SECTION_USER_PROFILE,
 } from "../server/runtime/prompts.ts";
@@ -60,6 +61,71 @@ test("bot 级提示词只属于对应 bot", async () => {
       buildPromptPlan({ ...BOT, id: "b2" }).sections[SECTION_BOT_PROMPT]!,
       /只给 b2$/,
     );
+  });
+});
+
+test("bots 段：列出其他 Bot、排除自己，顺序在 global 与 bot 之间", async () => {
+  await withTempHome(async (home) => {
+    fs.writeFileSync(path.join(home, "GLOBAL.md"), "全局规则");
+    const mk = (b: {
+      id: string;
+      name: string;
+      tag?: string;
+      description?: string;
+    }) =>
+      ({
+        ...b,
+        isPrimary: false,
+        workspacePath: `/tmp/${b.id}`,
+        skillIds: [],
+        mcpIds: [],
+        cronTaskIds: [],
+        status: "idle" as const,
+      });
+    const bots = [
+      mk({ id: "b1", name: "Amy", tag: "主 bot" }),
+      mk({ id: "b2", name: "小明", tag: "巡检", description: "构建巡检" }),
+      mk({ id: "b3", name: "小红", tag: "八卦" }),
+      mk({ id: "b4", name: "小刚" }),
+    ];
+    const { sections } = buildPromptPlan(BOT, { bots });
+    assert.deepEqual(Object.keys(sections), [
+      SECTION_GLOBAL_PROMPT,
+      SECTION_BOTS,
+      SECTION_BOT_PROMPT,
+    ]);
+    const text = sections[SECTION_BOTS]!;
+    // 排除自己
+    assert.ok(!text.includes("b1 "));
+    assert.ok(text.includes("amicrew_bot（action=prompt）"));
+    // description 优先
+    assert.match(text, /- b2 小明（巡检）：构建巡检$/m);
+    // description 为空回退 tag
+    assert.match(text, /- b3 小红（八卦）：八卦$/m);
+    // 两者都空只写 id 与名称
+    assert.match(text, /- b4 小刚$/m);
+  });
+});
+
+test("bots 段：只有自己时不产生该段", async () => {
+  await withTempHome(async () => {
+    const { sections } = buildPromptPlan(BOT, {
+      bots: [
+        {
+          id: "b1",
+          name: "Amy",
+          isPrimary: true,
+          workspacePath: "/tmp/ws",
+          skillIds: [],
+          mcpIds: [],
+          cronTaskIds: [],
+          status: "idle",
+        },
+      ],
+    });
+    assert.equal(sections[SECTION_BOTS], undefined);
+    // 不传 opts.bots 同样没有该段
+    assert.equal(buildPromptPlan(BOT).sections[SECTION_BOTS], undefined);
   });
 });
 

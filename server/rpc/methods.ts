@@ -197,7 +197,6 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
         { field: "workspacePath" },
       );
     }
-    const icon = optionalString(params, "icon");
     const avatar = optionalString(params, "avatar");
     if (avatar !== undefined && avatar !== "" && !isAvatarId(avatar)) {
       throw new ProtocolError("INVALID_ARGUMENT", `Unknown avatar preset: ${avatar}`, {
@@ -206,6 +205,7 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     }
     const prompt = optionalString(params, "prompt");
     const tag = optionalString(params, "tag");
+    const description = optionalString(params, "description");
     const modelId = optionalString(params, "modelId");
     const thinkingLevel = optionalString(params, "thinkingLevel") as ThinkingLevel | undefined;
     if (thinkingLevel !== undefined && !THINKING_LEVELS.has(thinkingLevel)) {
@@ -216,9 +216,9 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     const bot = bots.create({
       name,
       ...(workspacePath ? { workspacePath } : {}),
-      ...(icon !== undefined ? { icon } : {}),
       ...(avatar ? { avatar } : {}),
       ...(tag !== undefined ? { tag } : {}),
+      ...(description !== undefined ? { description } : {}),
       ...(modelId !== undefined ? { modelId } : {}),
       ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
     });
@@ -249,8 +249,8 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
       }
       patch.avatar = rawPatch.avatar;
     }
-    if (typeof rawPatch.icon === "string") patch.icon = rawPatch.icon;
     if (typeof rawPatch.tag === "string") patch.tag = rawPatch.tag;
+    if (typeof rawPatch.description === "string") patch.description = rawPatch.description;
     if (typeof rawPatch.prompt === "string") writePrompt("bot", botId, rawPatch.prompt);
     if (typeof rawPatch.workspacePath === "string") {
       // 空串 = 恢复默认目录（registry 处理）；非空则必须已存在

@@ -136,8 +136,9 @@ export type Bot = {
   name: string;
   /** 头像预设 id（内置 SVG 小角色）；缺省 = 用名称首字 */
   avatar?: string;
-  icon?: string;
   tag?: string;
+  /** 一句话职责描述（进系统提示词 bots 段） */
+  description?: string;
   isPrimary: boolean;
   workspacePath: string;
   modelId?: string;
@@ -765,10 +766,11 @@ export const rpc = {
     name: string;
     /** 头像预设 id（见 components/avatars.tsx） */
     avatar?: string;
-    icon?: string;
     /** Bot 提示词（落 `bots/<id>/AGENT.md`），不是 bot.json 字段 */
     prompt?: string;
     tag?: string;
+    /** 一句话职责描述 */
+    description?: string;
     modelId?: string;
     /** 缺省时后端用用户主目录 */
     workspacePath?: string;
@@ -779,7 +781,7 @@ export const rpc = {
     patch: Partial<
       Pick<
         Bot,
-        "name" | "avatar" | "icon" | "tag" | "workspacePath" | "modelId" | "thinkingLevel"
+        "name" | "avatar" | "tag" | "description" | "workspacePath" | "modelId" | "thinkingLevel"
       >
     > & {
       /** Bot 提示词：服务端写进 `bots/<id>/AGENT.md` */

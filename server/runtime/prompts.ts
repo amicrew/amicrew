@@ -1,8 +1,9 @@
 /**
  * 系统提示词拼装。
  *
- * pi 原生 system prompt 之外，amicrew 拼四段：
+ * pi 原生 system prompt 之外，amicrew 拼五段：
  *   - `global_prompt` ← ~/.amicrew/GLOBAL.md（全局执行规则，所有 Bot 共用）
+ *   - `bots`          ← 本机其他 Bot 清单（id / 名称 / 职责描述），让模型知道能派活给谁
  *   - `bot_prompt`    ← 「你是「名字」…工作目录」+ ~/.amicrew/bots/<botId>/AGENT.md（Bot 级规则）
  *   - `user_profile`  ← ~/.amicrew/USER.md（用户画像，所有 Bot 共用）
  *   - `memory`        ← ~/.amicrew/bots/<botId>/MEMORY.md（长期记忆，两区 + 预算）
@@ -34,6 +35,7 @@ import { paths } from "../paths.ts";
 import { loadMemoryForPrompt } from "../memory/store.ts";
 
 export const SECTION_GLOBAL_PROMPT = "global_prompt";
+export const SECTION_BOTS = "bots";
 export const SECTION_BOT_PROMPT = "bot_prompt";
 export const SECTION_USER_PROFILE = "user_profile";
 export const SECTION_MEMORY = "memory";
@@ -137,25 +139,48 @@ export function buildBotPrompt(
  *
  * 只包含有内容的 section —— 空 section 不会浪费 token，也会污染 prompt cache。
  *
- * 顺序固定：global_prompt → bot_prompt → user_profile → memory。
+ * 顺序固定：global_prompt → bots → bot_prompt → user_profile → memory。
  * 全局在前、Bot 级在中间、用户画像次之、记忆在末位：越稳定越靠前，缓存命中越好
  * （MEMORY.md 一天变一次，最长前缀缓存只破在末尾）。
  */
 export function buildPromptPlan(
   bot: Pick<Bot, "id" | "name" | "workspacePath">,
+  opts?: { bots?: Bot[] },
 ): PromptPlan {
   const global = loadGlobalPrompt();
+  const bots = buildBotsSection(bot.id, opts?.bots);
   const botPrompt = buildBotPrompt(bot);
   const profile = loadUserProfile();
   const memory = buildMemorySection(bot.id);
 
   const sections: Record<string, string> = {};
   if (global) sections[SECTION_GLOBAL_PROMPT] = global;
+  if (bots) sections[SECTION_BOTS] = bots;
   sections[SECTION_BOT_PROMPT] = botPrompt;
   if (profile) sections[SECTION_USER_PROFILE] = profile;
   if (memory) sections[SECTION_MEMORY] = memory;
 
   return { sections };
+}
+
+/**
+ * bots 段 = 本机其他 Bot 的清单（排除自己）。
+ *
+ * 没有别的 Bot 就不产生该段 —— 只有主 Bot 的单机安装不白占 token。
+ * 每行 `- id 名称（标签）：职责`，职责优先用 description，为空回退 tag。
+ */
+function buildBotsSection(selfId: string, bots?: Bot[]): string | undefined {
+  const others = (bots ?? []).filter((b) => b.id !== selfId);
+  if (others.length === 0) return undefined;
+  const lines = others.map((b) => {
+    const tag = b.tag?.trim();
+    const desc = b.description?.trim() || tag;
+    return `- ${b.id} ${b.name}${tag ? `（${tag}）` : ""}${desc ? `：${desc}` : ""}`;
+  });
+  return [
+    "以下是本机其他 Bot，需要时可用 amicrew_bot（action=prompt）把任务派给它们：",
+    ...lines,
+  ].join("\n");
 }
 
 /**

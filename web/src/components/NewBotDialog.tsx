@@ -1,7 +1,7 @@
 /**
  * 新建 Bot 弹窗 —— 迁移自原型 `#newBot` 弹窗。
  *
- * 只填基本信息（名称 / 头像 / 提示词 / 工作目录）；
+ * 只填基本信息（名称 / 头像 / 描述 / 工作目录）；
  * **模型与思考强度不在表单里** —— 创建时不下发这两个字段，
  * 后端按「未覆盖 → 继承全局」处理（bot.json 里不写 model_id / thinking_level）。
  * 需要单独指定时，创建后在「Bot 配置 › 基础」里改。
@@ -19,7 +19,7 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   // 默认「名称首字」（空串 = 不传 avatar，后端不写这个字段）；想用小角色自己点
   const [avatar, setAvatar] = useState("");
-  const [prompt, setPrompt] = useState("");
+  const [description, setDescription] = useState("");
   const [workspacePath, setWorkspacePath] = useState("");
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -49,7 +49,7 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
       const { bot } = await rpc.botCreate({
         name: name.trim(),
         ...(avatar ? { avatar } : {}),
-        ...(prompt.trim() ? { prompt: prompt.trim() } : {}),
+        ...(description.trim() ? { description: description.trim() } : {}),
         ...(workspacePath.trim() ? { workspacePath: workspacePath.trim() } : {}),
       });
       toast(`已创建 ${bot.name}`);
@@ -102,12 +102,13 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
           </div>
 
           <div className={s.frow}>
-            <label>提示词</label>
+            <label>描述</label>
             <div className={s.fldWrap}>
-              <textarea
-                value={prompt}
-                placeholder="你是经验丰富的前端开发工程师。"
-                onChange={(e) => setPrompt(e.target.value)}
+              <input
+                type="text"
+                value={description}
+                placeholder="每天搜罗有意思的瓜，跟用户唠嗑"
+                onChange={(e) => setDescription(e.target.value)}
               />
             </div>
           </div>
@@ -131,7 +132,7 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
           </div>
 
           <div className={s.note}>
-            模型与思考强度默认使用全局配置（可在「Bot 配置 › 基础」里单独调整）。
+            详细提示词（角色设定）创建后在「Bot 配置 › 提示词」里写；模型与思考强度默认使用全局配置（可在「Bot 配置 › 基础」里单独调整）。
           </div>
         </div>
 

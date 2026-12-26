@@ -185,6 +185,8 @@ export type BotRuntimeOptions = {
   websearch?: WebsearchService;
   /** 分身服务（提供 `amicrew_avatar` 工具）。不传则不注册；传了每个 Bot 都注册。 */
   avatar?: AvatarService;
+  /** 列出全部 Bot（供系统提示词 bots 段用）；不传则没有 bots 段。 */
+  listBots?: () => Bot[];
 };
 
 /**
@@ -387,7 +389,8 @@ export class BotRuntime {
         createAmiCrewExtension({
           botId: bot.id,
           // 每次回合重新读配置：GLOBAL.md / AGENT.md / USER.md 改了立即生效
-          getPrompt: () => buildPromptPlan(holder.bot),
+          getPrompt: () =>
+            buildPromptPlan(holder.bot, opts.listBots ? { bots: opts.listBots() } : undefined),
           // bash 闸门的自治/交互判定：读本回合来源（每回合在 #runTurn 里写）
           getSource: () => turnCtx.source,
           onApi: (api) => {

@@ -329,6 +329,7 @@ function BotBasePage({
   const { state, toast, refreshBots, selectBot } = useApp();
   const [name, setName] = useState(bot.name);
   const [tag, setTag] = useState(bot.tag ?? "");
+  const [description, setDescription] = useState(bot.description ?? "");
   const [avatar, setAvatar] = useState(bot.avatar ?? "");
   const [workspacePath, setWorkspacePath] = useState(bot.workspacePath);
   const [picking, setPicking] = useState(false);
@@ -347,6 +348,7 @@ function BotBasePage({
           name: name.trim() || bot.name,
           // 空串 = 清掉标签（侧栏不再渲染）
           tag: tag.trim(),
+          description: description.trim(),
           // 空串 = 清掉头像（服务端删字段，界面回到名称首字）
           avatar,
           // 空串 = 恢复默认工作目录（服务端按 botId 算），所以这里总是下发
@@ -422,6 +424,18 @@ function BotBasePage({
                 onChange={(e) => setTag(e.target.value)}
               />
               <div className={s.hint}>显示在侧栏 Bot 名称后的小标签，留空则不显示。</div>
+            </div>
+          </div>
+          <div className={s.frow}>
+            <label>描述</label>
+            <div className={s.fld}>
+              <input
+                type="text"
+                value={description}
+                placeholder="如「每天搜罗有意思的瓜，跟用户唠嗑」"
+                onChange={(e) => setDescription(e.target.value)}
+              />
+              <div className={s.hint}>一句话说明它能干什么，会出现在其他 Bot 的系统提示词里。</div>
             </div>
           </div>
           <div className={s.frow}>

@@ -147,7 +147,7 @@ export class BotDispatchService {
       id: botId,
       name,
       workspacePath: target,
-      ...(input.icon !== undefined ? { icon: input.icon } : {}),
+      ...(input.description !== undefined ? { description: input.description } : {}),
       ...(input.tag !== undefined ? { tag: input.tag } : {}),
       ...(input.modelId !== undefined ? { modelId: input.modelId } : {}),
       ...(input.thinkingLevel !== undefined
@@ -171,7 +171,7 @@ export class BotDispatchService {
     botId: string,
     patch: {
       name?: string;
-      icon?: string;
+      description?: string;
       /** Bot 提示词：写进 `bots/<id>/AGENT.md`（不是 bot.json 字段）。 */
       botPrompt?: string;
       tag?: string;
@@ -187,7 +187,7 @@ export class BotDispatchService {
       if (!name) throw new ProtocolError("INVALID_ARGUMENT", "Bot 名称不能为空", { botId });
       next.name = name;
     }
-    if (patch.icon !== undefined) next.icon = patch.icon;
+    if (patch.description !== undefined) next.description = patch.description;
     if (patch.tag !== undefined) next.tag = patch.tag;
     if (patch.workspacePath !== undefined) next.workspacePath = patch.workspacePath;
     if (patch.modelId !== undefined) next.modelId = patch.modelId;
@@ -226,7 +226,7 @@ export class BotDispatchService {
     return {
       id: bot.id,
       name: bot.name,
-      icon: bot.icon,
+      description: bot.description,
       tag: bot.tag,
       isPrimary: bot.isPrimary,
       status: bot.status,

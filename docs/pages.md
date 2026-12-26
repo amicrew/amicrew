@@ -7,7 +7,7 @@ Web 端是单页应用，三栏布局，入口 `web/src/App.tsx`。
 | 区域 | 组件 | 有什么 |
 |---|---|---|
 | 顶栏 | `TopBar.tsx` | 品牌（A 字标 + AmiCrew）、连接状态灯。没有头像 —— 本地服务、无登录 |
-| 左栏 | `Sidebar.tsx` | Bot 列表 + 顶部四个入口（新建 Bot / 配置 / 用量 / 派发） |
+| 左栏 | `Sidebar.tsx` | Bot 列表 + 顶部四个入口（新建 Bot / 配置 / 用量 / 派发）。新建弹窗填名称 / 头像 / 描述 / 工作目录（详细提示词创建后在「Bot 配置 › 提示词」写） |
 | 中栏 | `ChatHeader.tsx` → `ConfigBar.tsx` → 消息区 → `Composer.tsx` | 见下 |
 | 右栏 | `RightPanel.tsx` | 工作目录文件树，点中栏与右栏之间分隔条可收起/展开 |
 
@@ -44,7 +44,7 @@ Bot 页：基础 / 提示词 / 记忆 / 技能 / MCP / 渠道 / 任务 / 定时�
 |---|---|---|
 | 技能 | `SkillsPage.tsx` | 「已安装 / 市场」两标签；市场（`SkillMarketView.tsx`）搜索、分类、安装 / 更新 / 卸载。全局页只列**全局**技能（开关 / 新建 / 编辑 / 删除；各 Bot 专属技能去 Bot 页看）；Bot 页分**继承自全局**（只有开关，写 `skills.json` 的 `disabled[botId]`）与**本 Bot 专属**（可改可删，写 `bots/<id>/skills/`） |
 | MCP | `McpPage.tsx` | 两页共用同一行组件与编辑表单。全局页只列**全局** `mcp.json` 条目 + 启停 + 增删改 +「市场」标签（Bot 专属去 Bot 页）。Bot 页分**继承自全局**（开关 = 写该 Bot 的 `mcpIds`，行内不可编辑）与**本 Bot 专属**（写 `bots/<id>/mcp.json`） |
-| 基础 | `ConfigOverlay.tsx` | **ID**（只读，显示在名称上方）/ 名称 / 图标 / 模型 / 思考级别 / 工作目录（可手打，也可点「浏览…」用目录选择器选）/ 删除 Bot。**没有身份字段** —— 角色与规则写在「提示词」页 |
+| 基础 | `ConfigOverlay.tsx` | **ID**（只读，显示在名称上方）/ 名称 / 头像 / 标签 / 描述（一句话职责，进别的 Bot 的 bots 段）/ 模型 / 思考级别 / 工作目录（可手打，也可点「浏览…」用目录选择器选）/ 删除 Bot。**没有身份字段** —— 角色与规则写在「提示词」页 |
 | 渠道 | `ConfigOverlay.tsx` | 多平台渠道：平台选择、凭证（按后端下发的字段规格渲染）、白名单、启停、「测试连接」、接入步骤 |
 | 定时任务 | `CronPanel.tsx` | 左侧任务列表（磁贴新建、行内启停 / 编辑 / 删除），右侧详情：提示词（限高 500px 内部滚动）、`target` 说明、执行记录表（每页 5 条）。输出摘要列露 3 行，超长给「查看全文」弹窗 |
 | 任务 | `TasksPage.tsx` | 列表（ID · 描述 · 原因 · 来源 · 状态 · 提出 · 完成 · 操作）+ 顶部状态条（可用几条 / runner 启停 / 上次退避原因）。`proposed` 可同意 / 拒绝，`failed` 可重试，`running` 显示心跳相对时间。描述 100 字截断（悬停看全文）；新建弹窗填描述 / 原因 / 优先级 |
@@ -59,7 +59,7 @@ Bot 页：基础 / 提示词 / 记忆 / 技能 / MCP / 渠道 / 任务 / 定时�
 
 页面上只有一个正文框，没有「追加 / 替换」开关（历史上 `settings.json` 的 `globalPromptMode` 已删，文件里留着也不再读）。实际口径：
 
-- amicrew 自己的四段（`global_prompt` / `bot_prompt` / `user_profile` / `memory`）合进 pi 的 sections，pi 的段顺序不动；
+- amicrew 自己的五段（`global_prompt` / `bots` / `bot_prompt` / `user_profile` / `memory`）合进 pi 的 sections，pi 的段顺序不动；
 - pi 原生只留 `tools` / `rules` / `skills`（工具清单、行为规则、技能索引 —— 模型会用工具、会把技能调起来的前提）；
 - `preamble` 换成 amicrew 自己的开场白 `AMICREW_PREAMBLE`，`docs`（pi 文档索引）与 `cwd`（工作目录，`bot_prompt` 里已写）摘掉。
 

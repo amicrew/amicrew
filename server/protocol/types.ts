@@ -24,11 +24,11 @@ export type Bot = {
    * 头像预设 id（内置 SVG 小角色，见 `bots/avatars.ts` 的白名单）。
    *
    * 缺省 / 空串 = 没有头像，界面用**名称首字**兜底。
-   * `icon`（emoji）保留在协议里只为读得动老配置 —— 界面不再用它代表头像。
    */
   avatar?: string;
-  icon?: string;
   tag?: string;
+  /** 一句话职责描述，拼进系统提示词的 bots 段；留空则回退用 tag。 */
+  description?: string;
   isPrimary: boolean;
   workspacePath: string;
   modelId?: string;

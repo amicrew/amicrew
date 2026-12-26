@@ -143,7 +143,5 @@ test("主 Bot 首次创建就带默认头像", async () => {
     const primary = bots.ensurePrimary("/tmp/ws");
     assert.equal(primary.id, PRIMARY_BOT_ID);
     assert.equal(primary.avatar, DEFAULT_AVATAR_ID);
-    // 不再写 emoji 图标 —— 界面一律忽略 icon
-    assert.equal(primary.icon, undefined);
   });
 });

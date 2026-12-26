@@ -27,8 +27,9 @@ type BotFile = {
   name: string;
   /** 头像预设 id（见 bots/avatars.ts）；缺省 = 用名称首字 */
   avatar?: string;
-  icon?: string;
   tag?: string;
+  /** 一句话职责描述（与 tag 一样不转 snake_case） */
+  description?: string;
   is_primary: boolean;
   workspace_path: string;
   model_id?: string;
@@ -83,8 +84,8 @@ function toFile(
   };
   if (bot.sessionId !== undefined) base.session_id = bot.sessionId;
   if (bot.avatar !== undefined) base.avatar = bot.avatar;
-  if (bot.icon !== undefined) base.icon = bot.icon;
   if (bot.tag !== undefined) base.tag = bot.tag;
+  if (bot.description !== undefined) base.description = bot.description;
   if (bot.modelId !== undefined) base.model_id = bot.modelId;
   if (bot.thinkingLevel !== undefined) base.thinking_level = bot.thinkingLevel;
   if (bot.channels !== undefined) base.channels = bot.channels;
@@ -110,8 +111,8 @@ function fromFile(f: BotFile): Bot {
   };
   if (f.session_id !== undefined) bot.sessionId = f.session_id;
   if (f.avatar !== undefined) bot.avatar = f.avatar;
-  if (f.icon !== undefined) bot.icon = f.icon;
   if (f.tag !== undefined) bot.tag = f.tag;
+  if (f.description !== undefined) bot.description = f.description;
   if (f.model_id !== undefined) bot.modelId = f.model_id;
   if (f.thinking_level !== undefined) bot.thinkingLevel = f.thinking_level;
   if (f.channels !== undefined) bot.channels = f.channels;
@@ -127,8 +128,8 @@ export type BotPatch = Partial<
     Bot,
     | "name"
     | "avatar"
-    | "icon"
     | "tag"
+    | "description"
     | "workspacePath"
     | "modelId"
     | "thinkingLevel"
@@ -197,8 +198,8 @@ export class BotRegistry {
      */
     workspacePath?: string;
     avatar?: string;
-    icon?: string;
     tag?: string;
+    description?: string;
     modelId?: string;
     thinkingLevel?: ThinkingLevel;
     id?: string;
@@ -219,15 +220,14 @@ export class BotRegistry {
       status: "idle",
     };
     if (input.avatar !== undefined) bot.avatar = input.avatar;
-    if (input.icon !== undefined) bot.icon = input.icon;
     if (input.tag !== undefined) bot.tag = input.tag;
+    if (input.description !== undefined) bot.description = input.description;
     if (input.modelId !== undefined) bot.modelId = input.modelId;
     if (input.thinkingLevel !== undefined) bot.thinkingLevel = input.thinkingLevel;
 
     ensureDir(paths.botDir(botId));
     ensureDir(paths.sessionsDir(botId));
     ensureDir(paths.botSkillsDir(botId));
-    ensureDir(paths.blobsDir(botId));
     // 默认工作目录建出来（会话与工具的 cwd）；显式指定的目录由调用方负责
     if (!input.workspacePath?.trim()) ensureDir(workspacePath);
     writeJsonFile(paths.botConfigFile(botId), toFile(bot));
@@ -249,8 +249,8 @@ export class BotRegistry {
       if (patch.avatar === "") delete next.avatar;
       else next.avatar = patch.avatar;
     }
-    if (patch.icon !== undefined) next.icon = patch.icon;
     if (patch.tag !== undefined) next.tag = patch.tag;
+    if (patch.description !== undefined) next.description = patch.description;
     if (patch.workspacePath !== undefined) next.workspacePath = patch.workspacePath;
     // 空串 = 回到默认工作目录（界面上清空输入框即恢复默认）
     if (next.workspacePath === "") {

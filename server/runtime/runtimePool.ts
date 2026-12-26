@@ -355,6 +355,8 @@ export class RuntimePool {
       sessionDir: opts.sessionDir,
       ...(opts.ephemeral ? { ephemeral: true } : {}),
       bus: this.#bus,
+      // 系统提示词的 bots 段：实时读全部 Bot（新建 / 改名 / 改描述下一回合生效）
+      listBots: () => this.#bots.list(),
       // 无条件传闭包 —— 后置设置的格式化器才能对已缓存的运行时生效。
       formatSourceLabel: (botId: string, source: MessageSource) =>
         this.#formatSourceLabel?.(botId, source),

@@ -38,7 +38,7 @@ export type RuntimeStateView = {
 /** 创建 Bot 的入参（工具入口）。 */
 export type CreateBotInput = {
   name: string;
-  icon?: string;
+  description?: string;
   /** Bot 提示词：写进 `bots/<id>/AGENT.md`（不是 bot.json 字段）。 */
   botPrompt?: string;
   tag?: string;

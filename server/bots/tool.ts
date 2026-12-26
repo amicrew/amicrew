@@ -103,7 +103,11 @@ function buildParams(allowManage: boolean) {
       action,
       botId,
       name: { type: "string", description: "bot 名称（create 必填），如「小明 · 构建巡检」" },
-      icon: { type: "string", description: "bot 图标（create 可选），如「🔧」" },
+      description: {
+        type: "string",
+        description:
+          "bot 的一句话职责描述（create/update 可选），用于拼进其他 Bot 的系统提示词清单",
+      },
       botPrompt: {
         type: "string",
         description:
@@ -235,7 +239,7 @@ function handleList(opts: BotToolOptions): unknown {
     bots: bots.map((b) => ({
       id: b.id,
       name: b.name,
-      icon: b.icon,
+      description: b.description,
       tag: b.tag,
       isPrimary: b.isPrimary,
       status: b.status,
@@ -255,7 +259,7 @@ function handleGet(opts: BotToolOptions, args: Record<string, unknown>): unknown
     bot: {
       id: bot.id,
       name: bot.name,
-      icon: bot.icon,
+      description: bot.description,
       tag: bot.tag,
       isPrimary: bot.isPrimary,
       workspacePath: bot.workspacePath,
@@ -275,7 +279,7 @@ function handleCreate(opts: BotToolOptions, args: Record<string, unknown>): unkn
   if (!name) throw new Error("缺少参数 name");
   const bot = opts.service.createBot({
     name,
-    ...(readString(args.icon) ? { icon: readString(args.icon)! } : {}),
+    ...(readString(args.description) ? { description: readString(args.description)! } : {}),
     ...(readString(args.botPrompt) ? { botPrompt: readString(args.botPrompt)! } : {}),
     ...(readString(args.tag) ? { tag: readString(args.tag)! } : {}),
     ...(readString(args.workspacePath) ? { workspacePath: readString(args.workspacePath)! } : {}),
@@ -287,7 +291,7 @@ function handleCreate(opts: BotToolOptions, args: Record<string, unknown>): unkn
     bot: {
       id: bot.id,
       name: bot.name,
-      icon: bot.icon,
+      description: bot.description,
       workspacePath: bot.workspacePath,
       modelId: bot.modelId,
       thinkingLevel: bot.thinkingLevel,
@@ -302,7 +306,7 @@ function handleUpdate(opts: BotToolOptions, args: Record<string, unknown>): unkn
   const patch: Record<string, string> = {};
   for (const key of [
     "name",
-    "icon",
+    "description",
     "botPrompt",
     "tag",
     "workspacePath",

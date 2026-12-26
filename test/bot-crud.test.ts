@@ -31,7 +31,8 @@ test("创建时建立配套目录", async () => {
     const bot = bots.create({ name: "Tester", workspacePath: "/tmp/ws" });
     assert.ok(fs.existsSync(paths.sessionsDir(bot.id)));
     assert.ok(fs.existsSync(paths.botSkillsDir(bot.id)));
-    assert.ok(fs.existsSync(paths.blobsDir(bot.id)));
+    // blobs 不再在创建时建 —— 首次上传附件时由 writeFileAtomic 按需建
+    assert.equal(fs.existsSync(paths.blobsDir(bot.id)), false);
   });
 });
 
@@ -50,12 +51,12 @@ test("bot.json 含项目约定的软删除字段", async () => {
 test("update 是 patch 语义，未传的字段不变", async () => {
   await withTempHome(async () => {
     const bots = new BotRegistry();
-    const bot = bots.create({ name: "Tester", workspacePath: "/tmp/ws", icon: "🧪" });
+    const bot = bots.create({ name: "Tester", workspacePath: "/tmp/ws", description: "测试用" });
     const createdAt = JSON.parse(fs.readFileSync(paths.botConfigFile(bot.id), "utf8")).created_at;
     const updated = bots.update(bot.id, { name: "Renamed" });
 
     assert.equal(updated.name, "Renamed");
-    assert.equal(updated.icon, "🧪");
+    assert.equal(updated.description, "测试用");
     assert.equal(updated.workspacePath, "/tmp/ws");
     // patch 不得改创建时间
     const raw = JSON.parse(fs.readFileSync(paths.botConfigFile(bot.id), "utf8"));

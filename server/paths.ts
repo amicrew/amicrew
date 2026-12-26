@@ -337,7 +337,7 @@ export const paths = {
     const idx = stem.indexOf("_");
     return idx >= 0 ? stem.slice(idx + 1) : stem;
   },
-  /** 大体积工具结果 */
+  /** 附件索引目录（`_index.json`），按需创建（首次写索引时由 writeFileAtomic 建） */
   blobsDir(botId: string): string {
     return path.join(agentDir(), "bots", botId, "blobs");
   },
