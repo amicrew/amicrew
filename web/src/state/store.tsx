@@ -213,12 +213,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       );
       for (const { id, avatars } of lists) {
         for (const a of avatars) {
-          if (a.status !== "running" && a.status !== "queued") continue;
+          if (a.status !== "running" && a.status !== "queued" && !a.pendingDelivery) continue;
           push(id, {
             kind: "avatar",
             id: a.id,
             label: a.title ?? a.id,
             startedAt: a.startedAt,
+            ...(a.pendingDelivery ? { done: true } : {}),
           });
         }
       }
@@ -513,26 +514,47 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       // 分身 —— 维护侧栏的「分身」标签
       case "avatar.started":
-      case "avatar.completed": {
+      case "avatar.completed":
+      case "avatar.delivered": {
         const avatar = data.avatar as
-          | { id?: string; botId?: string; title?: string; startedAt?: number }
+          | {
+              id?: string;
+              botId?: string;
+              title?: string;
+              startedAt?: number;
+              pendingDelivery?: boolean;
+            }
           | undefined;
         const avatarBotId = avatar?.botId ?? botId;
         if (avatar?.id && avatarBotId) {
-          dispatch(
-            e.topic === "avatar.started"
-              ? {
-                  type: "async/added",
-                  botId: avatarBotId,
-                  tag: {
-                    kind: "avatar",
-                    id: avatar.id,
-                    label: avatar.title ?? avatar.id,
-                    startedAt: avatar.startedAt ?? Date.now(),
-                  },
-                }
-              : { type: "async/removed", botId: avatarBotId, kind: "avatar", id: avatar.id },
-          );
+          if (e.topic === "avatar.started") {
+            dispatch({
+              type: "async/added",
+              botId: avatarBotId,
+              tag: {
+                kind: "avatar",
+                id: avatar.id,
+                label: avatar.title ?? avatar.id,
+                startedAt: avatar.startedAt ?? Date.now(),
+              },
+            });
+          } else if (e.topic === "avatar.completed" && avatar.pendingDelivery) {
+            // 跑完了但主会话还在忙 —— 不撤，改成绿勾（原地替换）
+            dispatch({
+              type: "async/added",
+              botId: avatarBotId,
+              tag: {
+                kind: "avatar",
+                id: avatar.id,
+                label: avatar.title ?? avatar.id,
+                startedAt: avatar.startedAt ?? Date.now(),
+                done: true,
+              },
+            });
+          } else {
+            // 结果已经投进主会话（或根本不需挂）—— 标签撤掉
+            dispatch({ type: "async/removed", botId: avatarBotId, kind: "avatar", id: avatar.id });
+          }
         }
         return;
       }

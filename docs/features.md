@@ -152,8 +152,8 @@ pi 原生提示词只留 tools / rules / skills：`preamble` 换成 amicrew 开�
 
 ## 分身（avatar）
 
-另一条并发执行线：提示词/技能/工作目录同源，上下文独立；跑完留言贴回主会话（不开回合，算未读，带 token 开销）；`/avatar` 的 prompt 记右侧（不进上下文）。
-入口 `/avatar` 或 `amicrew_avatar`；深度 1；并发 ≤ 4；重启遗留 running 标 failed；用于耗时或并行子任务；分身无 `amicrew_bot` / `amicrew_selfupdate`。
+另一条并发执行线：提示词/技能/工作目录同源，上下文独立；跑完留言贴回主会话（不开回合，算未读，带 token 开销）；主会话在跑时挂起（侧栏绿勾），空闲后补投；`/avatar` 的 prompt 记右侧。
+入口 `/avatar` 或 `amicrew_avatar`；深度 1；并发 ≤ 4；重启遗留 running 标 failed；分身无 `amicrew_bot` / `amicrew_selfupdate`。
 
 ## 自更新
 

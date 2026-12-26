@@ -18,6 +18,7 @@ export const TOPICS = [
   // 分身（同一 Bot 的另一条并发执行线）
   "avatar.started",
   "avatar.completed",
+  "avatar.delivered",
   // 消息与回合
   "message.created",
   "message.updated",
@@ -83,6 +84,7 @@ export const ACTIVE_TOPICS_V1: ReadonlySet<Topic> = new Set<Topic>([
   "bot.dispatch.completed",
   "avatar.started",
   "avatar.completed",
+  "avatar.delivered",
   "message.created",
   "message.updated",
   "turn.created",

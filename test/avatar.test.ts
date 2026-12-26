@@ -85,6 +85,8 @@ type Harness = {
   channelSent: string[];
   botId: string;
   events: string[];
+  /** 主会话是否正忙（测 pendingDelivery 用）。 */
+  mainBusy: boolean;
 };
 
 function setup(h: Harness): Harness {
@@ -100,6 +102,7 @@ function setup(h: Harness): Harness {
   h.notes = [];
   h.prompts = [];
   h.channelSent = [];
+  h.mainBusy = false;
   h.service = new AvatarService({
     bots: h.bots,
     bus: h.bus,
@@ -118,6 +121,7 @@ function setup(h: Harness): Harness {
       h.channelSent.push(`${botId}:${text}`);
       return {};
     },
+    isMainBusy: () => h.mainBusy,
   });
   h.botId = h.bots.ensurePrimary(os.homedir()).id;
   return h;
@@ -166,6 +170,7 @@ test("回合结束：收敛终态 + avatar.completed + 结果作为留言贴回�
     const avatar = await h.service.spawn(h.botId, { task: "做点事", title: "调研" });
     const turnId = h.submitter.detachedCalls.length ? `turn_1` : "";
     h.service.onTurnFinished(makeTurn({ id: turnId, botId: h.botId }));
+    await new Promise((r) => setTimeout(r, 0));
 
     const record = h.store.get(h.botId, avatar.id)!;
     assert.equal(record.status, "completed");
@@ -398,4 +403,69 @@ test("RPC avatar.list：正常返回记录", () =>
     assert.ok(res.avatars[0]!.id.startsWith("av_"));
     // 文件落在 avatars.jsonl
     assert.ok(paths.avatarsFile(h.botId).length > 0);
+  }));
+
+test("主会话忙：结果先挂起（pendingDelivery），空闲后 flush 补投", () =>
+  withTempHome(async () => {
+    const h = setup({} as Harness);
+    const avatar = await h.service.spawn(h.botId, { task: "做点事", title: "调研" });
+    // 主会话正忙
+    h.mainBusy = true;
+    h.service.onTurnFinished(makeTurn({ id: "turn_1", botId: h.botId }));
+
+    // 挂起：记录标了 pendingDelivery，但还没投进主会话
+    const record = h.store.get(h.botId, avatar.id)!;
+    assert.equal(record.status, "completed");
+    assert.equal(record.pendingDelivery, true);
+    assert.equal(h.notes.length, 0);
+
+    // 主会话空了 → 补投
+    h.mainBusy = false;
+    h.service.flushPendingDelivery(h.botId);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(h.notes.length, 1);
+    assert.equal(h.notes[0]!.text, "调研完了，结论是 xxx");
+    assert.equal(h.store.get(h.botId, avatar.id)!.pendingDelivery, false);
+  }));
+
+test("flush 幂等：重复调不会重复投递", () =>
+  withTempHome(async () => {
+    const h = setup({} as Harness);
+    await h.service.spawn(h.botId, { task: "做点事" });
+    h.mainBusy = true;
+    h.service.onTurnFinished(makeTurn({ id: "turn_1", botId: h.botId }));
+    h.mainBusy = false;
+    h.service.flushPendingDelivery(h.botId);
+    h.service.flushPendingDelivery(h.botId);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(h.notes.length, 1);
+  }));
+
+test("启动兜底：遗留 pendingDelivery 的分身直接补投", () =>
+  withTempHome(async () => {
+    const h = setup({} as Harness);
+    const avatar = await h.service.spawn(h.botId, { task: "做点事", title: "调研" });
+    h.mainBusy = true;
+    h.service.onTurnFinished(makeTurn({ id: "turn_1", botId: h.botId }));
+    assert.equal(h.notes.length, 0);
+
+    // 重启（新进程内存里没有 #pendingDelivery 了，只能靠盘里的 pending_delivery 恢复）
+    const h2 = setup({} as Harness);
+    // 复用手上的 store（同一个临时 home）
+    h2.store = h.store;
+    h2.service = new AvatarService({
+      bots: h2.bots,
+      bus: h2.bus,
+      scheduler: h2.submitter,
+      store: h.store,
+      notes: async (botId, input) => {
+        h2.notes.push({ botId, ...input });
+        return { botId, messageId: `msg_note_${h2.notes.length}` };
+      },
+    });
+    h2.service.sweepOnBoot();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(h2.notes.length, 1);
+    assert.equal(h2.notes[0]!.text, "调研完了，结论是 xxx");
+    assert.equal(h.store.get(h.botId, avatar.id)!.pendingDelivery, false);
   }));

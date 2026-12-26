@@ -46,7 +46,7 @@
 
 - Bot：`bot.created` / `bot.updated` / `bot.deleted` / `bot.status`
 - 派发：`bot.dispatch.started` / `bot.dispatch.completed`
-- 分身：`avatar.started` / `avatar.completed`（data 带 `avatar: AvatarTask`）
+- 分身：`avatar.started` / `avatar.completed` / `avatar.delivered`（data 带 `avatar: AvatarTask`；`completed` 的 `avatar.pendingDelivery=true` 表示主会话忙、结果暂未投递；`delivered` 在结果投进主会话后发）
 - 消息与回合：`message.created`、`message.updated`（目前只用于「已撤回」）、`turn.created` / `turn.started` / `turn.output.delta` / `turn.output.snapshot` / `turn.usage` / `turn.thinking` / `turn.tool.started` / `turn.tool.updated` / `turn.tool.ended` / `turn.completed` / `turn.failed` / `turn.aborted` / `turn.delivered`
 - 排队：`queue.updated`（全量快照，前端直接替换）
 - 任务：`task.changed`

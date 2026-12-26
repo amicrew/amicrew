@@ -90,6 +90,10 @@ export type AsyncTaskTag = {
   label?: string;
   /** 开始时间戳 —— 侧栏用来算「已运行时长」 */
   startedAt: number;
+  /**
+   * 已跑完、但结果还没投进主会话（主会话正忙）—— 转圈改成绿勾，投递后消失。
+   */
+  done?: boolean;
 };
 
 export type PendingSend = {
@@ -434,7 +438,13 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "async/added": {
       const cur = state.asyncTasks[action.botId] ?? [];
-      if (cur.some((t) => t.kind === action.tag.kind && t.id === action.tag.id)) return state;
+      const at = cur.findIndex((t) => t.kind === action.tag.kind && t.id === action.tag.id);
+      // 已有同一条 → 原地替换（「运行中 → 已完成待投递」就是靠这个翻成绿勾）
+      if (at >= 0) {
+        const next = cur.slice();
+        next[at] = action.tag;
+        return { ...state, asyncTasks: { ...state.asyncTasks, [action.botId]: next } };
+      }
       return {
         ...state,
         asyncTasks: { ...state.asyncTasks, [action.botId]: [...cur, action.tag] },

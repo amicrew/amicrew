@@ -430,10 +430,16 @@ async function serve(args: ServeArgs): Promise<void> {
     prompts: (botId, input) => runtimePool.notifyMainPrompt(botId, input),
     sendToChannel: (botId, text) => channels.sendMessage(botId, { text }),
     abortTurn: (turnId) => runtimePool.findRuntime(turnId)?.abort() ?? Promise.resolve(false),
+    // 主会话正忙（有回合在跑）→ 分身结果先挂起（pendingDelivery），等主会话空闲再补投
+    isMainBusy: (botId) => runtimePool.isBusy(botId),
     log: (level, message) => log(`[amicrew:avatar:${level}] ${message}`),
   });
   runtimePool.setAvatarService(avatarService);
   runtimePool.addOnAvatarTurnFinished((turn) => avatarService.onTurnFinished(turn));
+  // 主会话回合结束 → 让出一拍（等 busy 标记释放）后把挂着的分身结果补投进去
+  runtimePool.addOnTurnFinished((turn) => {
+    setTimeout(() => avatarService.flushPendingDelivery(turn.botId), 0);
+  });
   commandDeps.spawnAvatar = async (botId, task) => {
     // `/avatar <任务>` 不建回合 —— 把用户输入的 prompt 记进主会话（右侧气泡），
     // 跑完后结果回到左侧，消息列表里才是成对的「prompt + 结果」。

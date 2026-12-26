@@ -134,3 +134,33 @@ test("重载历史时顺手收掉已落盘的待发气泡（刷新前的成功�
   });
   assert.equal(next.pendingSends.length, 0);
 });
+
+// ── 侧栏异步任务标签：运行中 → 已完成待投递（绿勾）原地替换 ────────────
+
+test("async/added 同一条 id：原地替换（转圈 → 绿勾），不重复加一行", () => {
+  let state: AppState = reducer(initialState, {
+    type: "async/added",
+    botId: "amy",
+    tag: { kind: "avatar", id: "av_1", label: "调研", startedAt: 100 },
+  });
+  assert.equal(state.asyncTasks.amy?.length, 1);
+  assert.equal(state.asyncTasks.amy?.[0]?.done, undefined);
+
+  // 跑完但主会话忙 → 同一条 id 带 done 再来
+  state = reducer(state, {
+    type: "async/added",
+    botId: "amy",
+    tag: { kind: "avatar", id: "av_1", label: "调研", startedAt: 100, done: true },
+  });
+  assert.equal(state.asyncTasks.amy?.length, 1);
+  assert.equal(state.asyncTasks.amy?.[0]?.done, true);
+
+  // 投递完 → 撤掉
+  state = reducer(state, {
+    type: "async/removed",
+    botId: "amy",
+    kind: "avatar",
+    id: "av_1",
+  });
+  assert.equal(state.asyncTasks.amy, undefined);
+});

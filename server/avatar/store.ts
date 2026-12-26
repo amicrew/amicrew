@@ -26,6 +26,7 @@ type AvatarFile = {
   summary?: string;
   error?: string;
   usage?: AvatarTask["usage"];
+  pending_delivery?: boolean;
   started_at: number;
   ended_at?: number;
   duration_ms?: number;
@@ -54,6 +55,7 @@ function toFile(a: AvatarTask): AvatarFile {
   if (a.endedAt !== undefined) file.ended_at = a.endedAt;
   if (a.durationMs !== undefined) file.duration_ms = a.durationMs;
   if (a.usage !== undefined) file.usage = a.usage;
+  if (a.pendingDelivery !== undefined) file.pending_delivery = a.pendingDelivery;
   return file;
 }
 
@@ -76,6 +78,7 @@ function fromFile(f: AvatarFile): AvatarTask {
   if (f.ended_at !== undefined) a.endedAt = f.ended_at;
   if (f.duration_ms !== undefined) a.durationMs = f.duration_ms;
   if (f.usage !== undefined) a.usage = f.usage;
+  if (f.pending_delivery !== undefined) a.pendingDelivery = f.pending_delivery;
   return a;
 }
 

@@ -547,6 +547,8 @@ export type AvatarTask = {
   answer?: string;
   summary?: string;
   error?: string;
+  /** 跑完了但主会话还在忙、结果暂未投进主会话（侧栏显示绿勾）。 */
+  pendingDelivery?: boolean;
   startedAt: number;
   endedAt?: number;
   durationMs?: number;

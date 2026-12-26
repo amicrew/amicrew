@@ -188,6 +188,12 @@ a.fitem {
   }
 }
 
+/* 已完成待投递 —— 绿勾（转圈换成它，投递进主会话后整行消失） */
+.bot .adone {
+  flex: none;
+  color: var(--ok-solid);
+}
+
 .bot .alabel {
   flex: 1;
   min-width: 0;

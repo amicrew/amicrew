@@ -59,6 +59,13 @@ export type AvatarServiceOptions = {
   sendToChannel?: (botId: string, text: string) => Promise<unknown>;
   /** 打断某个回合（abort 用）。 */
   abortTurn?: (turnId: string) => Promise<boolean>;
+  /**
+   * 主会话是不是还在跑回合。
+   *
+   * 在跑 → 结果投不进去（主会话正忙着写上下文），先挂起来（`pendingDelivery`），
+   * 等主会话回合结束后由 `flushPendingDelivery` 补投。
+   */
+  isMainBusy?: (botId: string) => boolean;
   log?: (level: "info" | "warn" | "error", message: string) => void;
 };
 
@@ -78,12 +85,15 @@ export class AvatarService {
   #prompts: AvatarPromptNotifier | undefined;
   #sendToChannel: ((botId: string, text: string) => Promise<unknown>) | undefined;
   #abortTurn: ((turnId: string) => Promise<boolean>) | undefined;
+  #isMainBusy: ((botId: string) => boolean) | undefined;
   #log: (level: "info" | "warn" | "error", message: string) => void;
 
   /** turnId → 正在跑的分身。 */
   #active = new Map<string, ActiveAvatar>();
   /** 已提交但还没拿到 turnId（防 submit 与回合结束的竞态）。 */
   #pending: ActiveAvatar[] = [];
+  /** botId → 跑完了但主会话还在忙、结果暂时投不进去的分身（按完成顺序）。 */
+  #pendingDelivery = new Map<string, AvatarTask[]>();
 
   constructor(opts: AvatarServiceOptions) {
     this.#bots = opts.bots;
@@ -95,6 +105,7 @@ export class AvatarService {
     this.#prompts = opts.prompts;
     this.#sendToChannel = opts.sendToChannel;
     this.#abortTurn = opts.abortTurn;
+    this.#isMainBusy = opts.isMainBusy;
     this.#log = opts.log ?? (() => {});
   }
 
@@ -249,9 +260,35 @@ export class AvatarService {
     if (failed) next.error = turn.error?.message ?? "回合失败";
     else if (aborted) next.error = "已中止";
 
+    // 主会话还在跑回合 → 结果暂时投不进去：标上 pendingDelivery 挂起，
+    // 等主会话回合结束（`flushPendingDelivery`）再补投。
+    const busy = this.#isMainBusy?.(active.botId) ?? false;
+    if (busy) next.pendingDelivery = true;
     this.#store.append(active.botId, next);
     this.#bus.emit("avatar.completed", { avatar: next }, { botId: active.botId, turnId: turn.id });
-    this.#deliverResult(next);
+    if (busy) {
+      const list = this.#pendingDelivery.get(active.botId) ?? [];
+      list.push(next);
+      this.#pendingDelivery.set(active.botId, list);
+      return;
+    }
+    void this.#deliverResult(next);
+  }
+
+  /**
+   * 主会话空闲了 —— 把挂着的结果投进去。
+   *
+   * 由主会话回合结束回调驱动（让出一拍再调，等 busy 标记释放）。
+   */
+  flushPendingDelivery(botId: string): void {
+    const list = this.#pendingDelivery.get(botId);
+    if (!list || list.length === 0) return;
+    this.#pendingDelivery.delete(botId);
+    for (const avatar of list) {
+      const next: AvatarTask = { ...avatar, pendingDelivery: false, modifiedAt: now() };
+      this.#store.append(botId, next);
+      void this.#deliverResult(next);
+    }
   }
 
   /** 打断一个分身（当前回合）。 */
@@ -298,6 +335,20 @@ export class AvatarService {
       }
       this.#log("info", `分身启动兜底：${bot.id} 有 ${stale.length} 条被打断`);
     }
+    // 上次进程留下「跑完了、但结果还没投进主会话」的分身 → 此刻主会话是空闲的，直接补投。
+    for (const bot of this.#bots.list()) {
+      let pending: AvatarTask[];
+      try {
+        pending = this.#store.list(bot.id, { limit: 200 }).filter((a) => a.pendingDelivery === true);
+      } catch {
+        continue;
+      }
+      for (const avatar of pending) {
+        const next: AvatarTask = { ...avatar, pendingDelivery: false, modifiedAt: now() };
+        this.#store.append(bot.id, next);
+        void this.#deliverResult(next);
+      }
+    }
   }
 
   /** 删 Bot 的善后：丢内存引用（文件随目录一起消失）。 */
@@ -306,6 +357,7 @@ export class AvatarService {
       if (active.botId === botId) this.#active.delete(turnId);
     }
     this.#pending = this.#pending.filter((p) => p.botId !== botId);
+    this.#pendingDelivery.delete(botId);
   }
 
   /** 列分身记录（最新在前）。 */
@@ -315,8 +367,8 @@ export class AvatarService {
 
   // ── 内部 ────────────────────────────────────────────────────────
 
-  /** 回投结果到本 Bot 主会话（留言，不触发回合）。 */
-  #deliverResult(avatar: AvatarTask): void {
+  /** 回投结果到本 Bot 主会话（留言，不触发回合）。投完发 `avatar.delivered`。 */
+  async #deliverResult(avatar: AvatarTask): Promise<void> {
     const text = formatAvatarResult(avatar);
     const source: MessageSource = {
       kind: "avatar",
@@ -328,15 +380,22 @@ export class AvatarService {
     };
     if (!this.#notes) {
       this.#log("warn", `分身「${avatar.title ?? avatar.id}」结果没有留言通道，只留在记录里`);
+      // 没有留言通道 → 永远不会投递，把侧栏标签撤了（别留个绿勾挂着）
+      this.#bus.emit("avatar.delivered", { avatar }, { botId: avatar.botId });
       return;
     }
-    void this.#notes(avatar.botId, {
+    await this.#notes(avatar.botId, {
       text,
       source,
       ...(avatar.usage ? { usage: avatar.usage } : {}),
-    }).catch((err: unknown) => {
-      this.#log("error", `分身结果回投失败：${errText(err)}`);
-    });
+    })
+      .then(() => {
+        // 结果已经进了主会话 → 侧栏那条「绿勾」可以撤了
+        this.#bus.emit("avatar.delivered", { avatar }, { botId: avatar.botId });
+      })
+      .catch((err: unknown) => {
+        this.#log("error", `分身结果回投失败：${errText(err)}`);
+      });
     // 渠道那边：以前靠「主会话跑一轮 + 回合结束投递」带过去，现在没回合了，直接发。
     if (this.#resolveChat?.(avatar.botId) && this.#sendToChannel) {
       void this.#sendToChannel(avatar.botId, text).catch((err: unknown) => {

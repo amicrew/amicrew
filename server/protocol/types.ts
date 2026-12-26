@@ -389,6 +389,12 @@ export type AvatarTask = {
   error?: string;
   /** 分身回合的 token 用量（跑完才有）。 */
   usage?: Usage;
+  /**
+   * 跑完了但主会话还在运行中 —— 结果暂时投不进去，先挂着。
+   *
+   * 侧栏的分身行据此把转圈画成绿勾；主会话回合结束、结果投递进主会话后清掉。
+   */
+  pendingDelivery?: boolean;
   startedAt: number;
   endedAt?: number;
   durationMs?: number;

@@ -232,9 +232,20 @@ export function Sidebar() {
                       >
                         <span className={s.akind}>{isCron ? "定时" : "分身"}</span>
                         <span className={s.abody}>
-                          <span className={s.aspin} />
+                          {t.done ? (
+                            // 跑完了、等主会话空闲后投递 —— 转圈换成绿勾
+                            <Icon
+                              name="check"
+                              size={11}
+                              stroke={3}
+                              className={s.adone}
+                              title="已完成，等主会话空闲后投递"
+                            />
+                          ) : (
+                            <span className={s.aspin} />
+                          )}
                           <span className={s.alabel}>{label}</span>
-                          <AsyncElapsed since={t.startedAt} />
+                          {t.done ? null : <AsyncElapsed since={t.startedAt} />}
                         </span>
                       </div>
                     );
