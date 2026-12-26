@@ -246,7 +246,7 @@ export function StreamView() {
               error={item.pending.error}
             />
           ) : (
-            <TurnView key={`t-${item.turn.id}`} turn={item.turn} />
+            <TurnView key={`t-${item.turn.id}`} turn={item.turn} bots={botById} />
           ),
         )}
       </div>

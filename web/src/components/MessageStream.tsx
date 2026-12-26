@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
+import type { ReactNode } from "react";
 import type { Bot, Message, Turn, Usage } from "../lib/rpc";
 import { streamBuffer } from "../state/streamBuffer";
 import { renderMarkdown } from "../lib/markdown";
@@ -85,6 +86,34 @@ export function isResultMessage(message: Message): boolean {
   return false;
 }
 
+/**
+ * Bot 消息行 —— 左侧 40px 头像（同左栏 Bot 列表）+ 右侧头部与正文。
+ *
+ * 每轮回复都用它：回合（TurnView）与结果类消息（ResultView）。
+ */
+export function BotRow({
+  avatar,
+  name,
+  head,
+  children,
+}: {
+  avatar?: string;
+  name: string;
+  /** 头部内容：名称 + 来源徽标 + 耗时 + 时间 */
+  head: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className={s.brow}>
+      <Avatar avatar={avatar} name={name} size={40} />
+      <div className={s.bbody}>
+        <div className={s.bhead}>{head}</div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export function ResultView({
   message,
   bots,
@@ -109,19 +138,23 @@ export function ResultView({
       ? formatDuration(src.durationMs)
       : "";
   return (
-    <div className={s.avatarRes}>
-      <div className={s.bhead}>
-        <Avatar avatar={bot?.avatar} name={name} size={20} />
-        <span className={s.bn}>{name}</span>
-        <span className={`${s.bs} ${badge.cls}`}>{badge.text}</span>
-        {dur ? <span className={s.arDur} title="这个结果跑了多久">{dur}</span> : null}
-        <span className={s.ts}>{formatTime(message.createdAt)}</span>
-      </div>
+    <BotRow
+      avatar={bot?.avatar}
+      name={name}
+      head={
+        <>
+          <span className={s.bn}>{name}</span>
+          <span className={`${s.bs} ${badge.cls}`}>{badge.text}</span>
+          {dur ? <span className={s.arDur} title="这个结果跑了多久">{dur}</span> : null}
+          <span className={s.ts}>{formatTime(message.createdAt)}</span>
+        </>
+      }
+    >
       <div
         className={`${s.msgtext} ${s.md}`}
         dangerouslySetInnerHTML={{ __html: html }}
       />
-    </div>
+    </BotRow>
   );
 }
 
@@ -465,71 +498,93 @@ function LiveElapsed({ since }: { since: number }) {
   return <span className={s.elapsed} ref={ref} title="本回合已用时" />;
 }
 
-/** 回合视图 —— 迁移自原型 .turn。 */
-export function TurnView({ turn }: { turn: Turn }) {
+/** 回合视图 —— 迁移自原型 .turn。每轮回复都带 Bot 头像与名称。 */
+export function TurnView({
+  turn,
+  bots,
+}: {
+  turn: Turn;
+  /** botId → Bot（取头像与名称）。 */
+  bots: Map<string, Bot>;
+}) {
   const usage = turn.usage;
   const live = turn.status === "running";
+  const bot = bots.get(turn.botId);
+  const name = bot?.name ?? turn.botId;
 
   return (
-    <div className={s.turn}>
-      {live ? <LiveProcess turn={turn} /> : <ProcessGroup turn={turn} />}
+    <BotRow
+      avatar={bot?.avatar}
+      name={name}
+      head={
+        <>
+          <span className={s.bn}>{name}</span>
+          {live ? (
+            /* 进行中：最右侧给实时用时（每秒走），不给时间戳 ——
+               回合还没结束，「生成时刻」此时没有意义。 */
+            <>
+              <span className={s.sp} />
+              <LiveElapsed since={turn.startedAt ?? turn.createdAt} />
+            </>
+          ) : (
+            <>
+              <span className={s.sp} />
+              {/* 时间是「最终回复生成」的时刻，不是 prompt 发出的时刻 ——
+                  悬浮提示里给出起点，想对照就能对上。 */}
+              <span className={s.ts} title={`发起于 ${formatTime(turn.createdAt)}`}>
+                {formatTime(turn.endedAt ?? turn.createdAt)}
+              </span>
+              {turn.durationMs !== undefined ? (
+                <span title="本回合用时">{formatDuration(turn.durationMs)}</span>
+              ) : null}
+            </>
+          )}
+        </>
+      }
+    >
+      <div className={s.turnBody}>
+        {live ? <LiveProcess turn={turn} /> : <ProcessGroup turn={turn} />}
 
-      {live ? null : turn.answer ? <FinalAnswer text={turn.answer} /> : null}
+        {live ? null : turn.answer ? <FinalAnswer text={turn.answer} /> : null}
 
-      {turn.status === "interrupted" ? (
-        <div className={s.srcnote}>⏸ {turn.error?.message ?? "回合未正常结束"}</div>
-      ) : null}
-      {turn.status === "failed" && turn.error ? (
-        <div className={s.srcnote}>⚠ {turn.error.message}</div>
-      ) : null}
-      {turn.error?.kind === "quota_exhausted" ? (
-        <div className={s.srcnote}>⏰ 额度已耗尽：请稍后手动重试，或发送 /model 切换模型</div>
-      ) : null}
-      {turn.status === "aborted" ? <div className={s.srcnote}>（已中断）</div> : null}
+        {turn.status === "interrupted" ? (
+          <div className={s.srcnote}>⏸ {turn.error?.message ?? "回合未正常结束"}</div>
+        ) : null}
+        {turn.status === "failed" && turn.error ? (
+          <div className={s.srcnote}>⚠ {turn.error.message}</div>
+        ) : null}
+        {turn.error?.kind === "quota_exhausted" ? (
+          <div className={s.srcnote}>⏰ 额度已耗尽：请稍后手动重试，或发送 /model 切换模型</div>
+        ) : null}
+        {turn.status === "aborted" ? <div className={s.srcnote}>（已中断）</div> : null}
 
-      <div className={s.stats}>
-        {turn.modelId ? (
-          <span className={s.mdl}>
-            <Icon name="cube" size={12} stroke={3} className="ico" />
-            {turn.modelId}
-          </span>
-        ) : null}
-        {usage ? <span title="上传 token">↑{formatTokens(usage.inputTokens)}</span> : null}
-        {usage ? <span title="下发 token">↓{formatTokens(usage.outputTokens)}</span> : null}
-        {usage?.cacheReadTokens ? (
-          <span title={cacheTitle(usage)}>
-            缓存{formatTokens(usage.cacheReadTokens)}
-            {cacheRate(usage) !== undefined ? `（${Math.round(cacheRate(usage)!)}%）` : ""}
-          </span>
-        ) : null}
-        {contextLabel(usage) ? (
-          <span title={contextTitle(usage)}>{contextLabel(usage)}</span>
-        ) : null}
-        {turn.requests ? (
-          <span title="本回合的 LLM 请求次数">{turn.requests} 次请求</span>
-        ) : null}
-        {usage?.costUsd !== undefined ? (
-          <span>${usage.costUsd.toFixed(4)}</span>
-        ) : null}
-        <span className={s.sp} />
-        {live ? (
-          /* 进行中：最右侧给实时用时（每秒走），不给时间戳 ——
-             回合还没结束，「生成时刻」此时没有意义。 */
-          <LiveElapsed since={turn.startedAt ?? turn.createdAt} />
-        ) : (
-          <>
-            {/* 时间是「最终回复生成」的时刻，不是 prompt 发出的时刻 ——
-                悬浮提示里给出起点，想对照就能对上。 */}
-            <span className={s.ts} title={`发起于 ${formatTime(turn.createdAt)}`}>
-              {formatTime(turn.endedAt ?? turn.createdAt)}
+        <div className={s.stats}>
+          {turn.modelId ? (
+            <span className={s.mdl}>
+              <Icon name="cube" size={12} stroke={3} className="ico" />
+              {turn.modelId}
             </span>
-            {turn.durationMs !== undefined ? (
-              <span title="本回合用时">{formatDuration(turn.durationMs)}</span>
-            ) : null}
-          </>
-        )}
+          ) : null}
+          {usage ? <span title="上传 token">↑{formatTokens(usage.inputTokens)}</span> : null}
+          {usage ? <span title="下发 token">↓{formatTokens(usage.outputTokens)}</span> : null}
+          {usage?.cacheReadTokens ? (
+            <span title={cacheTitle(usage)}>
+              缓存{formatTokens(usage.cacheReadTokens)}
+              {cacheRate(usage) !== undefined ? `（${Math.round(cacheRate(usage)!)}%）` : ""}
+            </span>
+          ) : null}
+          {contextLabel(usage) ? (
+            <span title={contextTitle(usage)}>{contextLabel(usage)}</span>
+          ) : null}
+          {turn.requests ? (
+            <span title="本回合的 LLM 请求次数">{turn.requests} 次请求</span>
+          ) : null}
+          {usage?.costUsd !== undefined ? (
+            <span>${usage.costUsd.toFixed(4)}</span>
+          ) : null}
+        </div>
       </div>
-    </div>
+    </BotRow>
   );
 }
 

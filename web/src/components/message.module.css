@@ -1,11 +1,23 @@
 /* 消息流 —— 迁移自原型 .userrow / .turn / .pgroup / 各类过程卡片 */
 
-.turn {
+/*
+ * Bot 消息行：左侧 40px 头像 + 右侧（名称/徽标 + 正文）。
+ * 头像尺寸与左栏 Bot 列表一致（40px）—— 每轮回复（回合 / 结果类消息）都带，
+ * 用户消息是右侧气泡，不带。
+ */
+.brow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+
+.bbody {
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  align-self: flex-start;
-  width: 100%;
 }
 
 .bhead {
@@ -14,19 +26,7 @@
   gap: 8px;
   font-size: 11.5px;
   color: var(--fg3);
-  margin: 14px 0 2px;
-}
-
-.bhead .av {
-  width: 20px;
-  height: 20px;
-  border-radius: var(--r-sm);
-  background: var(--accent-soft);
-  color: var(--accent-fg);
-  display: grid;
-  place-items: center;
-  font-size: 11px;
-  border: 1px solid var(--accent-line);
+  margin: 2px 0 0;
 }
 
 .bhead .bn {
@@ -42,19 +42,24 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 头部里的弹性占位（时间靠右） */
+.bhead .sp {
+  flex: 1;
+}
+
+/* 正文容器：过程区 + 答复 + 状态栏 */
+.turnBody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
 .stats .ts {
   color: var(--fg4);
 }
 
 /* ── 结果类消息（左侧 Bot 消息，不是回合）：留言 / 分身结果 / 派发回投 ── */
-.avatarRes {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-self: flex-start;
-  width: 100%;
-}
-
 .arDur {
   color: var(--fg3);
 }
