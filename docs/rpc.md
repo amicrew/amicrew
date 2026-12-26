@@ -11,7 +11,7 @@
 | health | `health` | 健康检查 |
 | state | `state.snapshot`、`sync.since` | 全量快照 / 增量补事件（重连与重启后同步） |
 | bot | `bot.list` / `bot.get` / `bot.create` / `bot.update` / `bot.delete` / `bot.status` | 增删改查与工作状态。`create` 的 `prompt`、`update` 的 `patch.prompt` 写 `bots/<id>/AGENT.md`（**不是** bot.json 字段） |
-| inbox | `inbox.summary` | 侧栏聚合（一次拉全部 Bot）：`lastMessageAt`（按「最新动静」排序）、`replyAts`（主会话每轮**终答复**时间线，外加结果类消息 — 留言 / 分身结果 / 派发回投，以 Bot 名义发出、同样算未读；与客户端已读水位相减得未读）、`tasks`（approved + running）、`proposals`（待批）。只读主会话，定时任务独立会话不计入 |
+| inbox | `inbox.summary` | 侧栏聚合（一次拉全部 Bot）：`lastMessageAt`（按「最后一条对外可见的答复」排序：终答复 endedAt / 结果类留言 createdAt，回合进行中的中间产物不算）、`replyAts`（主会话每轮**终答复**时间线，外加结果类消息 — 留言 / 分身结果 / 派发回投，以 Bot 名义发出、同样算未读；与客户端已读水位相减得未读）、`tasks`（approved + running）、`proposals`（待批）。只读主会话，定时任务独立会话不计入 |
 | message | `message.send`、`message.list` | 发消息（返回 `disposition`：`started` / `steer` / `queued`；`attachments: [{ref}]` 只传句柄）、按「对」分页取历史 |
 | turn | `turn.get` / `turn.abort` / `turn.steer` | 取回合、打断、插入补充 |
 | queue | `queue.list` / `queue.cancel` | 两套队列快照（已加入任务 / 下一轮排队）/ 撤回还没被模型看到的输入（`bucket` = `steer` / `next`） |

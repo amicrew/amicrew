@@ -2,7 +2,8 @@
  * inbox.summary —— 侧栏聚合（排序时间 / 未读时间线 / 任务角标）。
  *
  * 关注的不是「消息原文」，而是三件侧栏要数的事：
- *   1. lastMessageAt = 主会话最后一条 entry 的时间
+ *   1. lastMessageAt = 最后一条**对外可见的答复**时间（终答复 endedAt / 结果类留言）——
+ *      回合进行中的中间产物（正在流式写盘的 message entry）**不**抬高排序
  *   2. replyAts = 每轮**终答复**的时间（running 壳与空答复都不算）
  *   3. tasks / proposals 计数口径（approved+running / proposed）
  */
@@ -136,7 +137,8 @@ test("inbox.summary：最后消息时间 / 终答复时间线 / 任务角标", a
 
     const entry = res.bots.find((b) => b.botId === primary.id);
     assert.ok(entry, "主 Bot 必须有聚合项");
-    assert.equal(entry.lastMessageAt, 1_700_000_005_000);
+    // 排序时间取「最后一条对外可见的答复」（终答复 endedAt），不是落盘的原始 entry
+    assert.equal(entry.lastMessageAt, 1_700_000_005_500);
     assert.deepEqual(entry.replyAts, [1_700_000_003_500, 1_700_000_005_500]);
     assert.equal(entry.tasks, 2, "approved + running 各算一个");
     assert.equal(entry.proposals, 1);
@@ -294,5 +296,51 @@ test("inbox.summary：没有会话的 Bot 不造假时间", async () => {
     assert.ok(entry);
     assert.equal(entry.lastMessageAt, undefined);
     assert.deepEqual(entry.replyAts, []);
+  });
+});
+
+test("inbox.summary：回合进行中（只有 running 壳 + 中间产物）不抬高排序时间", async () => {
+  await withTempHome(async () => {
+    const bots = new BotRegistry();
+    const index = new SessionIndex();
+    const primary = bots.ensurePrimary(path.join(process.cwd(), "ws"));
+    const sessionId = bots.ensureSessionId(primary.id);
+
+    const sf = new SessionFile(sessionPath(primary.id, sessionId));
+    sf.append(
+      turnEntry({
+        id: "t1",
+        status: "completed",
+        timestamp: 1_700_000_001_000,
+        answer: "上一轮答复",
+        endedAt: 1_700_000_001_500,
+      }),
+    );
+    // 新一轮在跑：running 壳 + pi 写进来的中间 assistant 条目（时间更新）
+    sf.append(turnEntry({ id: "t2", status: "running", timestamp: 1_700_000_009_000 }));
+    sf.append({
+      id: "a_intermediate",
+      type: "message",
+      timestamp: 1_700_000_009_500,
+      message: { role: "assistant", content: "正在思考…" },
+    });
+    sf.close();
+    index.rebuild();
+
+    const registry = createRegistry({
+      bots,
+      bus: new EventBus(),
+      index,
+      startedAt: Date.now(),
+      version: "test",
+    });
+    const res = (await registry.call("inbox.summary", {}, { bus: new EventBus(), requestId: null })) as {
+      bots: { botId: string; lastMessageAt?: number; replyAts: number[] }[];
+    };
+    const entry = res.bots.find((b) => b.botId === primary.id);
+    assert.ok(entry);
+    // 排序时间仍停在上一轮的答复 —— 正在跑的 Bot 不会因为中间产物窜到列表最上面
+    assert.equal(entry.lastMessageAt, 1_700_000_001_500);
+    assert.deepEqual(entry.replyAts, [1_700_000_001_500]);
   });
 });

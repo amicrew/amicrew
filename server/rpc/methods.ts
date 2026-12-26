@@ -308,7 +308,9 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
    * 侧栏聚合：每个 Bot 的「最后一条消息时间 / 每轮终答复时间 / 任务与提案数」。
    *
    * 三件事一次拉完，侧栏不必再逐 Bot 调 message.list + task.list：
-   *   - `lastMessageAt` → 列表排序（仿 IM，谁刚有动静谁靠上）
+   *   - `lastMessageAt` → 列表排序（仿 IM，谁刚有新消息谁靠上）。只算**对外可见的答复**
+   *     （终答复 endedAt + 结果类留言 createdAt）：回合进行中 pi 会把每条 assistant
+   *     中间产物写进会话，拿原始 entry 时间排序会让「正在跑」的 Bot 一路窜到最上面。
    *   - `replyAts`     → 未读数（客户端拿本地已读时间戳一减即得）
    *   - `tasks` / `proposals` → 头像角标
    *
@@ -329,9 +331,6 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
       let lastMessageAt: number | undefined;
 
       if (bot.sessionId) {
-        const stamps = index.timestamps(bot.id, bot.sessionId);
-        if (stamps.length > 0) lastMessageAt = stamps[stamps.length - 1];
-
         // 终答复 = 回合终态壳里带正文的那些。限定 custom 避免读整份历史。
         const { entries } = index.query(bot.id, bot.sessionId, {
           types: ["custom"],
@@ -382,6 +381,8 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
           if (typeof msg.createdAt === "number") replyAts.push(msg.createdAt);
         }
         replyAts.sort((a, b) => a - b);
+        // 排序时间 = 最后一条对外可见的答复（终答复 / 结果类留言）
+        if (replyAts.length > 0) lastMessageAt = replyAts[replyAts.length - 1];
       }
 
       let tasks = 0;
