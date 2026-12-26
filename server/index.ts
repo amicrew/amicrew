@@ -426,6 +426,8 @@ async function serve(args: ServeArgs): Promise<void> {
     store: new AvatarStore(),
     resolveChat: (botId) => channels.resolveChat(botId),
     notes: (botId, input) => runtimePool.notifyMain(botId, input),
+    // `/avatar <任务>` 不建回合 → 把 prompt 记进主会话（右侧气泡），与结果成对
+    prompts: (botId, input) => runtimePool.notifyMainPrompt(botId, input),
     sendToChannel: (botId, text) => channels.sendMessage(botId, { text }),
     abortTurn: (turnId) => runtimePool.findRuntime(turnId)?.abort() ?? Promise.resolve(false),
     log: (level, message) => log(`[amicrew:avatar:${level}] ${message}`),
@@ -433,7 +435,9 @@ async function serve(args: ServeArgs): Promise<void> {
   runtimePool.setAvatarService(avatarService);
   runtimePool.addOnAvatarTurnFinished((turn) => avatarService.onTurnFinished(turn));
   commandDeps.spawnAvatar = async (botId, task) => {
-    const avatar = await avatarService.spawn(botId, { task });
+    // `/avatar <任务>` 不建回合 —— 把用户输入的 prompt 记进主会话（右侧气泡），
+    // 跑完后结果回到左侧，消息列表里才是成对的「prompt + 结果」。
+    const avatar = await avatarService.spawn(botId, { task, promptText: `/avatar ${task}` });
     return { avatarId: avatar.id };
   };
   // 启动兜底：上次进程遗留的 running / queued 分身标 failed 并贴一条提示（不续跑）

@@ -21,7 +21,7 @@
  *     定时任务的独立会话想把结论甩回主对话靠它（`to:"main"`）。
  */
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import type { MessageSource } from "../protocol/types.ts";
+import type { MessageSource, Usage } from "../protocol/types.ts";
 
 /** 单条消息的长度上限（飞书单条文本上限 8000 字符）。 */
 export const MAX_MESSAGE_TEXT_LENGTH = 8000;
@@ -53,7 +53,7 @@ export interface MessageSender {
 export interface NoteNotifier {
   notify(
     targetBotId: string,
-    input: { text: string; source: MessageSource },
+    input: { text: string; source: MessageSource; usage?: Usage },
   ): Promise<{ botId: string; messageId: string }>;
 }
 

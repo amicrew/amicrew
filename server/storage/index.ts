@@ -10,7 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { paths } from "../paths.ts";
-import type { Attachment } from "../protocol/types.ts";
+import type { Attachment, Usage } from "../protocol/types.ts";
 import { SessionFile, type EntryLocator, type SessionEntry } from "./sessionFile.ts";
 
 /** 一个会话的索引项。 */
@@ -442,12 +442,14 @@ export class SessionIndex {
  */
 export {
   AMICREW_MESSAGE_CUSTOM_TYPE,
+  AMICREW_PROMPT_CUSTOM_TYPE,
   AMICREW_STEER_CUSTOM_TYPE,
   AMICREW_STEER_CANCELLED_CUSTOM_TYPE,
   AMICREW_TURN_CUSTOM_TYPE,
 } from "./amicrewTypes.ts";
 import {
   AMICREW_MESSAGE_CUSTOM_TYPE,
+  AMICREW_PROMPT_CUSTOM_TYPE,
   AMICREW_STEER_CUSTOM_TYPE,
   AMICREW_STEER_CANCELLED_CUSTOM_TYPE,
   AMICREW_TURN_CUSTOM_TYPE,
@@ -488,9 +490,38 @@ export function isTurnEntry(entry: SessionEntry): boolean {
   return entry.type === "custom" && entry.customType === AMICREW_TURN_CUSTOM_TYPE;
 }
 
+/**
+ * 旁路 prompt 回声（`/avatar <任务>` 这类不建回合的输入）。
+ *
+ * `type:"custom"` + `customType:"amicrew.prompt"` —— **不进**模型上下文，
+ * 只是给 UI 看的：消息列表里能看到用户敲的那句话（右侧），与左侧结果成对。
+ */
+export function isPromptEntry(entry: SessionEntry): boolean {
+  return entry.type === "custom" && entry.customType === AMICREW_PROMPT_CUSTOM_TYPE;
+}
+
+/** 从 `amicrew.prompt` 条目还原 Message。 */
+export function toPromptMessage(entry: SessionEntry): unknown | undefined {
+  if (!isPromptEntry(entry)) return undefined;
+  const data = (entry.data ?? {}) as Record<string, unknown>;
+  const source = data.source as unknown;
+  if (!source || typeof source !== "object") return undefined;
+  const createdAt = typeof data.createdAt === "number" ? data.createdAt : (toMillis(entry.timestamp) ?? 0);
+  return {
+    id: (data.messageId as string | undefined) ?? entry.id,
+    botId: data.botId,
+    sessionId: data.sessionId,
+    role: "user",
+    source: sanitizeSource(source),
+    text: typeof data.text === "string" ? data.text : "",
+    createdAt,
+  };
+}
+
 /** 从 custom_message entry 还原 Message。 */
 export function toMessage(entry: SessionEntry): unknown | undefined {
   if (isSteerEntry(entry)) return toSteerMessage(entry);
+  if (isPromptEntry(entry)) return toPromptMessage(entry);
   if (!isMessageEntry(entry)) return undefined;
   const details = (entry.details ?? {}) as Record<string, unknown>;
   const source = details.source as unknown;
@@ -517,8 +548,34 @@ export function toMessage(entry: SessionEntry): unknown | undefined {
     ...(details.platformEventId ? { platformEventId: details.platformEventId } : {}),
     ...(details.turnId ? { turnId: details.turnId } : {}),
     ...(details.note === true ? { note: true } : {}),
+    ...(restoreUsage(details.usage) ?? {}),
     ...(restoreAttachments(details.attachments) ?? {}),
   };
+}
+
+/**
+ * 从落盘条目里还原 token 用量（结果类留言带的那一份）。
+ *
+ * 与附件同理：磁盘当不可信输入，字段不合法就丢掉（宁可少显示一行，
+ * 不能让一条畸形条目把整页消息搞崩）。
+ */
+function restoreUsage(value: unknown): { usage: Usage } | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const u = value as Record<string, unknown>;
+  if (typeof u.inputTokens !== "number" || typeof u.outputTokens !== "number") return undefined;
+  if (typeof u.totalTokens !== "number") return undefined;
+  const usage: Usage = {
+    inputTokens: u.inputTokens,
+    outputTokens: u.outputTokens,
+    totalTokens: u.totalTokens,
+  };
+  if (typeof u.cacheReadTokens === "number") usage.cacheReadTokens = u.cacheReadTokens;
+  if (typeof u.cacheWriteTokens === "number") usage.cacheWriteTokens = u.cacheWriteTokens;
+  if (typeof u.contextTokens === "number") usage.contextTokens = u.contextTokens;
+  if (typeof u.contextWindow === "number") usage.contextWindow = u.contextWindow;
+  if (typeof u.contextPercent === "number") usage.contextPercent = u.contextPercent;
+  if (typeof u.costUsd === "number") usage.costUsd = u.costUsd;
+  return { usage };
 }
 
 /**

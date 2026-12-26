@@ -236,6 +236,8 @@ export type Message = {
   createdAt: number;
   turnId?: string;
   platformEventId?: string;
+  /** 结果类消息背后那一轮的 token 用量（分身结果等；消息列表在结果脚注里显示开销）。 */
+  usage?: Usage;
   /** true = 留言（后台结果贴回 / amicrew_message to:main）：进上下文与消息列表，不触发回合。 */
   note?: boolean;
   /** true = 轮内补充（插进正在跑的那一回合，不新开一轮）。 */

@@ -166,6 +166,13 @@ export type Message = {
   /** 渠道输入的平台事件 id：幂等去重键，跨重启有效。UI 输入无此字段。 */
   platformEventId?: string;
   /**
+   * 这条消息背后那一轮的 token 用量（结果类消息才有：分身结果等）。
+   *
+   * 结果类消息不进回合（不建 Turn），用量只能挂在消息上 —— 消息列表据此
+   * 在左侧结果的脚注里显示这一趟的开销。
+   */
+  usage?: Usage;
+  /**
    * true = 这条是**留言**（`amicrew_message to:"main"` / 后台结果贴回），
    * 不是谁对 Bot 说的话。只进上下文与消息列表，不触发回合。
    */
@@ -380,6 +387,8 @@ export type AvatarTask = {
   answer?: string;
   summary?: string;
   error?: string;
+  /** 分身回合的 token 用量（跑完才有）。 */
+  usage?: Usage;
   startedAt: number;
   endedAt?: number;
   durationMs?: number;

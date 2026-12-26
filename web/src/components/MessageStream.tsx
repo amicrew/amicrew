@@ -137,6 +137,7 @@ export function ResultView({
     (src.kind === "avatar" || src.kind === "bot") && src.durationMs !== undefined
       ? formatDuration(src.durationMs)
       : "";
+  const usage = message.usage;
   return (
     <BotRow
       avatar={bot?.avatar}
@@ -154,6 +155,21 @@ export function ResultView({
         className={`${s.msgtext} ${s.md}`}
         dangerouslySetInnerHTML={{ __html: html }}
       />
+      {usage ? (
+        <div className={s.stats}>
+          <span title="上传 token">↑{formatTokens(usage.inputTokens)}</span>
+          <span title="下发 token">↓{formatTokens(usage.outputTokens)}</span>
+          {usage.cacheReadTokens ? (
+            <span title={cacheTitle(usage)}>
+              缓存{formatTokens(usage.cacheReadTokens)}
+              {cacheRate(usage) !== undefined ? `（${Math.round(cacheRate(usage)!)}%）` : ""}
+            </span>
+          ) : null}
+          {usage.costUsd !== undefined ? (
+            <span>${usage.costUsd.toFixed(4)}</span>
+          ) : null}
+        </div>
+      ) : null}
     </BotRow>
   );
 }

@@ -80,7 +80,8 @@ type Harness = {
   store: AvatarStore;
   service: AvatarService;
   submitter: FakeSubmitter;
-  notes: { botId: string; text: string; source: MessageSource }[];
+  notes: { botId: string; text: string; source: MessageSource; usage?: unknown }[];
+  prompts: { botId: string; text: string; source: MessageSource }[];
   channelSent: string[];
   botId: string;
   events: string[];
@@ -97,6 +98,7 @@ function setup(h: Harness): Harness {
   h.store = new AvatarStore();
   h.submitter = new FakeSubmitter();
   h.notes = [];
+  h.prompts = [];
   h.channelSent = [];
   h.service = new AvatarService({
     bots: h.bots,
@@ -107,6 +109,10 @@ function setup(h: Harness): Harness {
     notes: async (botId, input) => {
       h.notes.push({ botId, ...input });
       return { botId, messageId: `msg_note_${h.notes.length}` };
+    },
+    prompts: async (botId, input) => {
+      h.prompts.push({ botId, ...input });
+      return { botId, messageId: `msg_prompt_${h.prompts.length}` };
     },
     sendToChannel: async (botId, text) => {
       h.channelSent.push(`${botId}:${text}`);
@@ -227,6 +233,47 @@ test("深度 1：分身自己的回合里不能再开分身", () =>
     const res2 = await execTool(tool2, { action: "spawn", task: "开一个" });
     assert.equal(res2.isError, undefined);
     assert.ok(String(res2.details.avatarId).startsWith("av_"));
+  }));
+
+test("spawn 带 promptText：prompt 记进主会话（右侧），结果带 token 开销", () =>
+  withTempHome(async () => {
+    const h = setup({} as Harness);
+    const avatar = await h.service.spawn(h.botId, {
+      task: "调研一下 xxx",
+      title: "调研",
+      promptText: "/avatar 调研一下 xxx",
+    });
+    // prompt 走「旁路 prompt」通道（不是留言 —— 留言是左侧结果类消息）
+    assert.equal(h.notes.length, 0);
+    assert.equal(h.prompts.length, 1);
+    assert.equal(h.prompts[0]!.text, "/avatar 调研一下 xxx");
+    assert.equal(h.prompts[0]!.source.kind, "avatar");
+    assert.equal((h.prompts[0]!.source as { role: string }).role, "task");
+    assert.equal((h.prompts[0]!.source as { avatarId: string }).avatarId, avatar.id);
+
+    // 跑完：结果带 usage（消息列表在左侧结果的脚注里显示开销）
+    h.service.onTurnFinished(
+      makeTurn({
+        id: "turn_1",
+        botId: h.botId,
+        usage: { inputTokens: 1200, outputTokens: 300, totalTokens: 1500, costUsd: 0.0021 },
+      }),
+    );
+    assert.equal(h.notes.length, 1);
+    assert.deepEqual(h.notes[0]!.usage, {
+      inputTokens: 1200,
+      outputTokens: 300,
+      totalTokens: 1500,
+      costUsd: 0.0021,
+    });
+    assert.equal(h.store.get(h.botId, avatar.id)!.usage?.totalTokens, 1500);
+  }));
+
+test("spawn 不带 promptText：不额外记 prompt（工具开的分身，prompt 已在回合里）", () =>
+  withTempHome(async () => {
+    const h = setup({} as Harness);
+    await h.service.spawn(h.botId, { task: "做点事" });
+    assert.equal(h.prompts.length, 0);
   }));
 
 test("工具 spawn 的返回带「先回用户一句」的 note", () =>

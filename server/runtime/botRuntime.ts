@@ -46,6 +46,7 @@ import { buildPromptPlan } from "./prompts.ts";
 import { getModelRuntime, resolveModel } from "./modelRuntime.ts";
 import {
   AMICREW_MESSAGE_CUSTOM_TYPE,
+  AMICREW_PROMPT_CUSTOM_TYPE,
   AMICREW_STEER_CUSTOM_TYPE,
   AMICREW_STEER_CANCELLED_CUSTOM_TYPE,
   AMICREW_TURN_CUSTOM_TYPE,
@@ -1001,7 +1002,11 @@ export class BotRuntime {
    * 此时留言只在内存，直到该会话第一次真实回合才整份落盘。已对话过的会话直接 append。
    * 这里不绕过这个闸门 —— 手写文件会与 pi 的内存（`flushed` / leaf 链）打架。
    */
-  async appendNote(input: { text: string; source: MessageSource }): Promise<{ messageId: string }> {
+  async appendNote(input: {
+    text: string;
+    source: MessageSource;
+    usage?: Usage;
+  }): Promise<{ messageId: string }> {
     if (this.#disposed) {
       throw new ProtocolError("INTERNAL", "Runtime disposed", { botId: this.botId });
     }
@@ -1022,6 +1027,7 @@ export class BotRuntime {
       source: input.source,
       /** 标记：这条是留言（不是谁对 Bot 说的话）。刷新后仍能认出来。 */
       note: true,
+      ...(input.usage ? { usage: input.usage } : {}),
     };
 
     // `triggerTurn:false` → 只追加。会话正忙时 pi 会攒到本回合结束再落盘
@@ -1042,6 +1048,62 @@ export class BotRuntime {
           source: input.source,
           text,
           note: true,
+          ...(input.usage ? { usage: input.usage } : {}),
+          createdAt,
+        },
+      },
+      { botId: this.botId, sessionId: this.sessionId },
+    );
+
+    return { messageId };
+  }
+
+  /**
+   * 旁路输入的回声：把用户敲的那句话记进消息列表（**不进模型上下文**）。
+   *
+   * 用于 `/avatar <任务>` 这类不建回合的输入 —— 它们没有回合，
+   * 但消息列表里应该看得到用户说了什么（右侧气泡，带来源与时间），
+   * 与分身结果（左侧）成对。
+   */
+  async appendPrompt(input: {
+    text: string;
+    source: MessageSource;
+  }): Promise<{ messageId: string }> {
+    if (this.#disposed) {
+      throw new ProtocolError("INTERNAL", "Runtime disposed", { botId: this.botId });
+    }
+    const text = input.text.trim();
+    if (!text) throw new ProtocolError("INVALID_ARGUMENT", "输入正文不能为空");
+
+    const messageId = shortId("msg");
+    const createdAt = Date.now();
+    const details = {
+      botId: this.botId,
+      sessionId: this.sessionId,
+      messageId,
+      createdAt,
+      text,
+      source: input.source,
+    };
+    try {
+      this.#sessionManager.appendCustomEntry(AMICREW_PROMPT_CUSTOM_TYPE, details);
+    } catch (err) {
+      logError(
+        `[amicrew] 旁路 prompt 落盘失败 ${messageId}:`,
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+
+    this.#emit(
+      "message.created",
+      {
+        message: {
+          id: messageId,
+          botId: this.botId,
+          sessionId: this.sessionId,
+          role: "user",
+          source: input.source,
+          text,
           createdAt,
         },
       },

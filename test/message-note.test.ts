@@ -19,6 +19,7 @@ import { withTempHome } from "./helpers.ts";
 import { BotRegistry } from "../server/bots/registry.ts";
 import { EventBus } from "../server/events/bus.ts";
 import { RuntimePool } from "../server/runtime/runtimePool.ts";
+import { toMessage } from "../server/storage/index.ts";
 import { paths } from "../server/paths.ts";
 import {
   createMessageTool,
@@ -321,6 +322,60 @@ test("独立会话留言 → 落到主会话文件，独立会话文件里没有
         "留言不该写进独立会话",
       );
     }
+  });
+});
+
+// ── 旁路 prompt（`/avatar <任务>` 这类不建回合的输入） ────────────────────
+
+test("旁路 prompt 落进主会话：右侧气泡看得到，不进模型上下文", async () => {
+  await withTempHome(async (home) => {
+    const h = setup(home);
+    seedHistory(h.botId, h.bots.ensureSessionId(h.botId));
+    const runtime = await h.pool.get(h.botId);
+
+    const res = await h.pool.notifyMainPrompt(h.botId, {
+      text: "/avatar 调研一下",
+      source: { kind: "avatar", role: "task", avatarId: "av_1", title: "调研一下" },
+    });
+
+    const file = paths.findSessionFile(h.botId, runtime.sessionId)!;
+    const lines = fs
+      .readFileSync(file, "utf8")
+      .split("\n")
+      .filter((l) => l.trim())
+      .map((l) => JSON.parse(l) as Record<string, unknown>);
+    const promptEntry = lines.find(
+      (e) =>
+        e.type === "custom" &&
+        e.customType === "amicrew.prompt" &&
+        (e.data as { messageId?: string } | undefined)?.messageId === res.messageId,
+    );
+    assert.ok(promptEntry, "应写入 amicrew.prompt 旁路条目");
+    // custom 条目不是 custom_message → 不进模型上下文
+    assert.equal(
+      lines.some(
+        (e) =>
+          e.type === "custom_message" &&
+          typeof e.content === "string" &&
+          e.content.includes("/avatar 调研一下"),
+      ),
+      false,
+      "旁路 prompt 不该进模型上下文",
+    );
+    // 读侧还原成一条消息（toMessage 认它）
+    const msg = toMessage(promptEntry as never) as
+      | { text?: string; source?: MessageSource; createdAt?: number }
+      | undefined;
+    assert.equal(msg?.text, "/avatar 调研一下");
+    assert.equal(msg?.source?.kind, "avatar");
+    assert.equal(typeof msg?.createdAt, "number");
+    // 事件：message.created，没有任何回合事件
+    assert.ok(h.events.some((e) => e.topic === "message.created"));
+    assert.equal(
+      h.events.some((e) => e.topic.startsWith("turn.")),
+      false,
+      "旁路 prompt 不该开回合",
+    );
   });
 });
 

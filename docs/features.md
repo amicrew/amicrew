@@ -33,7 +33,7 @@
 ## 连续对话（轮内补充 vs 下一轮）
 
 Bot 忙时发消息不报忙，走 `server/runtime/continuity.ts`：小模型单字符判定相关性
-（`continuityJudge.ts`，默认 `judgeMaxTokens=512`、单次 5 秒 / 总预算 8 秒、不重试）。
+（`continuityJudge.ts`，`judgeMaxTokens=512`、单次 5s / 总预算 8s、不重试）。
 
 判定模型**缺省 = 该 Bot 自己的模型**（`judgeThinking: "low"`）；在 `settings.json` 的
 `continuity.judgeModel` 里写 `provider/modelId` 可换成专用快模型，配了但不可用时回退到 Bot 自己的。
@@ -80,7 +80,7 @@ web 用户回合完成后顺带把答复发一份到该 Bot 最近会话（接�
   - `main`（缺省）：投主会话，结果留在会话里；**忙时退避只对它生效**。
   - `session`：独立会话，后台执行、与主会话并发；**默认每次触发用全新会话**（`fresh:false` 才跨天累积）。
     语义是**不干预主会话**：不写 `bot.status`、不推回合事件，摘要进 `cron_runs.jsonl`。
-  - **两种位置都不自动发渠道**（旧的 `delivery` 字段已废弃）：要让用户收到消息，在 prompt 里让 Bot 自己调 `amicrew_message`
+  - **两种位置都不自动发渠道**（`delivery` 已废弃）：要让用户收到消息，在 prompt 里让 Bot 自己调 `amicrew_message`
     —— 缺省发到该 Bot 最近一次入站的会话，换群 / 换渠道不用重建任务。
   - 内部任务（目前只有任务 runner）只能 `main`。
 - 触发时正文前统一加 `本次任务由定时任务「<名字>」触发。` + 空行（`internal` 不加；头里不带时刻，由 runtime 注入）。
@@ -100,7 +100,7 @@ Bot 的「要干什么」清单（有审批与生命周期）；定时任务是�
 - 唯一正文 `description`（旧数据的 `title` 读取时拼进正文）。
 - 状态：`proposed` → `approved` → `running` → `done` / `failed`；`rejected` 是拒绝 / 撤回终态。
 - 审批（`server/tasks/service.ts`）：用户回合里提案 → 直接 `approved`；Bot 在**自治回合**（cron / 重启通知）提案 → `proposed`（不许自己给自己批活）。
-- 来源看「谁要的」：界面里让 Bot 拆解 → `{kind:"user",byBot:true}`；自治 / 派发回合自己提 → `{kind:"bot"}`。
+- 来源看「谁要的」：界面里让 Bot 拆解 → `{kind:"user",byBot:true}`；自治/派发回合提 → `{kind:"bot"}`。
 - 可用队列：`approved` 按 `(priority 降序, proposedAt 升序)`，三档 `blocked` / `normal` / `backlog`。
 - **任务 runner**（`server/tasks/runner.ts`）：一条 `internal + taskRunner` 内部定时任务
   （固定 id `cron_taskrunner_<botId>`，每 2 分钟），四级纯代码闸门：
@@ -112,7 +112,7 @@ Bot 的「要干什么」清单（有审批与生命周期）；定时任务是�
   `attempts >= 3` 转 `failed` 等人工。
 - 回合结束兜底：Bot 忘了 `update` 也能推进 —— 成功 → `done`（note「自动标记」），失败 → `failed` + 错误。
 - 工具 `amicrew_task`：`list` / `propose` / `update`（只改自己提的，`status` 仅 done/failed）/ `reject`（只撤回自己提的 proposed）。**无** `create`、`delete`。
-- runner 不进定时任务列表；用户感知在「任务」tab 顶部状态条（可用几条 / runner 启停 / 上次退避原因）。
+- runner 不进定时任务列表；用户感知在「任务」tab 顶部状态条（可用几条 / runner 启停 / 退避原因）。
 
 ## 系统提示词怎么拼
 
@@ -134,13 +134,13 @@ pi 原生提示词只留 tools / rules / skills：`preamble` 换成 amicrew 开�
 ## 斜杠命令
 
 在建回合之前拦下，不进上下文、不消耗模型调用（额度耗尽时照样能用）。
-只接管 `model` / `status` / `stop`，其它 `/xxx` 交给 pi；cron 与派发不走这条旁路。
+只接管 `model` / `status` / `stop` / `avatar`，其它 `/xxx` 交给 pi；cron 与派发不走这条旁路。
 
 - `/model` 列已启用模型（标出当前）；`/model <序号|provider/id|名字片段>` 切换，下一轮生效
 - `/status` 首行状态摘要，次行 `↑上传 ↓下发 缓存 · 上下文 23%（11.8k/51.2k） · 工具 7 次 · 3 次请求`，口径与回合脚注一致；空闲时报上一轮 + 排队条数
 - `/stop` 停当前回合（与界面停止按钮同一个 abort 通道，不清队列）
 
-远程（飞书）价值在此：web 才有回合脚注与停止按钮；两者都只读快照 / 只调 abort。
+远程（飞书）价值：两者都只读快照 / 只调 abort。
 
 ## 429 额度耗尽
 
@@ -152,7 +152,7 @@ pi 原生提示词只留 tools / rules / skills：`preamble` 换成 amicrew 开�
 
 ## 分身（avatar）
 
-另一条并发执行线：提示词/技能/工作目录同源，上下文独立；跑完留言贴回主会话（不开回合，算未读）。
+另一条并发执行线：提示词/技能/工作目录同源，上下文独立；跑完留言贴回主会话（不开回合，算未读，带 token 开销）；`/avatar` 的 prompt 记右侧（不进上下文）。
 入口 `/avatar` 或 `amicrew_avatar`；深度 1；并发 ≤ 4；重启遗留 running 标 failed；用于耗时或并行子任务；分身无 `amicrew_bot` / `amicrew_selfupdate`。
 
 ## 自更新

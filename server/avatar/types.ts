@@ -3,7 +3,7 @@
  *
  * 协议侧（camelCase）的 `AvatarTask` / `AvatarStatus` 见 `server/protocol/types.ts`。
  */
-import type { MessageSource } from "../protocol/types.ts";
+import type { MessageSource, Usage } from "../protocol/types.ts";
 
 /** 提交回合所需的最小能力（TurnScheduler 已符合）。 */
 export interface AvatarTurnSubmitter {
@@ -20,6 +20,17 @@ export type AvatarChatResolver = (botId: string) => { channelId: string; chatId:
 
 /** 往某 Bot 主会话追加一条留言（不触发回合）。 */
 export type AvatarNoteNotifier = (
+  botId: string,
+  input: { text: string; source: MessageSource; usage?: Usage },
+) => Promise<{ botId: string; messageId: string }>;
+
+/**
+ * 旁路 prompt 回声：把用户敲的那句话记进主会话消息列表（不进模型上下文）。
+ *
+ * 与 `AvatarNoteNotifier` 的区别：那条是「结果」（左侧 Bot 消息），
+ * 这条是「触发词」（右侧用户气泡）。
+ */
+export type AvatarPromptNotifier = (
   botId: string,
   input: { text: string; source: MessageSource },
 ) => Promise<{ botId: string; messageId: string }>;

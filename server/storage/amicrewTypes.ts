@@ -15,6 +15,13 @@ export const AMICREW_MESSAGE_CUSTOM_TYPE = "amicrew.message";
 export const AMICREW_TURN_CUSTOM_TYPE = "amicrew.turn";
 export const AMICREW_STEER_CUSTOM_TYPE = "amicrew.steer";
 /**
+ * 旁路输入的回声（`/avatar <任务>` 这类不建回合的输入）。
+ *
+ * `type:"custom"` → **不进** LLM 上下文；它只是让消息列表里看得到用户当时敲的
+ * 那句话（右侧气泡，带来源与时间），与分身结果（左侧）成对。
+ */
+export const AMICREW_PROMPT_CUSTOM_TYPE = "amicrew.prompt";
+/**
  * 消息塑形的摘要（`custom_message`，由 `runtime/shaping.ts` 写入）。
  *
  * **进** LLM 上下文（`role: "custom"`，`display: false` 所以 TUI 不单独渲染），

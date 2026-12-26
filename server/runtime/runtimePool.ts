@@ -9,7 +9,7 @@
 import { BotRegistry } from "../bots/registry.ts";
 import { EventBus } from "../events/bus.ts";
 import { paths } from "../paths.ts";
-import type { Bot, MessageSource, Turn } from "../protocol/types.ts";
+import type { Bot, MessageSource, Turn, Usage } from "../protocol/types.ts";
 import { BotRuntime } from "./botRuntime.ts";
 import { markBotFinished, markBotRunning } from "./botStatus.ts";
 import type { CronService } from "../cron/service.ts";
@@ -447,10 +447,25 @@ export class RuntimePool {
    */
   async notifyMain(
     botId: string,
-    input: { text: string; source: MessageSource },
+    input: { text: string; source: MessageSource; usage?: Usage },
   ): Promise<{ botId: string; messageId: string }> {
     const runtime = await this.get(botId);
     const { messageId } = await runtime.appendNote(input);
+    return { botId, messageId };
+  }
+
+  /**
+   * 往某个 Bot 的**主会话**追加一条旁路 prompt 回声（不进模型上下文）。
+   *
+   * `/avatar <任务>` 这类不建回合的输入走它：消息列表里看得到用户敲的那句话，
+   * 与左侧的分身结果成对。
+   */
+  async notifyMainPrompt(
+    botId: string,
+    input: { text: string; source: MessageSource },
+  ): Promise<{ botId: string; messageId: string }> {
+    const runtime = await this.get(botId);
+    const { messageId } = await runtime.appendPrompt(input);
     return { botId, messageId };
   }
 

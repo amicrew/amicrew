@@ -23,6 +23,7 @@ import {
   defaultAvatarTitle,
   type AvatarChatResolver,
   type AvatarNoteNotifier,
+  type AvatarPromptNotifier,
   type AvatarTurnSubmitter,
 } from "./types.ts";
 
@@ -32,7 +33,12 @@ export {
   MAX_TASK_LENGTH,
   SUMMARY_MAX,
 } from "./types.ts";
-export type { AvatarChatResolver, AvatarNoteNotifier, AvatarTurnSubmitter };
+export type {
+  AvatarChatResolver,
+  AvatarNoteNotifier,
+  AvatarPromptNotifier,
+  AvatarTurnSubmitter,
+};
 
 export type AvatarServiceOptions = {
   bots: BotRegistry;
@@ -43,6 +49,12 @@ export type AvatarServiceOptions = {
   resolveChat?: AvatarChatResolver;
   /** 留言通道：把结果直接贴进本 Bot 主会话（不触发回合）。 */
   notes?: AvatarNoteNotifier;
+  /**
+   * 旁路 prompt 通道：把用户敲的那句话（`/avatar ...`）记进主会话。
+   *
+   * 不传则消息列表里只有结果、没有 prompt —— 看起来像凭空冒出来的回复。
+   */
+  prompts?: AvatarPromptNotifier;
   /** 直接往渠道发一条消息（结果同步到飞书用）；不传则只在会话里可见。 */
   sendToChannel?: (botId: string, text: string) => Promise<unknown>;
   /** 打断某个回合（abort 用）。 */
@@ -63,6 +75,7 @@ export class AvatarService {
   #store: AvatarStore;
   #resolveChat: AvatarChatResolver | undefined;
   #notes: AvatarNoteNotifier | undefined;
+  #prompts: AvatarPromptNotifier | undefined;
   #sendToChannel: ((botId: string, text: string) => Promise<unknown>) | undefined;
   #abortTurn: ((turnId: string) => Promise<boolean>) | undefined;
   #log: (level: "info" | "warn" | "error", message: string) => void;
@@ -79,6 +92,7 @@ export class AvatarService {
     this.#store = opts.store;
     this.#resolveChat = opts.resolveChat;
     this.#notes = opts.notes;
+    this.#prompts = opts.prompts;
     this.#sendToChannel = opts.sendToChannel;
     this.#abortTurn = opts.abortTurn;
     this.#log = opts.log ?? (() => {});
@@ -91,7 +105,10 @@ export class AvatarService {
    *
    * 立即返回启动回执 —— 回合在独立会话里后台跑，结果完成后回投主会话。
    */
-  async spawn(botId: string, input: { task: string; title?: string }): Promise<AvatarTask> {
+  async spawn(
+    botId: string,
+    input: { task: string; title?: string; promptText?: string },
+  ): Promise<AvatarTask> {
     const text = input.task?.trim();
     if (!text) {
       throw new ProtocolError("INVALID_ARGUMENT", "分身任务描述不能为空", { field: "task" });
@@ -165,6 +182,16 @@ export class AvatarService {
         modifiedAt: now(),
       };
       this.#store.append(botId, updated);
+      // 用户输入 `/avatar ...` 这类「不进回合」的触发方式：把 prompt 本身记进主会话
+      // （来源 = 分身 task），消息列表里才有「右侧 prompt + 左侧结果」的成对。
+      if (input.promptText) {
+        const promptSource: MessageSource = { kind: "avatar", role: "task", avatarId: id, title };
+        try {
+          await this.#prompts?.(botId, { text: input.promptText, source: promptSource });
+        } catch (err) {
+          this.#log("warn", `分身 prompt 记入主会话失败：${errText(err)}`);
+        }
+      }
       return updated;
     } catch (err) {
       const idx = this.#pending.indexOf(active);
@@ -213,6 +240,7 @@ export class AvatarService {
       endedAt,
       durationMs: turn.durationMs ?? endedAt - record.startedAt,
       modifiedAt: endedAt,
+      ...(turn.usage ? { usage: turn.usage } : {}),
     };
     if (turn.answer) {
       next.answer = turn.answer.slice(0, MAX_ANSWER_LENGTH);
@@ -302,7 +330,11 @@ export class AvatarService {
       this.#log("warn", `分身「${avatar.title ?? avatar.id}」结果没有留言通道，只留在记录里`);
       return;
     }
-    void this.#notes(avatar.botId, { text, source }).catch((err: unknown) => {
+    void this.#notes(avatar.botId, {
+      text,
+      source,
+      ...(avatar.usage ? { usage: avatar.usage } : {}),
+    }).catch((err: unknown) => {
       this.#log("error", `分身结果回投失败：${errText(err)}`);
     });
     // 渠道那边：以前靠「主会话跑一轮 + 回合结束投递」带过去，现在没回合了，直接发。
