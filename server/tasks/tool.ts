@@ -38,16 +38,16 @@ const TASK_TOOL_PARAMS = {
       type: "string",
       enum: [...ACTION_LIST],
       description:
-        "list=看任务列表；propose=提一条新任务（可能待审批）；update=更新自己提的任务状态/内容；reject=撤回自己提的待审批任务",
+        "list=看待办列表；propose=提一条新待办（可能待审批）；update=更新自己提的待办状态/内容；reject=撤回自己提的待审批待办",
     },
     taskId: {
       type: "string",
-      description: "任务 id（update / reject 必填）。",
+      description: "待办 id（update / reject 必填）。",
     },
     description: {
       type: "string",
       description:
-        "任务描述：要做什么、范围、验收标准（propose 必填）。几句话写清即可，不要罗列无关背景。",
+        "待办描述：要做什么、范围、验收标准（propose 必填）。几句话写清即可，不要罗列无关背景。",
     },
     reason: {
       type: "string",
@@ -74,13 +74,13 @@ const TASK_TOOL_PARAMS = {
 export function createTaskTool(opts: TaskToolOptions): ToolDefinition {
   return {
     name: "amicrew_task",
-    label: "任务列表",
+    label: "待办列表",
     description:
-      "管理本 Bot 的任务列表（提案 / 审批 / 执行 / 完成）。" +
-      "propose 提一条任务：只有用户在对话里让你拆的（界面 / 飞书）才直接入队；其余情况（定时任务、派发、留言等）一律进入待审批，等用户在界面上同意。" +
-      "执行任务时结束时**必须**调用 update 把状态标成 done 或 failed，否则任务会卡在执行中。" +
+      "管理本 Bot 的待办列表（提案 / 审批 / 执行 / 完成）。" +
+      "propose 提一条待办：只有用户在对话里让你拆的（界面 / 飞书）才直接入队；其余情况（定时任务、派发、留言等）一律进入待审批，等用户在界面上同意。" +
+      "执行待办时结束时**必须**调用 update 把状态标成 done 或 failed，否则待办会卡在执行中。" +
       "list 可以随时查看当前列表。",
-    promptSnippet: "amicrew_task：提案 / 更新任务列表（有生命周期，需审批）",
+    promptSnippet: "amicrew_task：提案 / 更新待办列表（有生命周期，需审批）",
     parameters: TASK_TOOL_PARAMS as never,
     async execute(_toolCallId: string, params: unknown) {
       const args = (params ?? {}) as Record<string, unknown>;
@@ -128,7 +128,7 @@ function handleList(opts: TaskToolOptions) {
 
 function handlePropose(opts: TaskToolOptions, args: Record<string, unknown>) {
   const description = readString(args.description);
-  if (!description) return { ok: false, error: "propose 需要 description（任务描述）" };
+  if (!description) return { ok: false, error: "propose 需要 description（待办描述）" };
 
   const priorityRaw = readString(args.priority);
   if (priorityRaw !== undefined && !isPriority(priorityRaw)) {
@@ -155,7 +155,7 @@ function handlePropose(opts: TaskToolOptions, args: Record<string, unknown>) {
     hint:
       task.status === "proposed"
         ? "已提交为待审批提案，用户同意后才会执行。不要声称已经开始做。"
-        : "已入队，会在任务 runner 下一次触发时执行。",
+        : "已入队，会在待办 runner 下一次触发时执行。",
   };
 }
 
@@ -163,7 +163,7 @@ function handleUpdate(opts: TaskToolOptions, args: Record<string, unknown>) {
   const taskId = readString(args.taskId);
   if (!taskId) return { ok: false, error: "update 需要 taskId" };
   const task = opts.service.get(opts.botId, taskId);
-  if (!task) return { ok: false, error: `任务不存在：${taskId}` };
+  if (!task) return { ok: false, error: `待办不存在：${taskId}` };
 
   const status = readString(args.status);
   const note = readString(args.note);
@@ -187,13 +187,13 @@ function handleUpdate(opts: TaskToolOptions, args: Record<string, unknown>) {
       return {
         ok: false,
         error:
-          "这条任务是用户建的，Bot 只能回报执行结果（执行中 → done / failed），不能改内容；要调整请让用户改。",
+          "这条待办是用户建的，Bot 只能回报执行结果（执行中 → done / failed），不能改内容；要调整请让用户改。",
       };
     }
   }
-  // 护栏②：只能改未终结的任务。
+  // 护栏②：只能改未终结的待办。
   if (task.status !== "proposed" && task.status !== "approved" && task.status !== "running") {
-    return { ok: false, error: `任务处于 ${task.status}，不能再更新。` };
+    return { ok: false, error: `待办处于 ${task.status}，不能再更新。` };
   }
 
   // 护栏③：status 只接受 done / failed —— 不允许把 running 改回 approved。
@@ -222,13 +222,13 @@ function handleReject(opts: TaskToolOptions, args: Record<string, unknown>) {
   const taskId = readString(args.taskId);
   if (!taskId) return { ok: false, error: "reject 需要 taskId" };
   const task = opts.service.get(opts.botId, taskId);
-  if (!task) return { ok: false, error: `任务不存在：${taskId}` };
-  // 护栏：只能撤回自己提的、且还在待审批的（不能撤回用户建的任务）。
+  if (!task) return { ok: false, error: `待办不存在：${taskId}` };
+  // 护栏：只能撤回自己提的、且还在待审批的（不能撤回用户建的待办）。
   if (task.source.kind === "user") {
-    return { ok: false, error: "这条任务是用户建的，Bot 不能撤回。" };
+    return { ok: false, error: "这条待办是用户建的，Bot 不能撤回。" };
   }
   if (task.status !== "proposed") {
-    return { ok: false, error: `任务处于 ${task.status}，只有待审批的提案可以撤回。` };
+    return { ok: false, error: `待办处于 ${task.status}，只有待审批的提案可以撤回。` };
   }
   const saved = opts.service.decide(
     opts.botId,

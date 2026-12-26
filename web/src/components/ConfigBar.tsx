@@ -192,7 +192,7 @@ export function ConfigBar() {
       />
       <Cap
         icon="list"
-        label="任务"
+        label="待办"
         value={
           taskCount === null
             ? "—"
@@ -268,7 +268,7 @@ function Cap({
           ring !== undefined && ringTitle
             ? ringTitle
             : spinning
-              ? "任务执行中"
+              ? "待办执行中"
               : onClick
                 ? `打开${label}配置`
                 : undefined

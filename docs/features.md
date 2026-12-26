@@ -82,7 +82,7 @@ web 用户回合完成后顺带把答复发一份到该 Bot 最近会话（接�
     语义是**不干预主会话**：不写 `bot.status`、不推回合事件，摘要进 `cron_runs.jsonl`。
   - **两种位置都不自动发渠道**（`delivery` 已废弃）：要让用户收到消息，在 prompt 里让 Bot 自己调 `amicrew_message`
     —— 缺省发到该 Bot 最近一次入站的会话，换群 / 换渠道不用重建任务。
-  - 内部任务（目前只有任务 runner）只能 `main`。
+  - 内部任务（目前只有待办 runner）只能 `main`。
 - 触发时正文前统一加 `本次任务由定时任务「<名字>」触发。` + 空行（`internal` 不加；头里不带时刻，由 runtime 注入）。
 - 后台结论用 `amicrew_message` `to:"main"`/`to:"<botId>"` 留言（加 `[…留言]` 前缀，**不触发回合、不烧 token**）。
 
@@ -93,7 +93,7 @@ web 用户回合完成后顺带把答复发一份到该 Bot 最近会话（接�
 改的是 pi 的 `context` 深拷贝，**不落盘、页面不显示**，只给模型看。
 `server/runtime/timestamp.ts`，装配在 `server/runtime/extensions.ts`。
 
-## 任务（Task）
+## 待办（Task）
 
 Bot 的「要干什么」清单（有审批与生命周期）；定时任务是「几点干什么」的闹钟。存 `bots/<id>/tasks.json`。
 
@@ -102,17 +102,17 @@ Bot 的「要干什么」清单（有审批与生命周期）；定时任务是�
 - 审批（`server/tasks/service.ts`）：用户回合里提案 → 直接 `approved`；Bot 在**自治回合**（cron / 重启通知）提案 → `proposed`（不许自己给自己批活）。
 - 来源看「谁要的」：界面里让 Bot 拆解 → `{kind:"user",byBot:true}`；自治/派发回合提 → `{kind:"bot"}`。
 - 可用队列：`approved` 按 `(priority 降序, proposedAt 升序)`，三档 `blocked` / `normal` / `backlog`。
-- **任务 runner**（`server/tasks/runner.ts`）：一条 `internal + taskRunner` 内部定时任务
+- **待办 runner**（`server/tasks/runner.ts`）：一条 `internal + taskRunner` 内部定时任务
   （固定 id `cron_taskrunner_<botId>`，每 2 分钟），四级纯代码闸门：
   1. 队列空 → 停用（**零 tick、零落盘**）；2. Bot 忙 → 退避；
-  3. 距上回合结束 < 10 分钟 → 退避（例外：上一回合本身就是任务 prompt → 按 2 分钟连跑，标志只在内存）；
-  4. 取队首 → 标 `running`（`attempts+1`、打心跳）→ 正文换成任务内容
+  3. 距上回合结束 < 10 分钟 → 退避（例外：上一回合本身就是待办 prompt → 按 2 分钟连跑，标志只在内存）；
+  4. 取队首 → 标 `running`（`attempts+1`、打心跳）→ 正文换成待办内容
 - **绝不 create/delete**：始终同一个 id，只 `patch({enabled})`，否则会留孤儿任务。
 - 心跳 reconcile：启动时与每次同步前，心跳超 30 分钟且 Bot 不忙的 `running` 退回 `approved`；
   `attempts >= 3` 转 `failed` 等人工。
 - 回合结束兜底：Bot 忘了 `update` 也能推进 —— 成功 → `done`（note「自动标记」），失败 → `failed` + 错误。
 - 工具 `amicrew_task`：`list` / `propose` / `update`（只改自己提的，`status` 仅 done/failed）/ `reject`（只撤回自己提的 proposed）。**无** `create`、`delete`。
-- runner 不进定时任务列表；用户感知在「任务」tab 顶部状态条（可用几条 / runner 启停 / 退避原因）。
+- runner 不进定时任务列表；用户感知在「待办」tab 顶部状态条（可用几条 / runner 启停 / 退避原因）。
 
 ## 系统提示词怎么拼
 

@@ -1,11 +1,11 @@
 /**
- * 任务列表面板 —— Bot 配置 › 任务。
+ * 待办列表面板 —— Bot 配置 › 待办。
  *
  * 与「定时任务」的区别：
- *   定时任务 = 「几点干什么」的闹钟；任务 = 「要干什么」的清单，有审批与生命周期。
+ *   定时任务 = 「几点干什么」的闹钟；待办 = 「要干什么」的清单，有审批与生命周期。
  *
  * 顶部状态条回答一个关键问题：**为什么没在跑**（队列空 / Bot 忙 / 静默期）。
- * 没有它的话，用户看到 approved 任务躺着不动只会以为坏了。
+ * 没有它的话，用户看到 approved 待办躺着不动只会以为坏了。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -30,7 +30,7 @@ const STATUS_LABEL: Record<TaskStatus, string> = {
 /** 列表里描述的最大字数（超出截断加省略号；完整内容在悬停提示里）。 */
 const DESC_PREVIEW = 100;
 
-/** 每页条数（任务行较高，一屏放不下太多）。 */
+/** 每页条数（待办行较高，一屏放不下太多）。 */
 const PAGE_SIZE = 10;
 
 /** 描述 → 列表单行预览（按字数截断，不按像素 —— 口径确定、好验证）。 */
@@ -60,7 +60,7 @@ function sourceLabel(task: BotTask): string {
     case "bot":
       return "Bot";
     case "task":
-      return "任务";
+      return "待办";
     default:
       return "系统";
   }
@@ -85,7 +85,7 @@ function when(ts: number | undefined): string {
   )}:${p(d.getSeconds())}`;
 }
 
-/** Bot 级任务页。 */
+/** Bot 级待办页。 */
 export function TasksPage({ botId }: { botId: string }) {
   const { state, toast } = useApp();
   const { taskVersion } = state;
@@ -116,7 +116,7 @@ export function TasksPage({ botId }: { botId: string }) {
     } catch (err) {
       if (!failedRef.current) {
         failedRef.current = true;
-        toastRef.current(`读取任务失败：${describe(err)}`, "error");
+        toastRef.current(`读取待办失败：${describe(err)}`, "error");
       }
     }
   }, [botId, showRejected]);
@@ -142,7 +142,7 @@ export function TasksPage({ botId }: { botId: string }) {
   }
 
   async function remove(task: BotTask): Promise<void> {
-    if (!window.confirm(`删除任务「${preview(task.description)}」？`)) return;
+    if (!window.confirm(`删除待办「${preview(task.description)}」？`)) return;
     try {
       await rpc.taskDelete({ botId, taskId: task.id });
       toast("已删除");
@@ -226,7 +226,7 @@ export function TasksPage({ botId }: { botId: string }) {
   const visible = ordered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const closeDetail = useCallback(() => setSelId(null), []);
-  /** 选中的任务：任务被删后自然变 null，抽屉随之关闭。 */
+  /** 选中的待办：待办被删后自然变 null，抽屉随之关闭。 */
   const selected = selId ? (ordered.find((t) => t.id === selId) ?? null) : null;
 
   // 换 Bot 或切筛选后回到第一页（否则会停在一个空页上）。
@@ -238,9 +238,9 @@ export function TasksPage({ botId }: { botId: string }) {
     <div className={s.page}>
       <div className={s.head}>
         <div>
-          <h2>任务</h2>
+          <h2>待办</h2>
           <div className={s.sub}>
-            有可执行任务时由任务 runner 按序执行，任务会发送到主会话，遵守忙时退避原则。
+            有可执行待办时由待办 runner 按序执行，待办会发送到主会话，遵守忙时退避原则。
           </div>
         </div>
         <div className={s.headActions}>
@@ -261,7 +261,7 @@ export function TasksPage({ botId }: { botId: string }) {
               setDialog(true);
             }}
           >
-            ＋ 新建任务
+            ＋ 新建待办
           </button>
         </div>
       </div>
@@ -322,7 +322,7 @@ export function TasksPage({ botId }: { botId: string }) {
 
       {tasks.length === 0 ? (
         <div className={s.empty}>
-          还没有任务。点「新建任务」加一条，或在对话里让 Bot 提案（自治回合提的会先进入待审批）。
+          还没有待办。点「新建待办」加一条，或在对话里让 Bot 提案（自治回合提的会先进入待审批）。
         </div>
       ) : (
         <div className={s.table}>
@@ -348,7 +348,7 @@ export function TasksPage({ botId }: { botId: string }) {
                 setSelId((cur) => (cur === task.id ? null : task.id));
               }}
             >
-              <div className={s.cellId} title={`任务 ID：${task.id}（点击可全选）`}>
+              <div className={s.cellId} title={`待办 ID：${task.id}（点击可全选）`}>
                 {task.id}
               </div>
               <div className={s.cellTitle}>
@@ -460,7 +460,7 @@ export function TasksPage({ botId }: { botId: string }) {
 }
 
 /**
- * 任务详情抽屉：点列表行从右侧滑出。
+ * 待办详情抽屉：点列表行从右侧滑出。
  *
  * 列表里长文本一律截断（预览 100 字 / 两行），原生 title 悬浮窗又装不下几十行，
  * 所以完整内容统一放到这里：可滚动、可选中复制，操作按钮也跟着过来 ——
@@ -491,9 +491,9 @@ function TaskDetail({
   const canDelete = ["proposed", "approved", "rejected", "done", "failed"].includes(task.status);
 
   return (
-    <aside className={s.drawer} aria-label="任务详情">
+    <aside className={s.drawer} aria-label="待办详情">
       <div className={s.dHead}>
-        <span className={s.dId} title={`任务 ID：${task.id}`}>
+        <span className={s.dId} title={`待办 ID：${task.id}`}>
           {task.id}
         </span>
         {task.priority !== "normal" ? (
@@ -514,7 +514,7 @@ function TaskDetail({
           <dt>来源</dt>
           <dd>
             {sourceLabel(task)}
-            {task.source.kind === "task" ? `（父任务 ${task.source.parentId}）` : ""}
+            {task.source.kind === "task" ? `（父待办 ${task.source.parentId}）` : ""}
           </dd>
           <dt>创建</dt>
           <dd>
@@ -621,7 +621,7 @@ function TaskDetail({
   );
 }
 
-/** 新建任务弹窗。 */
+/** 新建待办弹窗。 */
 function NewTaskDialog({
   botId,
   onClose,
@@ -649,7 +649,7 @@ function NewTaskDialog({
         ...(reason.trim() ? { reason: reason.trim() } : {}),
         priority,
       });
-      toast("已创建任务");
+      toast("已创建待办");
       await onCreated();
     } catch (err) {
       toast(`创建失败：${describe(err)}`, "error");
@@ -660,9 +660,9 @@ function NewTaskDialog({
   return (
     <div className={s.mask} onClick={onClose} role="presentation">
       <div className={s.dialog} onClick={(e) => e.stopPropagation()} role="presentation">
-        <h3>新建任务</h3>
+        <h3>新建待办</h3>
         <label className={s.field}>
-          <span>任务描述</span>
+          <span>待办描述</span>
           <textarea
             autoFocus
             rows={4}

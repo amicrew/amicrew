@@ -56,10 +56,10 @@ export const HEARTBEAT_TIMEOUT_MS = 30 * 60_000;
 export const MAX_ATTEMPTS = 3;
 
 /** runner 任务的名字（这个名字会作为消息来源徽标显示给用户）。 */
-const RUNNER_NAME = "任务";
+const RUNNER_NAME = "待办";
 
 /** 占位正文 —— 真正文由闸门替换（闸门没放行就永远用不到它）。 */
-const RUNNER_PROMPT = "【任务 runner】本轮的正文由任务列表决定；看到这段说明闸门没生效，请直接结束本轮。";
+const RUNNER_PROMPT = "【待办 runner】本轮的正文由待办列表决定；看到这段说明闸门没生效，请直接结束本轮。";
 
 export type TaskRunnerOptions = {
   tasks: TaskService;
@@ -77,18 +77,18 @@ export function isUserActivity(source: MessageSource | undefined): boolean {
 /** 喂给模型的正文。 */
 export function buildTaskPrompt(task: BotTask): string {
   return [
-    "【任务执行】本轮由「任务 runner」触发。",
+    "【待办执行】本轮由「待办 runner」触发。",
     "",
-    `任务 ID：${task.id}`,
-    "任务描述：",
+    `待办 ID：${task.id}`,
+    "待办描述：",
     task.description,
     `原因：${task.reason || "（无）"}`,
     "",
     "要求：",
-    "1. 按任务描述执行，做完就停；不要顺手扩范围。",
+    "1. 按待办描述执行，做完就停；不要顺手扩范围。",
     `2. 结束时**必须**调用 amicrew_task(action="update", taskId="${task.id}", status="done", note="<一句话结果>")。`,
     '3. 做不了 / 被阻塞 → status="failed"，note 写清卡点（不要默默放弃）。',
-    "4. 如果执行过程中发现还有后续工作，可以用 amicrew_task(action=\"propose\") 提新任务，",
+    "4. 如果执行过程中发现还有后续工作，可以用 amicrew_task(action=\"propose\") 提新待办，",
     "   它们会进入待审批列表，不会自动执行。",
   ].join("\n");
 }
@@ -149,7 +149,7 @@ export class TaskRunner {
     const runner = this.findRunner(botId);
     if (!runner || !runner.enabled) return { ok: false, reason: "队列为空" };
     if (this.#isBusy(botId)) return { ok: false, reason: "bot 执行中，等这一轮结束" };
-    if (this.#cron.isInflight(runner.id)) return { ok: false, reason: "上一轮任务还在跑" };
+    if (this.#cron.isInflight(runner.id)) return { ok: false, reason: "上一轮待办还在跑" };
     this.#forceSilence.add(botId);
     try {
       const res = await this.#cron.fire(runner);
@@ -207,11 +207,11 @@ export class TaskRunner {
     const next = queue[0]!;
     if (next.attempts >= MAX_ATTEMPTS) {
       this.#tasks.reportStatus(botId, next.id, "failed", "尝试次数超限");
-      return { allow: false, reason: `任务 ${next.id} 已超尝试上限` };
+      return { allow: false, reason: `待办 ${next.id} 已超尝试上限` };
     }
     this.#tasks.markRunning(botId, next.id);
     this.#tasks.patchState(botId, { lastBackoffReason: undefined });
-    this.#log("info", `[${botId}] 执行任务：${taskLabel(next)}`);
+    this.#log("info", `[${botId}] 执行待办：${taskLabel(next)}`);
     return { allow: true, prompt: buildTaskPrompt(next) };
   }
 
@@ -257,7 +257,7 @@ export class TaskRunner {
         if (turn.status === "failed") {
           const message = turn.error?.message ?? "回合失败";
           this.#tasks.reportStatus(botId, task.id, "failed", message);
-          this.#log("warn", `[${botId}] 任务失败：${taskLabel(task)} —— ${message}`);
+          this.#log("warn", `[${botId}] 待办失败：${taskLabel(task)} —— ${message}`);
         } else {
           this.#tasks.markDoneFallback(botId, task.id);
         }
@@ -274,6 +274,10 @@ export class TaskRunner {
   #enableRunner(botId: string): void {
     const existing = this.findRunner(botId);
     if (existing) {
+      // 名字会作为消息来源徽标显示给用户；老数据叫「任务」，改叫「待办」后顺手跟上
+      if (existing.name !== RUNNER_NAME) {
+        this.#cron.updateInternal(botId, existing.id, { name: RUNNER_NAME });
+      }
       if (existing.enabled) return;
       this.#cron.rearm(botId, existing.id, now() + RUNNER_INTERVAL_MS);
       this.#tasks.patchState(botId, { runnerDisabledReason: undefined });
@@ -292,9 +296,9 @@ export class TaskRunner {
       });
       this.#cron.rearm(botId, created.id, now() + RUNNER_INTERVAL_MS);
       this.#tasks.patchState(botId, { runnerDisabledReason: undefined });
-      this.#log("info", `[${botId}] 任务 runner 已创建并启用`);
+      this.#log("info", `[${botId}] 待办 runner 已创建并启用`);
     } catch (err) {
-      this.#log("error", `[${botId}] 任务 runner 创建失败：${errText(err)}`);
+      this.#log("error", `[${botId}] 待办 runner 创建失败：${errText(err)}`);
     }
   }
 
@@ -327,10 +331,10 @@ export class TaskRunner {
 
       if (task.attempts >= MAX_ATTEMPTS) {
         this.#tasks.reportStatus(botId, task.id, "failed", "执行超时（进程中断），已超尝试上限");
-        this.#log("warn", `[${botId}] 任务超时转失败：${taskLabel(task)}`);
+        this.#log("warn", `[${botId}] 待办超时转失败：${taskLabel(task)}`);
       } else {
         this.#tasks.requeue(botId, task.id, "执行超时（进程中断），已退回队列");
-        this.#log("warn", `[${botId}] 任务超时退回队列：${taskLabel(task)}`);
+        this.#log("warn", `[${botId}] 待办超时退回队列：${taskLabel(task)}`);
       }
     }
   }

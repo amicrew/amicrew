@@ -30,7 +30,7 @@
 | `bot.json` | 配置（snake_case）：`model_id`、`thinking_level`、`workspace_path`、`description`、`channels`、`mcp_ids`、`cron_task_ids`、`session_id`、`status`、`last_input_at`、`last_duration_ms`。**没有 `identity`** —— 角色与规则在 `AGENT.md` |
 | `AGENT.md` | Bot 级提示词段。用**单数**（pi 只认复数 `AGENTS.md`） |
 | `MEMORY.md` / `memory-state.json` / `memory-backup/` | 长期记忆（两区）/ 提取游标与上次复盘结果 / 变更备份 |
-| `tasks.json` | 任务列表 + 运行时状态（`state.last_turn_end_at` 静默锚点、`state.runner_disabled_reason`） |
+| `tasks.json` | 待办列表 + 运行时状态（`state.last_turn_end_at` 静默锚点、`state.runner_disabled_reason`） |
 | `skills/` / `mcp.json` | Bot 专属技能（同 id 覆盖全局）/ Bot 专属 MCP（不受 `mcp_ids` 白名单影响，由 loader 在 `session_start` 时合并） |
 | `sessions/` | 会话转录（JSONL，pi 格式，`<时间>_<sessionId>.jsonl`）+ 每日对话导出 `YYYY-MM-DD.chat.txt`（记忆原料）+ 每日主线摘要 `YYYY-MM-DD.summary.txt`（跨天复盘产物；索引只认 `.jsonl`） |
 | `cron/` | 定时任务**独立会话**转录：默认每天一份 `c_<taskId>_<YYYYMMDD>.jsonl`（显式 `fresh:false` 才是固定的 `c_<taskId>.jsonl`、上下文跨天累积）。故意不放 `sessions/` —— 索引只扫那边，所以它不进主对话视图 |

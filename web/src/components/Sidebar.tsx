@@ -135,7 +135,7 @@ export function Sidebar() {
                   ? "完成"
                   : "空闲";
 
-          // 角标 = 未读回复 + 待执行任务 + 待批提案
+          // 角标 = 未读回复 + 待执行待办 + 待批提案
           const entry = state.inbox[bot.id];
           const unread = entry
             ? entry.replyAts.filter((at) => at > (readAt[bot.id] ?? 0)).length
@@ -145,7 +145,7 @@ export function Sidebar() {
           const badge = unread + tasks + proposals;
           const badgeTitle = [
             unread > 0 ? `未读 ${unread}` : "",
-            tasks > 0 ? `任务 ${tasks}` : "",
+            tasks > 0 ? `待办 ${tasks}` : "",
             proposals > 0 ? `提案 ${proposals}` : "",
           ]
             .filter(Boolean)

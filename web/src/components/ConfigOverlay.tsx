@@ -52,7 +52,7 @@ const BOT_NAV: NavItem[] = [
   { id: "skills", label: "技能", icon: "sparkle", available: true },
   { id: "mcp", label: "MCP", icon: "hub", available: true },
   { id: "channels", label: "渠道", icon: "chat", available: true },
-  { id: "tasks", label: "任务", icon: "list", available: true },
+  { id: "tasks", label: "待办", icon: "list", available: true },
   { id: "crons", label: "定时任务", icon: "clock", available: true },
 ];
 

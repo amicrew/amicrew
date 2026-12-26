@@ -18,7 +18,7 @@
 | model | `model.list` / `model.default` / `model.providers` / `model.provider.add` / `model.provider.remove` / `model.probe` / `model.limits.set` | `list` = **已配置**提供商的可用模型（以运行时目录为准，不再读文件判据）；`providers` = 全量提供商目录（内置 + 自定义，带配置状态 / 凭证来源 / 提问步骤 / 模型数，已配置项附带模型清单：每个模型带当前生效的 `contextWindow` / `maxTokens` 与是否被我们改过）；`provider.add` 写自定义端点到 `models.json`（`api` 只收 `openai-completions` / `anthropic-messages`，key 可选、给了也只进 `auth.json`）；`provider.remove` 连端点带凭证一起删；`probe` 拿 `{ baseUrl, api, apiKey }` 拉一次 `/models` 列表兼连通性测试；`limits.set` 拿 `{ provider, modelId, contextWindow?, maxTokens? }` 改上下文规格 —— 字段不传 = 不动，传 `null` = 删掉这一项回到缺省，正整数 = 写进 `models.json` 的 `providers.<id>.modelOverrides.<modelId>`（pi 的最上层覆盖），写完重读目录并返回刷新后的提供商信息
 | prompt | `prompt.get` / `prompt.set` | 三个作用域（`global` / `user` / `bot`）的提示词读写。`global` 额外带 `mode`（`append` / `replace`，落 `settings.json`）；给别的 scope 传 `mode` 报 `INVALID_ARGUMENT` |
 | memory | `memory.get` / `memory.set` / `memory.setBudget` / `memory.history` / `memory.backup` | `MEMORY.md` 读写，全部 **Bot 级**。`get` 返回正文 + 预算 + 各区字数 + `memory-state` + 备份份数；`set` 与 `amicrew_memory` 同一写入路径（超预算报 `INVALID_ARGUMENT`，`details.usage` 带字数）；`setBudget` 夹取 500–8000 / 30–90% 并广播 `bot.updated`；`backup.name` 有白名单校验 |
-| task | `task.list` / `task.create` / `task.update` / `task.decide` / `task.retry` / `task.delete` | 任务管理。`list` 返回 `tasks` + `state` + `available` + `proposed`；`decide` 传 `approve`（缺省 true）+ `reason` |
+| task | `task.list` / `task.create` / `task.update` / `task.decide` / `task.retry` / `task.delete` | 待办管理。`list` 返回 `tasks` + `state` + `available` + `proposed`；`decide` 传 `approve`（缺省 true）+ `reason` |
 | settings | `settings.get` / `settings.update` | 全局设置（含连续对话开关）。两者返回的都是**实际生效**值：没配置过 `defaultThinkingLevel` 时为缺省 `high`。`update` 收 `{ patch }`，目前只认 `defaultThinkingLevel`：`null` / 空串 = 删掉这个键（回到缺省 `high`），其余必须是 pi 认的档位（`off` / `minimal` / `low` / `medium` / `high` / `xhigh` / `max`），写完返回新的全局配置 |
 | websearch | `websearch.get` / `websearch.update` / `websearch.test` | 联网搜索配置（`websearch.json`，全局一份）。`get` 只给 `hasKey`，**永不下发 apiKey**；`update` 收 `{ patch }`（「apiKey 空串=保留、null=清空、非法值不落盘」）；`test` 用已保存配置搜一次，返回 `{ ok, provider, resultCount, sample }` 或 `{ ok:false, error }` |
 | shaping | `shaping.get` / `shaping.update` | 消息塑形配置（`settings.json` 的 `shaping` 段，**全局一份**）。`get` 同时返回 `defaults`（引擎里的默认值，「恢复默认」不必前端硬编码）；`update` 收 `{ patch }`，逐个校验（预算非负整数、比例 `(0,1)`、摘要长度 ≥200、摘要思考强度只能 `low/medium/high`、摘要模型必须在**可用模型列表**里），非法报 `INVALID_ARGUMENT` 且**不落盘**。改完不用重启，下个请求生效 |
@@ -49,7 +49,7 @@
 - 分身：`avatar.started` / `avatar.completed` / `avatar.delivered`（data 带 `avatar: AvatarTask`；`completed` 的 `avatar.pendingDelivery=true` 表示主会话忙、结果暂未投递；`delivered` 在结果投进主会话后发）
 - 消息与回合：`message.created`、`message.updated`（目前只用于「已撤回」）、`turn.created` / `turn.started` / `turn.output.delta` / `turn.output.snapshot` / `turn.usage` / `turn.thinking` / `turn.tool.started` / `turn.tool.updated` / `turn.tool.ended` / `turn.completed` / `turn.failed` / `turn.aborted` / `turn.delivered`
 - 排队：`queue.updated`（全量快照，前端直接替换）
-- 任务：`task.changed`
+- 待办：`task.changed`
 - 模型额度：`model.quota_exhausted`
 - 定时任务：`cron.task.created` / `cron.task.updated` / `cron.task.deleted` / `cron.run.started` / `cron.run.completed`
 - 文件：`file.changed`

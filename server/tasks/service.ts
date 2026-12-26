@@ -194,8 +194,8 @@ export class TaskService {
     this.#log(
       "info",
       saved.status === "proposed"
-        ? `任务提案待审批：${taskLabel(saved)}`
-        : `任务已入队：${taskLabel(saved)}`,
+        ? `待办提案待审批：${taskLabel(saved)}`
+        : `待办已入队：${taskLabel(saved)}`,
     );
     return saved;
   }
@@ -211,7 +211,7 @@ export class TaskService {
   ): BotTask {
     const task = this.#mustGet(botId, taskId);
     if (task.status !== "proposed") {
-      throw new Error(`任务当前状态是 ${task.status}，只有 proposed 可以审批`);
+      throw new Error(`待办当前状态是 ${task.status}，只有 proposed 可以审批`);
     }
     const patch: Partial<BotTask> = {
       status: approve ? "approved" : "rejected",
@@ -236,7 +236,7 @@ export class TaskService {
   ): BotTask {
     const task = this.#mustGet(botId, taskId);
     if (isTerminal(task.status)) {
-      throw new Error(`任务已结束（${task.status}），不能再编辑`);
+      throw new Error(`待办已结束（${task.status}），不能再编辑`);
     }
     const next: Partial<BotTask> = {};
     if (patch.description !== undefined) {
@@ -256,7 +256,7 @@ export class TaskService {
   remove(botId: string, taskId: string): void {
     const task = this.#mustGet(botId, taskId);
     if (!DELETABLE.has(task.status)) {
-      throw new Error(`任务处于 ${task.status}，不能删除（先让它结束）`);
+      throw new Error(`待办处于 ${task.status}，不能删除（先让它结束）`);
     }
     this.#store.softDelete(botId, taskId);
     this.#emit(botId, taskId, "deleted");
@@ -266,7 +266,7 @@ export class TaskService {
   retry(botId: string, taskId: string): BotTask {
     const task = this.#mustGet(botId, taskId);
     if (task.status !== "failed") {
-      throw new Error(`只有 failed 任务可以重试（当前 ${task.status}）`);
+      throw new Error(`只有 failed 待办可以重试（当前 ${task.status}）`);
     }
     const saved = this.#store.patch(botId, taskId, {
       status: "approved",
@@ -294,7 +294,7 @@ export class TaskService {
   ): BotTask {
     const task = this.#mustGet(botId, taskId);
     if (task.status !== "running" && task.status !== "approved") {
-      throw new Error(`任务处于 ${task.status}，不能标记为 ${status}`);
+      throw new Error(`待办处于 ${task.status}，不能标记为 ${status}`);
     }
     const patch: Partial<BotTask> = {
       status,
@@ -334,7 +334,7 @@ export class TaskService {
   markRunning(botId: string, taskId: string): BotTask {
     const task = this.#mustGet(botId, taskId);
     if (task.status !== "approved") {
-      throw new Error(`只有 approved 任务能开跑（当前 ${task.status}）`);
+      throw new Error(`只有 approved 待办能开跑（当前 ${task.status}）`);
     }
     const ts = now();
     const saved = this.#store.patch(botId, taskId, {
@@ -365,7 +365,7 @@ export class TaskService {
   requeue(botId: string, taskId: string, reason: string): BotTask {
     const task = this.#mustGet(botId, taskId);
     if (task.status !== "running") {
-      throw new Error(`只有 running 任务能退回队列（当前 ${task.status}）`);
+      throw new Error(`只有 running 待办能退回队列（当前 ${task.status}）`);
     }
     const saved = this.#store.patch(botId, taskId, {
       status: "approved",
@@ -403,7 +403,7 @@ export class TaskService {
 
   #cleanDescription(text: string): string {
     const trimmed = (text ?? "").trim();
-    if (!trimmed) throw new Error("任务描述不能为空");
+    if (!trimmed) throw new Error("待办描述不能为空");
     return trimmed.slice(0, DESCRIPTION_MAX);
   }
 
@@ -413,7 +413,7 @@ export class TaskService {
 
   #mustGet(botId: string, taskId: string): BotTask {
     const task = this.#store.get(botId, taskId);
-    if (!task) throw new Error(`任务不存在：${taskId}`);
+    if (!task) throw new Error(`待办不存在：${taskId}`);
     return task;
   }
 
