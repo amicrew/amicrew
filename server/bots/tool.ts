@@ -18,11 +18,7 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { BotDispatch, MessageSource } from "../protocol/types.ts";
 import { paths } from "../paths.ts";
-import {
-  BotDispatchService,
-  dispatchStatusLabel,
-  SYNC_WAIT_TIMEOUT_MS,
-} from "./dispatch/service.ts";
+import { BotDispatchService, dispatchStatusLabel } from "./dispatch/service.ts";
 
 export type BotToolOptions = {
   /** 工具所属的 Bot。 */
@@ -35,8 +31,6 @@ export type BotToolOptions = {
    * 只有主 Bot 为 true；缺省按 true 处理（旧调用点语义不变）。
    */
   allowManage?: boolean;
-  /** 同步等待上限（毫秒）；缺省 SYNC_WAIT_TIMEOUT_MS。测试可注入小值。 */
-  syncWaitTimeoutMs?: number;
 };
 
 /** 普通 Bot 可用的动作：看状态 + 派活 + 取结果，没有建 / 改 / 删。 */
@@ -144,13 +138,13 @@ export function createBotTool(opts: BotToolOptions): ToolDefinition {
     description: allowManage
       ? "管理本 Bot 之外的其它 Bot，并给它们派活：创建 / 修改 / 删除 Bot、查 Bot 工作状态、" +
           "给指定 Bot 发送一段任务指令（prompt）、取回派发的执行结果。" +
-          "prompt 会先同步等最多 30 秒：拿到结果就直接返回（不再回投）；" +
-          "30 秒内没拿到就先告诉用户「已派发，完成后回复」，结果跑完后会自动注入本会话。" +
+          "prompt 派出去就立即返回，不等待执行：先简短告诉用户「已派发给 X」，然后结束本回合；" +
+          "子 Bot 跑完后结果会自动作为一条结果消息贴回本会话。" +
           "只能派给别的 Bot，不能派给自己。"
       : "查看其它 Bot 的状态，并给它们派活：列出 / 查看 Bot、查工作状态、" +
           "给指定 Bot 发送一段任务指令（prompt）、取回派发的执行结果。" +
-          "prompt 会先同步等最多 30 秒：拿到结果就直接返回（不再回投）；" +
-          "30 秒内没拿到就先告诉用户「已派发，完成后回复」，结果跑完后会自动注入本会话。" +
+          "prompt 派出去就立即返回，不等待执行：先简短告诉用户「已派发给 X」，然后结束本回合；" +
+          "子 Bot 跑完后结果会自动作为一条结果消息贴回本会话。" +
           "只能派给别的 Bot，不能派给自己；没有创建 / 修改 / 删除 Bot 的权限。",
     promptSnippet: allowManage
       ? "amicrew_bot：创建与管理 Bot、给 Bot 派活并取回结果"
@@ -341,36 +335,17 @@ async function handlePrompt(
 
   const dispatch = await opts.service.dispatch(opts.botId, botId, prompt);
 
-  // 先同步等 30 秒：等到就直接返回（结果标记已取走，不再回投）；
-  // 等不到就转异步 —— 先让主 Bot 回用户一句「已派发」，子 Bot 跑完再回投。
-  const syncWait = opts.syncWaitTimeoutMs ?? SYNC_WAIT_TIMEOUT_MS;
-  const { dispatch: done, timedOut } = await opts.service.waitFor(
-    opts.botId,
-    dispatch.id,
-    syncWait,
-  );
-  if (timedOut) {
-    return {
-      ok: true,
-      dispatchId: dispatch.id,
-      targetBotId: dispatch.targetBotId,
-      targetName: dispatch.targetName,
-      status: "timeout",
-      note:
-        `已派发出去，${Math.round(syncWait / 1000)} 秒内还没跑完。` +
-        "请立刻简短回复用户「已派发给 X，等它跑完我再汇报」（不要编结果），然后结束本回合；" +
-        "子 Bot 跑完后结果会自动注入本会话，届时再向用户汇报。",
-    };
-  }
+  // 不等待执行：派发出去就返回，让主 Bot 立刻回用户一句；结果跑完后走留言贴回本会话。
   return {
     ok: true,
-    dispatchId: done.id,
-    targetBotId: done.targetBotId,
-    targetName: done.targetName,
-    status: done.status,
-    durationMs: done.durationMs,
-    ...(done.answer !== undefined ? { answer: done.answer } : {}),
-    ...(done.error !== undefined ? { error: done.error } : {}),
+    dispatchId: dispatch.id,
+    targetBotId: dispatch.targetBotId,
+    targetName: dispatch.targetName,
+    status: dispatch.status,
+    note:
+      `已派发给「${dispatch.targetName ?? botId}」。` +
+      "请立刻简短回复用户「已派发给 X」，然后结束本回合（不要编结果）；" +
+      "子 Bot 跑完后结果会自动贴回本会话。",
   };
 }
 

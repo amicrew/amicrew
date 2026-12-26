@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef } from "react";
-import type { Message, Turn, Usage } from "../lib/rpc";
+import type { Bot, Message, Turn, Usage } from "../lib/rpc";
 import { streamBuffer } from "../state/streamBuffer";
 import { renderMarkdown } from "../lib/markdown";
 import { formatDuration, formatTime } from "./Sidebar";
 import s from "./message.module.css";
 import { Icon } from "./Icon";
+import { Avatar } from "./avatars";
 
 /**
  * 来源标签：把协议的 MessageSource 映射为原型的徽标样式。
@@ -46,7 +47,11 @@ function sourceBadge(
       };
     }
     case "bot": {
-      // Bot 间派发/回投：显示发起方是谁（名字缺失时退回 id）
+      // Bot 间派发：显示发起方是谁（名字缺失时退回 id）；结果回投是左侧结果消息
+      if (source.role === "result") {
+        const bad = source.status === "failed" || source.status === "aborted";
+        return { cls: bad ? s.bsFailed! : s.bsBot!, text: "派发结果" };
+      }
       const name = source.fromBotName ?? botNames.get(source.fromBotId) ?? source.fromBotId;
       return { cls: s.bsBot!, text: `Bot·${name}` };
     }
@@ -63,22 +68,53 @@ function sourceBadge(
 }
 
 /**
- * 分身结果 —— 左侧 Bot 消息（不再是右侧用户气泡）。
+ * 结果类消息 —— 左侧 Bot 消息（不进回合）。
  *
- * 分身跑完的结果直接作为一条留言贴进主会话，不走回合：
- * 徽标（分身 · 标题）+ 耗时 + 正文，层级跟回合的终答复一致。
+ * 「结果」= 不是用户在说话，而是某个 Bot 交回来的产物：
+ *   - 留言 `note`（后台会话 / 别的 Bot 甩回主对话的一句话）
+ *   - 分身结果 `avatar` / role=result
+ *   - 派发结果回投 `bot` / role=result
+ *
+ * 展示为左侧 Bot 消息：头像 + Bot 名称 + 来源徽标 + 耗时 + 时间 + Markdown 正文。
+ * 头像与名称用**产出方** Bot（有 fromBotId 用它，否则用本消息所属 Bot）。
  */
-export function AvatarResultView({ message }: { message: Message }) {
+export function isResultMessage(message: Message): boolean {
+  const src = message.source;
+  if (src.kind === "note") return true;
+  if (src.kind === "avatar" || src.kind === "bot") return src.role === "result";
+  return false;
+}
+
+export function ResultView({
+  message,
+  bots,
+}: {
+  message: Message;
+  /** botId → Bot（取头像与名称；查不到退回 source 里的名字快照）。 */
+  bots: Map<string, Bot>;
+}) {
   const src = message.source;
   const html = useMemo(() => renderMarkdown(message.text), [message.text]);
-  if (src.kind !== "avatar") return null;
-  const badge = sourceBadge(src, new Map());
-  const dur = src.durationMs !== undefined ? formatDuration(src.durationMs) : "";
+  const botNames = useMemo(() => new Map([...bots].map(([id, b]) => [id, b.name])), [bots]);
+  const badge = sourceBadge(src, botNames);
+  const fromBotId =
+    src.kind === "note" || src.kind === "bot" ? src.fromBotId : message.botId;
+  const bot = bots.get(fromBotId);
+  const name =
+    bot?.name ??
+    (src.kind === "note" || src.kind === "bot" ? src.fromBotName : undefined) ??
+    fromBotId;
+  const dur =
+    (src.kind === "avatar" || src.kind === "bot") && src.durationMs !== undefined
+      ? formatDuration(src.durationMs)
+      : "";
   return (
     <div className={s.avatarRes}>
-      <div className={s.arhead}>
+      <div className={s.bhead}>
+        <Avatar avatar={bot?.avatar} name={name} size={20} />
+        <span className={s.bn}>{name}</span>
         <span className={`${s.bs} ${badge.cls}`}>{badge.text}</span>
-        {dur ? <span className={s.arDur} title="分身用时">{dur}</span> : null}
+        {dur ? <span className={s.arDur} title="这个结果跑了多久">{dur}</span> : null}
         <span className={s.ts}>{formatTime(message.createdAt)}</span>
       </div>
       <div

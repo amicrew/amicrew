@@ -29,6 +29,7 @@ import {
   SUMMARY_MAX,
   type ChatResolver,
   type CreateBotInput,
+  type DispatchNoteNotifier,
   type DispatchTurnSubmitter,
   type RuntimeStateView,
 } from "./types.ts";
@@ -40,17 +41,26 @@ export {
   MAX_CONCURRENT_DISPATCHES,
   MAX_PROMPT_LENGTH,
   SUMMARY_MAX,
-  SYNC_WAIT_TIMEOUT_MS,
 } from "./types.ts";
-export type { ChatResolver, CreateBotInput, DispatchTurnSubmitter, RuntimeStateView };
+export type {
+  ChatResolver,
+  CreateBotInput,
+  DispatchNoteNotifier,
+  DispatchTurnSubmitter,
+  RuntimeStateView,
+};
 
 export type BotDispatchServiceOptions = {
   bots: BotRegistry;
   bus: EventBus;
   scheduler: DispatchTurnSubmitter;
   store: BotDispatchStore;
-  /** 当前会话解析器（渠道层提供）；没有则回投只在会话里可见。 */
+  /** 当前会话解析器（渠道层提供）；没有则不往渠道同步结果。 */
   resolveChat?: ChatResolver;
+  /** 留言通道：把结果直接贴进发起方主会话（不触发回合）。 */
+  notes?: DispatchNoteNotifier;
+  /** 直接往渠道发一条消息（结果同步到飞书用）；不传则只在会话里可见。 */
+  sendToChannel?: (botId: string, text: string) => Promise<unknown>;
   /** 打断目标 Bot 的当前回合（abort 动作）。 */
   abortTurn?: (botId: string) => Promise<boolean>;
   /** 运行时状态查询（status 动作）。 */
@@ -73,6 +83,8 @@ export class BotDispatchService {
   #scheduler: DispatchTurnSubmitter;
   #store: BotDispatchStore;
   #resolveChat: ChatResolver | undefined;
+  #notes: DispatchNoteNotifier | undefined;
+  #sendToChannel: ((botId: string, text: string) => Promise<unknown>) | undefined;
   #abortTurn: ((botId: string) => Promise<boolean>) | undefined;
   #runtimeState: ((botId: string) => RuntimeStateView) | undefined;
   #onBotDeleted: ((botId: string) => void) | undefined;
@@ -82,17 +94,14 @@ export class BotDispatchService {
   #active = new Map<string, ActiveDispatch>();
   /** 已提交但还没拿到 turnId 的派发（防 submit 与回合结束的竞态）。 */
   #pending: ActiveDispatch[] = [];
-  /** 等待结果的调用方（同步等待用）。 */
-  #waiters = new Map<string, (d: BotDispatch) => void>();
-  /** 结果已被调用方同步取走的派发（取走就不再回投，避免重复汇报）。 */
-  #consumed = new Set<string>();
-
   constructor(opts: BotDispatchServiceOptions) {
     this.#bots = opts.bots;
     this.#bus = opts.bus;
     this.#scheduler = opts.scheduler;
     this.#store = opts.store;
     this.#resolveChat = opts.resolveChat;
+    this.#notes = opts.notes;
+    this.#sendToChannel = opts.sendToChannel;
     this.#abortTurn = opts.abortTurn;
     this.#runtimeState = opts.runtimeState;
     this.#onBotDeleted = opts.onBotDeleted;
@@ -398,50 +407,7 @@ export class BotDispatchService {
       { dispatch: next },
       { botId: active.requesterBotId, turnId: turn.id },
     );
-    this.#notifyWaiter(next);
     this.#deliverResult(next);
-  }
-
-  /**
-   * 同步等待一次派发结束。
-   *
-   * 等到（含「已终态」/ 竞态兜底）→ 标记该派发**已被取走**，回合结束时不再回投；
-   * 超时不改记录状态 —— 子 Bot 可能还在跑，结果稍后会到（用 result 动作查，且会回投）。
-   */
-  async waitFor(
-    requesterBotId: string,
-    dispatchId: string,
-    timeoutMs: number,
-  ): Promise<{ dispatch: BotDispatch; timedOut: boolean }> {
-    const current = this.#store.get(requesterBotId, dispatchId);
-    if (!current) {
-      throw new ProtocolError("NOT_FOUND", `派发记录不存在：${dispatchId}`, { dispatchId });
-    }
-    if (isTerminal(current.status)) {
-      this.#consumed.add(dispatchId);
-      return { dispatch: current, timedOut: false };
-    }
-
-    return await new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.#waiters.delete(dispatchId);
-        const latest = this.#store.get(requesterBotId, dispatchId) ?? current;
-        resolve({ dispatch: latest, timedOut: true });
-      }, Math.max(timeoutMs, 0));
-      this.#waiters.set(dispatchId, (d) => {
-        clearTimeout(timer);
-        this.#consumed.add(dispatchId);
-        resolve({ dispatch: d, timedOut: false });
-      });
-      // 竞态：注册等待者之前回合刚好结束 —— 直接结算，别等超时。
-      const latest = this.#store.get(requesterBotId, dispatchId);
-      if (latest && isTerminal(latest.status)) {
-        clearTimeout(timer);
-        this.#waiters.delete(dispatchId);
-        this.#consumed.add(dispatchId);
-        resolve({ dispatch: latest, timedOut: false });
-      }
-    });
   }
 
   /** 打断一次派发（目标 Bot 的当前回合）。 */
@@ -478,27 +444,14 @@ export class BotDispatchService {
 
   // ── 内部 ────────────────────────────────────────────────────────
 
-  /** 唤醒等待者。 */
-  #notifyWaiter(dispatch: BotDispatch): void {
-    const waiter = this.#waiters.get(dispatch.id);
-    if (!waiter) return;
-    this.#waiters.delete(dispatch.id);
-    waiter(dispatch);
-  }
-
   /** 来源 bot 的名字快照（`fromBotName`）—— 快照不了就省略，读的时候退回 id。 */
   #nameOf(botId: string): { fromBotName?: string } {
     const name = this.#bots.tryGet(botId)?.name;
     return name ? { fromBotName: name } : {};
   }
 
-  /** 回投结果到主 Bot 的会话（主 Bot 醒来核实后向用户汇报）。 */
+  /** 回投结果到发起方主会话（留言：不触发回合，以子 Bot 名义贴在左侧）。 */
   #deliverResult(dispatch: BotDispatch): void {
-    // 结果已经通过工具返回值同步交给调用方 —— 不再回投，否则主 Bot 会被唤醒两次。
-    if (this.#consumed.delete(dispatch.id)) {
-      this.#log("info", `派发结果已同步取走，不再回投：${dispatch.id}`);
-      return;
-    }
     const text = formatDispatchResult(dispatch);
     const source: MessageSource = {
       kind: "bot",
@@ -506,25 +459,24 @@ export class BotDispatchService {
       fromBotId: dispatch.targetBotId,
       ...this.#nameOf(dispatch.targetBotId),
       dispatchId: dispatch.id,
+      ...(dispatch.status === "completed" || dispatch.status === "failed" || dispatch.status === "aborted"
+        ? { status: dispatch.status }
+        : {}),
+      ...(dispatch.durationMs !== undefined ? { durationMs: dispatch.durationMs } : {}),
     };
-    const chat = this.#resolveChat?.(dispatch.requesterBotId);
-    void this.#scheduler
-      .submit(
-        "bot",
-        { botId: dispatch.requesterBotId, text, source },
-        chat
-          ? {
-              delivery: {
-                botId: dispatch.requesterBotId,
-                chatId: chat.chatId,
-                channelId: chat.channelId,
-              },
-            }
-          : undefined,
-      )
-      .catch((err: unknown) => {
-        this.#log("error", `派发结果回投失败：${errText(err)}`);
+    if (!this.#notes) {
+      this.#log("warn", `派发结果没有留言通道，只留在记录里：${dispatch.id}`);
+      return;
+    }
+    void this.#notes(dispatch.requesterBotId, { text, source }).catch((err: unknown) => {
+      this.#log("error", `派发结果回投失败：${errText(err)}`);
+    });
+    // 渠道那边直接发一份（以前靠回投回合的投递带过去，现在没回合了）。
+    if (this.#resolveChat?.(dispatch.requesterBotId) && this.#sendToChannel) {
+      void this.#sendToChannel(dispatch.requesterBotId, text).catch((err: unknown) => {
+        this.#log("warn", `派发结果发渠道失败：${errText(err)}`);
       });
+    }
   }
 
   /** 最近一次「派给某个 Bot」的记录（跨发起方扫描）。 */
@@ -557,20 +509,16 @@ export function dispatchStatusLabel(status: BotDispatch["status"]): string {
 }
 
 /**
- * 派发结果的回投文本。
+ * 派发结果的回投正文。
  *
- * 格式：摘要行（状态 + 耗时）+ 明细，
- * 末尾固定附一句「先核实再汇报」—— 子 Bot 的结论不是主 Bot 的结论。
+ * 直接作为子 Bot 的一条结果消息展示（左侧），不是给模型下的指令：
+ * 成功时就是答复原文，失败 / 中止给一行原因。
  */
 export function formatDispatchResult(dispatch: BotDispatch): string {
-  const title = dispatch.targetName ?? dispatch.targetBotId;
-  const dur =
-    dispatch.durationMs !== undefined ? ` · ${Math.round(dispatch.durationMs / 1000)}s` : "";
-  const head = `⏺ ${title} - ${dispatchStatusLabel(dispatch.status)}${dur}`;
-  const detail = dispatch.answer ?? dispatch.error ?? "（无输出）";
-  const tail =
-    "以上是子 Bot 的执行结果，请核实后再向用户汇报；不要把未核实的内容当作已完成的事实。";
-  return `${head}\n---\n${detail}\n\n${tail}`;
+  if (dispatch.status === "completed") return dispatch.answer ?? "（无输出）";
+  const label = dispatchStatusLabel(dispatch.status);
+  const why = dispatch.status === "aborted" ? "已中止" : (dispatch.error ?? "未知原因");
+  return `派发任务${label}：${why}`;
 }
 
 /** 新建 Bot 的默认工作目录（放在该 Bot 自己的目录下）。 */

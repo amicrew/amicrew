@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useApp } from "../state/store";
-import { AvatarResultView, TurnView, UserBubble } from "./MessageStream";
+import { isResultMessage, ResultView, TurnView, UserBubble } from "./MessageStream";
 import type { Message, Turn } from "../lib/rpc";
 import type { PendingSend } from "../state/reducer";
 import s from "./chat.module.css";
@@ -194,6 +194,11 @@ export function StreamView() {
     () => new Map(state.bots.map((b) => [b.id, b.name])),
     [state.bots],
   );
+  // botId → Bot：左侧结果消息要带产出方 Bot 的头像与名称
+  const botById = useMemo(
+    () => new Map(state.bots.map((b) => [b.id, b])),
+    [state.bots],
+  );
 
   const items = buildTimeline(state.messages, state.turns, state.pendingSends);
   /**
@@ -215,8 +220,8 @@ export function StreamView() {
         {empty ? <div className={s.welcome}>Hi，有什么我可以帮你的。</div> : null}
         {items.map((item) =>
           item.kind === "message" ?
-            item.message.source.kind === "avatar" && item.message.source.role === "result" ? (
-              <AvatarResultView key={`m-${item.message.id}`} message={item.message} />
+            isResultMessage(item.message) ? (
+              <ResultView key={`m-${item.message.id}`} message={item.message} bots={botById} />
             ) : (
               <UserBubble
                 key={`m-${item.message.id}`}

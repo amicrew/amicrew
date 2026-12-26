@@ -358,9 +358,12 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
           if (at !== undefined) replyAts.push(at);
         }
 
-        // 分身结果以留言形式贴进主会话 —— 它以 Bot 的名义说话，用户没看也算未读。
-        // 这类条目是 custom_message（source.kind=avatar, role=result），不是回合壳，
-        // 所以单独扫一遍；时间取 details.createdAt（entry.timestamp 是落盘时刻）。
+        // 结果类留言以 Bot 的名义贴进主会话 —— 用户没看也算未读：
+        //   - 分身结果（source.kind=avatar, role=result）
+        //   - 派发结果回投（source.kind=bot, role=result）
+        //   - 留言（source.kind=note：amicrew_message to:"main"/"<botId>"）
+        // 它们是 custom_message，不是回合壳，单独扫一遍；
+        // 时间取 details.createdAt（entry.timestamp 是落盘时刻）。
         const { entries: notes } = index.query(bot.id, bot.sessionId, {
           types: ["custom_message"],
           limit: 120,
@@ -370,7 +373,12 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
           const msg = toMessage(entry) as
             | { source?: { kind?: string; role?: string }; createdAt?: number }
             | undefined;
-          if (msg?.source?.kind !== "avatar" || msg.source.role !== "result") continue;
+          const src = msg?.source;
+          if (!src) continue;
+          const isResult =
+            src.kind === "note" ||
+            ((src.kind === "avatar" || src.kind === "bot") && src.role === "result");
+          if (!isResult) continue;
           if (typeof msg.createdAt === "number") replyAts.push(msg.createdAt);
         }
         replyAts.sort((a, b) => a - b);

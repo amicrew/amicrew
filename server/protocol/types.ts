@@ -131,6 +131,10 @@ export type MessageSource =
       fromBotName?: string;
       /** 关联的派发记录 id。 */
       dispatchId: string;
+      /** 仅 result：这次派发的结局（消息列表按它决定徽标颜色）。 */
+      status?: "completed" | "failed" | "aborted";
+      /** 仅 result：子 Bot 跑了多久（毫秒）。 */
+      durationMs?: number;
     };
 
 /**

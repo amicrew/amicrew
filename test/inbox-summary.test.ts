@@ -200,6 +200,77 @@ test("inbox.summary：分身结果留言算未读（以 Bot 名义发出）", as
   });
 });
 
+/** 一条留言 / 派发回投结果（custom_message + 对应 details.source）。 */
+function noteEntry(
+  id: string,
+  timestamp: number,
+  source: Record<string, unknown>,
+) {
+  return {
+    id,
+    type: "custom_message",
+    customType: "amicrew.message",
+    timestamp,
+    content: "结果",
+    details: { messageId: id, source, text: "结果", createdAt: timestamp, note: true },
+  };
+}
+
+test("inbox.summary：留言与派发回投结果都算未读", async () => {
+  await withTempHome(async () => {
+    const bots = new BotRegistry();
+    const index = new SessionIndex();
+    const primary = bots.ensurePrimary(path.join(process.cwd(), "ws"));
+    const sessionId = bots.ensureSessionId(primary.id);
+
+    const sf = new SessionFile(sessionPath(primary.id, sessionId));
+    sf.append(
+      turnEntry({
+        id: "t1",
+        status: "completed",
+        timestamp: 1_700_000_001_000,
+        answer: "答复",
+        endedAt: 1_700_000_001_500,
+      }),
+    );
+    sf.append(
+      noteEntry("m_note", 1_700_000_002_000, {
+        kind: "note",
+        fromBotId: "bot_a",
+        fromBotName: "狗仔",
+        taskId: "t",
+        taskName: "每日今日瓜",
+      }),
+    );
+    sf.append(
+      noteEntry("m_dsp", 1_700_000_003_000, {
+        kind: "bot",
+        role: "result",
+        fromBotId: "bot_b",
+        fromBotName: "阿正",
+        dispatchId: "d1",
+        status: "completed",
+      }),
+    );
+    sf.close();
+    index.rebuild();
+
+    const registry = createRegistry({
+      bots,
+      bus: new EventBus(),
+      index,
+      startedAt: Date.now(),
+      version: "test",
+    });
+    const res = (await registry.call("inbox.summary", {}, { bus: new EventBus(), requestId: null })) as {
+      bots: { botId: string; replyAts: number[] }[];
+    };
+    const entry = res.bots.find((b) => b.botId === primary.id);
+    assert.ok(entry);
+    assert.deepEqual(entry.replyAts, [1_700_000_001_500, 1_700_000_002_000, 1_700_000_003_000]);
+  });
+});
+
 test("inbox.summary：没有会话的 Bot 不造假时间", async () => {
   await withTempHome(async () => {
     const bots = new BotRegistry();

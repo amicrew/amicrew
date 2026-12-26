@@ -35,11 +35,18 @@
   font-size: 12px;
 }
 
+.bhead .ts {
+  margin-left: auto;
+  color: var(--fg4);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .stats .ts {
   color: var(--fg4);
 }
 
-/* ── 分身结果（左侧 Bot 消息，不是回合） ───────────────── */
+/* ── 结果类消息（左侧 Bot 消息，不是回合）：留言 / 分身结果 / 派发回投 ── */
 .avatarRes {
   display: flex;
   flex-direction: column;
@@ -48,23 +55,8 @@
   width: 100%;
 }
 
-.arhead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 11.5px;
-  color: var(--fg4);
-  margin: 14px 0 2px;
-  font-variant-numeric: tabular-nums;
-}
-
 .arDur {
   color: var(--fg3);
-}
-
-.arhead .ts {
-  color: var(--fg4);
-  font-size: 11px;
 }
 
 /* 进行中回合的实时用时：颜色比静态时间戳亮一点，一眼能看出「还在走」 */

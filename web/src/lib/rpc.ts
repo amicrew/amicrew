@@ -208,6 +208,10 @@ export type MessageSource =
       /** 来源 bot 名字的快照（历史条目改名后仍显示旧名） */
       fromBotName?: string;
       dispatchId: string;
+      /** 仅 result：派发结局（决定徽标颜色）。 */
+      status?: "completed" | "failed" | "aborted";
+      /** 仅 result：子 Bot 跑了多久（毫秒）。 */
+      durationMs?: number;
     };
 
 export type Attachment = {

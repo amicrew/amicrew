@@ -148,14 +148,12 @@ pi 原生提示词只留 tools / rules / skills：`preamble` 换成 amicrew 开�
 
 ## Bot 派发
 
-主 Bot 用 `amicrew_bot` 给其它 Bot 派任务：先同步等 30s，拿到就不回投；记录 append-only（`bots/<发起方>/bot_dispatches.jsonl`）。
-启动回执 ≠ 完成。
+主 Bot 用 `amicrew_bot` 给其它 Bot 派任务：派出去即返回，结果留言贴回发起方主会话（左侧、算未读、不开回合）；记录 append-only（`bots/<发起方>/bot_dispatches.jsonl`）。
 
 ## 分身（avatar）
 
 另一条并发执行线：提示词/技能/工作目录同源，上下文独立；跑完留言贴回主会话（不开回合，算未读）。
-入口 `/avatar` 或 `amicrew_avatar`；深度 1；并发 ≤ 4；重启遗留 running 标 failed。
-用于耗时任务，或把复杂任务拆成并行子任务。
+入口 `/avatar` 或 `amicrew_avatar`；深度 1；并发 ≤ 4；重启遗留 running 标 failed；用于耗时或并行子任务。
 
 ## 自更新
 

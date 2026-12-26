@@ -23,6 +23,12 @@ export interface DispatchTurnSubmitter {
 /** 解析某 Bot 当前的会话（回投主 Bot 时的投递目标）。 */
 export type ChatResolver = (botId: string) => { channelId: string; chatId: string } | undefined;
 
+/** 往某 Bot 主会话追加一条留言（不触发回合）。 */
+export type DispatchNoteNotifier = (
+  botId: string,
+  input: { text: string; source: MessageSource },
+) => Promise<{ botId: string; messageId: string }>;
+
 /** 运行时状态（status 动作要展示「正在跑 / 排队的回合」）。 */
 export type RuntimeStateView = {
   runningTurnId?: string;
@@ -52,5 +58,3 @@ export const MAX_PROMPT_LENGTH = 8000;
 export const MAX_ANSWER_LENGTH = 8000;
 /** 摘要长度。 */
 export const SUMMARY_MAX = 200;
-/** 同步等待上限（毫秒）：工具最多阻塞这么久，没拿到就转异步回投。 */
-export const SYNC_WAIT_TIMEOUT_MS = 30_000;

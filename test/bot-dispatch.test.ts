@@ -58,6 +58,8 @@ type Harness = {
   store: BotDispatchStore;
   service: BotDispatchService;
   submitter: FakeSubmitter;
+  notes: { botId: string; text: string; source: MessageSource }[];
+  channelSent: string[];
   primaryId: string;
   workerId: string;
 };
@@ -67,11 +69,21 @@ function setup(harness: Harness): Harness {
   harness.bus = new EventBus();
   harness.store = new BotDispatchStore();
   harness.submitter = new FakeSubmitter();
+  harness.notes = [];
+  harness.channelSent = [];
   harness.service = new BotDispatchService({
     bots: harness.bots,
     bus: harness.bus,
     scheduler: harness.submitter,
     store: harness.store,
+    notes: async (botId, input) => {
+      harness.notes.push({ botId, ...input });
+      return { botId, messageId: `msg_note_${harness.notes.length}` };
+    },
+    sendToChannel: async (botId, text) => {
+      harness.channelSent.push(`${botId}:${text}`);
+      return {};
+    },
     resolveChat: (botId) => ({ channelId: "feishu", chatId: `chat_${botId}` }),
     runtimeState: (botId) => ({
       runningTurnId: botId === harness.workerId ? "turn_running" : undefined,
@@ -108,9 +120,6 @@ type ToolResult = {
   isError?: boolean;
 };
 
-/** 测试里同步等待的上限（真实值 30s，太长）。 */
-const TEST_SYNC_WAIT_MS = 50;
-
 async function callTool(
   h: Harness,
   params: Record<string, unknown>,
@@ -132,7 +141,6 @@ async function callToolAs(
     service: h.service,
     getCurrentSource: () => source,
     allowManage,
-    syncWaitTimeoutMs: TEST_SYNC_WAIT_MS,
   });
   const exec = tool.execute as unknown as (
     id: string,
@@ -236,7 +244,7 @@ test("主 Bot 不可删除", async () => {
 
 // ── 派发链路 ──────────────────────────────────────────────────────────────
 
-test("工具 prompt：提交目标 bot 的回合（origin=bot，source 带派发信息）", async () => {
+test("工具 prompt：派出去就返回（不等待执行），提醒先回用户一句", async () => {
   await withTempHome(async () => {
     const h = setup({} as Harness);
     const res = await callTool(h, {
@@ -247,8 +255,7 @@ test("工具 prompt：提交目标 bot 的回合（origin=bot，source 带派发
     assert.equal(res.isError, undefined);
     const details = res.details as { ok: boolean; dispatchId: string; status: string; note?: string };
     assert.equal(details.ok, true);
-    assert.equal(details.status, "timeout");
-    // 等不到结果时，提醒主 bot 先回用户一句「已派发」
+    assert.equal(details.status, "running");
     assert.match(details.note ?? "", /已派发/);
 
     assert.equal(h.submitter.calls.length, 1);
@@ -266,7 +273,7 @@ test("工具 prompt：提交目标 bot 的回合（origin=bot，source 带派发
   });
 });
 
-test("回合结束：记结果 + 发事件 + 回投主 bot（带投递目标）", async () => {
+test("回合结束：记结果 + 发事件 + 结果作为留言贴回发起方主会话", async () => {
   await withTempHome(async () => {
     const h = setup({} as Harness);
     const events: string[] = [];
@@ -287,28 +294,24 @@ test("回合结束：记结果 + 发事件 + 回投主 bot（带投递目标）"
     assert.ok(events.includes("bot.dispatch.started"));
     assert.ok(events.includes("bot.dispatch.completed"));
 
-    // 回投主 bot
-    assert.equal(h.submitter.calls.length, 2);
-    const back = h.submitter.calls[1]!;
-    assert.equal(back.origin, "bot");
-    assert.equal(back.input.botId, h.primaryId);
-    assert.deepEqual(back.input.source, {
+    // 结果走留言贴回发起方主会话（不再开一轮）
+    assert.equal(h.submitter.calls.length, 1);
+    assert.equal(h.notes.length, 1);
+    const note = h.notes[0]!;
+    assert.equal(note.botId, h.primaryId);
+    assert.equal(note.text, "构建通过，产物 12MB");
+    assert.deepEqual(note.source, {
       kind: "bot",
       role: "result",
       fromBotId: h.workerId,
       fromBotName: "小明",
       dispatchId,
+      status: "completed",
+      durationMs: 31000,
     });
-    assert.deepEqual(back.opts?.delivery, {
-      botId: h.primaryId,
-      chatId: `chat_${h.primaryId}`,
-      channelId: "feishu",
-    });
-    // 回投文本带目标名与结论
-    assert.match(back.input.text, /小明/);
-    assert.match(back.input.text, /构建通过/);
-    // 提醒主 bot 先核实
-    assert.match(back.input.text, /核实/);
+    // 渠道那边直接发一份
+    assert.equal(h.channelSent.length, 1);
+    assert.match(h.channelSent[0]!, /构建通过/);
   });
 });
 
@@ -332,7 +335,9 @@ test("回合失败：记 failed + 错误信息，仍然回投主 bot", async () 
     assert.equal(record.status, "failed");
     assert.equal(record.error, "模型挂了");
     // 失败也要回投 —— 主 bot 得知道失败了
-    assert.equal(h.submitter.calls.length, 2);
+    assert.equal(h.notes.length, 1);
+    assert.match(h.notes[0]!.text, /派发任务失败：模型挂了/);
+    assert.equal((h.notes[0]!.source as { status?: string }).status, "failed");
   });
 });
 
@@ -345,40 +350,6 @@ test("派发提交失败：记 failed，不吞异常", async () => {
     const records = h.service.listDispatches(h.primaryId);
     assert.equal(records.length, 1);
     assert.equal(records[0]!.status, "failed");
-  });
-});
-
-test("工具 prompt：同步等到结果直接返回 answer，且不再回投", async () => {
-  await withTempHome(async () => {
-    const h = setup({} as Harness);
-    const pending = callTool(h, {
-      action: "prompt",
-      botId: h.workerId,
-      prompt: "跑一下",
-    });
-    // 等一拍，让派发先提交
-    await new Promise((r) => setTimeout(r, 10));
-    h.service.onTurnFinished(makeTurn({ id: "turn_1", botId: h.workerId }));
-
-    const res = await pending;
-    const details = res.details as { status: string; answer?: string };
-    assert.equal(details.status, "completed");
-    assert.equal(details.answer, "构建通过，产物 12MB");
-    // 结果已经通过工具返回给调用方 —— 不再回投（只有派发那一次 submit）
-    assert.equal(h.submitter.calls.length, 1);
-  });
-});
-
-test("工具 prompt：同步等待超时 → 转异步，跑完后回投主 bot", async () => {
-  await withTempHome(async () => {
-    const h = setup({} as Harness);
-    const res = await callTool(h, { action: "prompt", botId: h.workerId, prompt: "跑一下" });
-    assert.equal((res.details as { status: string }).status, "timeout");
-    assert.equal(h.submitter.calls.length, 1);
-
-    h.service.onTurnFinished(makeTurn({ id: "turn_1", botId: h.workerId }));
-    assert.equal(h.submitter.calls.length, 2);
-    assert.equal(h.submitter.calls[1]!.input.botId, h.primaryId);
   });
 });
 

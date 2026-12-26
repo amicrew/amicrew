@@ -430,7 +430,8 @@ async function serve(args: ServeArgs): Promise<void> {
   //
   // 所有 bot 都拿到 `amicrew_bot`：主 bot 可建 / 改 / 删 bot，普通 bot 只能看状态 + 派活。
   // 派发 = 给目标 bot 提交一次回合（复用 TurnScheduler）；
-  // 子 bot 跑完后，结果作为一条 `source.kind="bot"` 的输入回投发起方会话。
+  // 子 bot 跑完后，结果作为一条留言（`source.kind="bot"` / role=result）贴回发起方主会话，
+  // 不触发回合（与分身结果同一条留言通道）。
   //
   // 装配顺序：需要 channels（回投时的投递目标）与 cronService（删 bot 时停它的任务）。
   const dispatchStore = new BotDispatchStore();
@@ -439,8 +440,11 @@ async function serve(args: ServeArgs): Promise<void> {
     bus,
     scheduler,
     store: dispatchStore,
-    // 回投主 bot 时，顺带把结果送回它所在的飞书会话
+    // 结果贴回发起方主会话（留言，不触发回合）
+    notes: (botId, input) => runtimePool.notifyMain(botId, input),
+    // 有渠道时顺带把结果发一份过去
     resolveChat: (botId) => channels.resolveChat(botId),
+    sendToChannel: (botId, text) => channels.sendMessage(botId, { text }),
     // 打断目标 bot 的当前回合
     abortTurn: async (botId) => {
       const rt = runtimePool.peek(botId) ?? (await runtimePool.get(botId));
@@ -462,7 +466,7 @@ async function serve(args: ServeArgs): Promise<void> {
   });
   // 为所有 bot 注册 `amicrew_bot` 工具（runtime 是懒创建的，此刻还没有）
   runtimePool.setDispatchService(dispatchService);
-  // 回合结束 → 收口派发结果并回投主 bot
+  // 回合结束 → 收口派发结果并回投发起方主会话（留言）
   runtimePool.addOnTurnFinished((turn) => dispatchService.onTurnFinished(turn));
 
   const registry = createRegistry({

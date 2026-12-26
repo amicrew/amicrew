@@ -1,5 +1,5 @@
 /**
- * Bot 编排端到端：主 bot 派活 → 子 bot 回合 → 结果回投主 bot 会话 → 投递飞书。
+ * Bot 编排端到端：主 bot 派活 → 子 bot 回合 → 结果留言贴回主 bot 主会话 → 投递飞书。
  *
  * 全部用假通道 + 假运行时，不连真实飞书、不调真实模型。
  */
@@ -69,7 +69,7 @@ class FakeRuntime implements BotRuntimeLike {
   async waitIdle(): Promise<void> {}
 }
 
-test("主 bot 派活 → 子 bot 回合 → 结果回投主 bot → 投递飞书", async () => {
+test("主 bot 派活 → 子 bot 回合 → 结果留言贴回主 bot → 投递飞书", async () => {
   await withTempHome(async () => {
     const bots = new BotRegistry();
     const bus = new EventBus();
@@ -123,11 +123,21 @@ test("主 bot 派活 → 子 bot 回合 → 结果回投主 bot → 投递飞书
     });
 
     // ── ② 模型调用 amicrew_bot 派活 ──────────────────────────────────
+    const notes: { botId: string; text: string; source: MessageSource }[] = [];
+    const channelSent: string[] = [];
     const service = new BotDispatchService({
       bots,
       bus,
       scheduler,
       store: new BotDispatchStore(),
+      notes: async (botId, input) => {
+        notes.push({ botId, ...input });
+        return { botId, messageId: `msg_note_${notes.length}` };
+      },
+      sendToChannel: async (botId, text) => {
+        channelSent.push(text);
+        return {};
+      },
       resolveChat: (botId) => channels.resolveChat(botId),
     });
     const tool = createBotTool({
@@ -192,19 +202,22 @@ test("主 bot 派活 → 子 bot 回合 → 结果回投主 bot → 投递飞书
     assert.equal(record.status, "completed");
     assert.equal(record.answer, "构建通过，产物 12MB");
 
-    // 主 bot 收到了回投
-    const primaryRuntime = runtimes.get(primary.id)!;
-    const back = primaryRuntime.sent[primaryRuntime.sent.length - 1]!;
+    // 结果作为留言贴回主 bot 主会话（以子 bot 名义、左侧结果消息）
+    assert.equal(notes.length, 1);
+    const back = notes[0]!;
     assert.equal(back.botId, primary.id);
-    assert.deepEqual(back.source, {
-      kind: "bot",
-      role: "result",
-      fromBotId: worker.id,
-      fromBotName: "小明",
-      dispatchId,
-    });
-    assert.match(back.text, /小明/);
+    assert.equal(back.source.kind, "bot");
+    assert.equal((back.source as { role?: string }).role, "result");
+    assert.equal((back.source as { fromBotId?: string }).fromBotId, worker.id);
+    assert.equal((back.source as { fromBotName?: string }).fromBotName, "小明");
+    assert.equal((back.source as { dispatchId?: string }).dispatchId, dispatchId);
+    assert.equal((back.source as { status?: string }).status, "completed");
     assert.match(back.text, /构建通过/);
+    // 渠道那边直接发一份
+    assert.equal(channelSent.length, 1);
+    assert.match(channelSent[0]!, /构建通过/);
+    // 主 bot 主会话里没有再多跑一轮（不再唤醒）
+    assert.equal(runtimes.get(primary.id)?.sent.length ?? 0, 1);
 
     // 回投回合里再派发 → 被护栏挡住（深度 1）
     const guardedTool = createBotTool({
