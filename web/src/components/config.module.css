@@ -233,6 +233,14 @@
   margin-top: 6px;
 }
 
+/* 只读字段的纯文本展示（如 Bot ID）—— 不用 input，免得看着像能改 */
+.roVal {
+  font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--fg3);
+  padding: 7px 0;
+  word-break: break-all;
+}
+
 /* 输入框 + 「浏览…」按钮并排（工作目录那一行）。
    比 `.fld input[type="text"]` 多一层 class，否则 width:100% 会把按钮挤下去。 */
 .pathRow {

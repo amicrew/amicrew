@@ -328,6 +328,7 @@ function BotBasePage({
 }) {
   const { state, toast, refreshBots, selectBot } = useApp();
   const [name, setName] = useState(bot.name);
+  const [tag, setTag] = useState(bot.tag ?? "");
   const [avatar, setAvatar] = useState(bot.avatar ?? "");
   const [workspacePath, setWorkspacePath] = useState(bot.workspacePath);
   const [picking, setPicking] = useState(false);
@@ -344,6 +345,8 @@ function BotBasePage({
         botId: bot.id,
         patch: {
           name: name.trim() || bot.name,
+          // 空串 = 清掉标签（侧栏不再渲染）
+          tag: tag.trim(),
           // 空串 = 清掉头像（服务端删字段，界面回到名称首字）
           avatar,
           // 空串 = 恢复默认工作目录（服务端按 botId 算），所以这里总是下发
@@ -391,14 +394,9 @@ function BotBasePage({
           <div className={s.frow}>
             <label>ID</label>
             <div className={s.fld}>
-              <input
-                type="text"
-                value={bot.id}
-                readOnly
-                tabIndex={-1}
-                title="Bot ID（只读）"
-                style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", color: "var(--fg3)" }}
-              />
+              <div className={s.roVal} title="Bot ID（只读）">
+                {bot.id}
+              </div>
             </div>
           </div>
           <div className={s.frow}>
@@ -412,6 +410,18 @@ function BotBasePage({
             <div className={s.fld}>
               <AvatarPicker value={avatar} name={name || bot.name} onChange={setAvatar} />
               <div className={s.hint}>预设小角色；选「首字」则用 Bot 名称的第一个字。</div>
+            </div>
+          </div>
+          <div className={s.frow}>
+            <label>标签</label>
+            <div className={s.fld}>
+              <input
+                type="text"
+                value={tag}
+                placeholder="如「八卦」"
+                onChange={(e) => setTag(e.target.value)}
+              />
+              <div className={s.hint}>显示在侧栏 Bot 名称后的小标签，留空则不显示。</div>
             </div>
           </div>
           <div className={s.frow}>

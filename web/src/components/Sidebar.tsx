@@ -202,7 +202,7 @@ export function Sidebar() {
                       {bot.lastInputAt ? (
                         <>
                           <span>·</span>
-                          <span>{formatTime(bot.lastInputAt)}</span>
+                          <span>{formatListTime(bot.lastInputAt)}</span>
                         </>
                       ) : null}
                       {bot.lastDurationMs !== undefined ? (
@@ -262,6 +262,16 @@ export function formatTime(ts: number): string {
   const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   if (d.toDateString() === now.toDateString()) return hm;
   return `${d.getMonth() + 1}-${d.getDate()} ${hm}`;
+}
+
+/** 侧栏 Bot 列表的时间：当天只给 HH:mm，跨天只给 MM-dd（不带时刻，保持一行清爽）。 */
+function formatListTime(ts: number): string {
+  const d = new Date(ts);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) {
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+  return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 /** 用时格式化：45s / 1m30s（不足 1 秒才给毫秒）。秒数四舍五入到整数，避免出现 1m60s。 */
