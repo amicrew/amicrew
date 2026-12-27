@@ -65,6 +65,7 @@ import {
   importCredentials,
 } from "./models/credentials.ts";
 import { backfillCustomModels, listModels } from "./models/providers.ts";
+import { probePort } from "./portCheck.ts";
 
 import { fileURLToPath } from "node:url";
 
@@ -106,6 +107,25 @@ function parseArgs(argv: string[]): ServeArgs {
 }
 
 async function serve(args: ServeArgs): Promise<void> {
+  // 端口探测必须是**第一件事**，在迁移 / 索引 / 渠道 / 定时任务 / 分身清扫 / 写锁之前：
+  // 否则端口被占时这些都已经动过状态（正在跑的分身被扫成 failed、instance.lock 被写成
+  // 这个马上要退出的进程的 pid），退出码 1 还会让 supervisor 记账重试甚至触发自愈回滚。
+  // 退出码用 0 —— supervisor 视为「人主动停」一并退出，不记账、不重试。
+  const portErr = await probePort(args.host, args.port);
+  if (portErr) {
+    if (portErr.code === "EADDRINUSE") {
+      logError(
+        `[amicrew] 端口 ${args.port} 已被占用（可能已有一个 amicrew 在跑）；本次未做任何初始化就退出了。`,
+      );
+      logError(
+        `[amicrew] 换端口：--port 5176 或 AMICREW_PORT=5176；隔离数据目录：AMICREW_HOME=~/.amicrew-dev`,
+      );
+    } else {
+      logError(`[amicrew] 无法监听 ${args.host}:${args.port}（${portErr.code ?? portErr.message}），退出。`);
+    }
+    process.exit(0);
+  }
+
   // 主 Bot id 迁移（amy → bot_chief）必须**最先**跑：后面一堆服务都按目录名找 Bot，
   // 晚一步就会读到旧目录、把旧路径记进内存索引。
   const migration = migratePrimaryBotId();
@@ -584,6 +604,15 @@ async function serve(args: ServeArgs): Promise<void> {
   // 不去「恢复」别人的回合（多实例并存过）。
   writeInstanceLock(args.port);
 
+  // 兜底：探测与实际 listen 之间有竞态（别的进程刚好占了），别抛未捕获异常
+  server.on("error", (err: NodeJS.ErrnoException) => {
+    if (err.code === "EADDRINUSE") {
+      logError(`[amicrew] 端口 ${args.port} 已被占用（启动瞬间被占），退出。`);
+    } else {
+      logError(`[amicrew] 监听失败：${err.message}`);
+    }
+    process.exit(0);
+  });
   server.listen(args.port, args.host, () => {
     log(`[amicrew] agentDir: ${agentDir()}`);
     log(`[amicrew] listening on http://${args.host}:${args.port}`);
