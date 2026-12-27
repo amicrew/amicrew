@@ -148,12 +148,12 @@ pi 原生提示词只留 tools / rules / skills：`preamble` 换成 amicrew 开�
 
 ## Bot 派发
 
-仅主 Bot 有 `amicrew_bot`（建 / 改 / 删 Bot + 派活；普通 Bot 与分身不注册）：派出去即返回，结果留言贴回发起方主会话（左侧、算未读、不开回合）；派发回合禁止调 `amicrew_message`（终答复即结果）；记录 `bots/<发起方>/bot_dispatches.jsonl`）。
+仅主 Bot 有 `amicrew_bot`（建 / 改 / 删 Bot + 派活；普通 Bot 不注册，主 Bot 的分身注册）：派出去即返回，结果留言贴回发起方主会话（左侧、算未读、不开回合）；派发回合禁止调 `amicrew_message`（终答复即结果）；记录 `bots/<发起方>/bot_dispatches.jsonl`）。
 
 ## 分身（avatar）
 
 另一条并发执行线：提示词/技能/工作目录同源，上下文独立；跑完留言贴回主会话（不开回合，算未读，带 token 开销）；主会话在跑时挂起（侧栏绿勾），空闲后补投；`/avatar` 的 prompt 记右侧。
-入口 `/avatar` 或 `amicrew_avatar`；深度 1；并发 ≤ 4；重启遗留 running 标 failed；分身无 `amicrew_bot` / `amicrew_selfupdate`。
+入口 `/avatar` 或 `amicrew_avatar`；深度 1；并发 ≤ 4；重启遗留 running 标 failed；分身有 `amicrew_bot`（与主 Bot 同源）、无 `amicrew_selfupdate`。
 
 ## 自更新
 

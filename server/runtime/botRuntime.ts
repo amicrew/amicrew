@@ -101,8 +101,8 @@ export type BotRuntimeOptions = {
    */
   ephemeral?: boolean;
   /**
-   * 分身会话：不注册 `amicrew_bot` / `amicrew_selfupdate`（分身不是主 Bot，
-   * 既不能管 Bot 也不能重启服务）。
+   * 分身会话：不注册 `amicrew_selfupdate`（重启会中断所有会话）。
+   * `amicrew_bot` 与 bots 段照常给 —— 分身就是「同一个我，另开一条线」。
    */
   isAvatar?: boolean;
   bus: EventBus;
@@ -137,7 +137,7 @@ export type BotRuntimeOptions = {
   /**
    * Bot 编排服务（提供 `amicrew_bot` 工具）。
    * 不传则**任何** Bot 都不注册该工具；传了也只有**主 bot** 注册
-   * （建 / 改 / 删 Bot + 派活都是主 Bot 的能力），分身会话不注册。
+   * （建 / 改 / 删 Bot + 派活都是主 Bot 的能力），分身会话同样注册。
    */
   dispatch?: BotDispatchService;
   /**
@@ -397,9 +397,8 @@ export class BotRuntime {
           // 每次回合重新读配置：GLOBAL.md / AGENT.md / USER.md 改了立即生效
           getPrompt: () =>
             buildPromptPlan(holder.bot, {
-              ...(opts.listBots ? { bots: opts.listBots() } : {}),
-              // 只有能派活的（主 bot、非分身）才看得到其他 Bot 清单
-              canDispatch: holder.bot.isPrimary && opts.isAvatar !== true,
+              // 只有能派活的（主 bot，含分身）才看得到其他 Bot 清单
+              ...(opts.listBots && holder.bot.isPrimary ? { bots: opts.listBots() } : {}),
             }),
           // bash 闸门的自治/交互判定：读本回合来源（每回合在 #runTurn 里写）
           getSource: () => turnCtx.source,
@@ -458,8 +457,8 @@ export class BotRuntime {
         }),
       );
     }
-    // Bot 编排（建 / 改 / 删 Bot + 派活）：**只有主 bot**，分身会话不注册。
-    if (opts.dispatch && bot.isPrimary && !opts.isAvatar) {
+    // Bot 编排（建 / 改 / 删 Bot + 派活）：**只有主 bot**（分身会话同样注册）。
+    if (opts.dispatch && bot.isPrimary) {
       customTools.push(
         createBotTool({
           botId: bot.id,

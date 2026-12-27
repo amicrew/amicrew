@@ -563,7 +563,7 @@ test("只有主 bot 注册 amicrew_bot：普通 bot 没有这个工具", async (
   });
 });
 
-test("分身会话不注册 amicrew_bot / amicrew_selfupdate（主 bot 的分身也不行）", async () => {
+test("分身会话注册 amicrew_bot（主 bot 的分身），但不注册 amicrew_selfupdate", async () => {
   await withTempHome(async () => {
     const bots = new BotRegistry();
     const pool = new RuntimePool({ bots, bus: new EventBus() });
@@ -585,7 +585,7 @@ test("分身会话不注册 amicrew_bot / amicrew_selfupdate（主 bot 的分身
     assert.ok(mainRt.toolDefinition("amicrew_selfupdate"));
 
     const avatarRt = await pool.openDetached(primary.id, "a_test", "avatar");
-    assert.equal(avatarRt.toolDefinition("amicrew_bot"), undefined, "分身不应有 amicrew_bot");
+    assert.ok(avatarRt.toolDefinition("amicrew_bot"), "分身应有 amicrew_bot（与主 bot 同源）");
     assert.equal(avatarRt.toolDefinition("amicrew_selfupdate"), undefined, "分身不应有 amicrew_selfupdate");
   });
 });
