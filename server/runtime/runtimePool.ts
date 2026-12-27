@@ -86,6 +86,14 @@ export class RuntimePool {
   #runtimes = new Map<string, BotRuntime>();
   #creating = new Map<string, Promise<BotRuntime>>();
   /**
+   * 装配版本号：每次 `set*Service` 自增。
+   *
+   * 建运行时是异步的（createAgentSession 要等 loader.reload 等），期间可能有人
+   * 又把新服务装了上来 —— 建完拿版本号对一下，过期就丢弃重建，免得一个「缺工具」
+   * 的运行时被塞进池子，之后 pi 还会把「工具被移除」记进会话（不再恢复）。
+   */
+  #generation = 0;
+  /**
    * 独立会话（定时任务 / 分身）的临时运行时（用完即弃）。
    *
    * key = `${kind}::${botId}::${sessionId}`。不进 `#runtimes` 的原因：那张表的主键是 botId，
@@ -157,10 +165,7 @@ export class RuntimePool {
    */
   setCronService(service: CronService | undefined): void {
     this.#cron = service;
-    if (this.#runtimes.size === 0) return;
-    for (const rt of this.#runtimes.values()) rt.dispose();
-    this.#runtimes.clear();
-    this.#creating.clear();
+    this.#invalidateRuntimes();
   }
 
   /**
@@ -171,10 +176,7 @@ export class RuntimePool {
    */
   setSelfUpdateService(service: SelfUpdateService | undefined): void {
     this.#selfUpdate = service;
-    if (this.#runtimes.size === 0) return;
-    for (const rt of this.#runtimes.values()) rt.dispose();
-    this.#runtimes.clear();
-    this.#creating.clear();
+    this.#invalidateRuntimes();
   }
 
   /**
@@ -185,10 +187,7 @@ export class RuntimePool {
    */
   setDispatchService(service: BotDispatchService | undefined): void {
     this.#dispatch = service;
-    if (this.#runtimes.size === 0) return;
-    for (const rt of this.#runtimes.values()) rt.dispose();
-    this.#runtimes.clear();
-    this.#creating.clear();
+    this.#invalidateRuntimes();
   }
 
   /**
@@ -198,10 +197,7 @@ export class RuntimePool {
    */
   setTaskService(service: TaskService | undefined): void {
     this.#tasks = service;
-    if (this.#runtimes.size === 0) return;
-    for (const rt of this.#runtimes.values()) rt.dispose();
-    this.#runtimes.clear();
-    this.#creating.clear();
+    this.#invalidateRuntimes();
   }
 
   /**
@@ -211,10 +207,7 @@ export class RuntimePool {
    */
   setMessageService(service: MessageSender | undefined): void {
     this.#message = service;
-    if (this.#runtimes.size === 0) return;
-    for (const rt of this.#runtimes.values()) rt.dispose();
-    this.#runtimes.clear();
-    this.#creating.clear();
+    this.#invalidateRuntimes();
   }
 
   /**
@@ -224,10 +217,7 @@ export class RuntimePool {
    */
   setMemoryService(service: MemoryService | undefined): void {
     this.#memory = service;
-    if (this.#runtimes.size === 0) return;
-    for (const rt of this.#runtimes.values()) rt.dispose();
-    this.#runtimes.clear();
-    this.#creating.clear();
+    this.#invalidateRuntimes();
   }
 
   /**
@@ -237,10 +227,7 @@ export class RuntimePool {
    */
   setWebsearchService(service: WebsearchService | undefined): void {
     this.#websearch = service;
-    if (this.#runtimes.size === 0) return;
-    for (const rt of this.#runtimes.values()) rt.dispose();
-    this.#runtimes.clear();
-    this.#creating.clear();
+    this.#invalidateRuntimes();
   }
 
   /**
@@ -250,10 +237,21 @@ export class RuntimePool {
    */
   setAvatarService(service: AvatarService | undefined): void {
     this.#avatar = service;
-    if (this.#runtimes.size === 0) return;
+    this.#invalidateRuntimes();
+  }
+
+  /**
+   * 服务装配变了：已缓存的运行时作废（工具是建会话时注册进 pi 的，补不回来）。
+   *
+   * **必须自增版本号**：此刻可能正有运行时在创建中（不在 `#runtimes` 里）——
+   * 只清已有的会把那个「按旧装配建的」漏过去。
+   */
+  #invalidateRuntimes(): void {
+    this.#generation += 1;
     for (const rt of this.#runtimes.values()) rt.dispose();
     this.#runtimes.clear();
-    this.#creating.clear();
+    // 不表 `#creating`：在飞的那次创建会自查版本号并重建（见 `#create`）——
+    // 清掉反而会让后一个 get() 再建一份，两份运行时赛着写同一个会话文件。
   }
 
   /** 取得（必要时创建）某 Bot 的运行时。 */
@@ -317,19 +315,28 @@ export class RuntimePool {
     // 直接换。否则跳天第一条消息赶上冷启动时会落进昨天的 jsonl。
     if (this.#needsSessionRotation(botId)) this.#bots.rotateSession(botId);
     const sessionId = this.#bots.ensureSessionId(botId);
-    const runtime = await this.#createRuntime(botId, {
-      sessionId,
-      sessionDir: paths.sessionsDir(botId),
-      onTurnStarted: (info) => {
-        this.#markBotRunning(botId, sessionId, info);
-      },
-      onTurnFinished: (turn, source) => {
-        this.#syncBotStatus(botId, turn);
-        this.#fanOut(this.#onTurnFinished, turn, source);
-      },
-    });
-    this.#runtimes.set(botId, runtime);
-    return runtime;
+    for (;;) {
+      const generation = this.#generation;
+      const runtime = await this.#createRuntime(botId, {
+        sessionId,
+        sessionDir: paths.sessionsDir(botId),
+        onTurnStarted: (info) => {
+          this.#markBotRunning(botId, sessionId, info);
+        },
+        onTurnFinished: (turn, source) => {
+          this.#syncBotStatus(botId, turn);
+          this.#fanOut(this.#onTurnFinished, turn, source);
+        },
+      });
+      // 建的过程中装配又变了（比如启动期 sweepOnBoot 先触发了一次创建，
+      // 随后 setSelfUpdateService 才装上）→ 这个运行时按旧装配建的，丢掉重建。
+      if (this.#generation !== generation) {
+        runtime.dispose();
+        continue;
+      }
+      this.#runtimes.set(botId, runtime);
+      return runtime;
+    }
   }
 
   /**

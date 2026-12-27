@@ -516,6 +516,27 @@ export class BotRuntime {
       ...(customTools.length > 0 ? { customTools } : {}),
     });
 
+    // ── 工具清单自愈 ───────────────────────────────────────────────
+    //
+    // pi 恢复已有会话时，按 transcript 里记录的 loadout 还原工具清单，且
+    // `toolsRemoved` 里记过的工具**永远停用**（`_restoreToolsFromTranscript`）。
+    // 一旦某次会话撞上「运行时没带上这些工具」的时刻（启动竞态），之后每轮都缺，
+    // 再也不会恢复。
+    //
+    // amicrew 注册的这组工具是本运行时的能力声明（不是用户手动关掉的）——
+    // 这次注册回来了就该能看见。被 settings `defaultTools` 的 `-name`
+    // 明确排除的除外（那是用户的选择）。
+    {
+      const active = new Set(session.getActiveToolNames());
+      const excluded = new Set(
+        toolModifiers.filter((m) => m.startsWith("-")).map((m) => m.slice(1)),
+      );
+      const missing = customTools
+        .map((t) => t.name)
+        .filter((name) => !active.has(name) && !excluded.has(name));
+      if (missing.length > 0) session.setActiveToolsByName([...active, ...missing]);
+    }
+
     // 扩展宿主绑定 —— **必须**调 bindExtensions：
     // pi 的 `session_start` 事件是在这里触发的（createAgentSession 自己不调），
     // 不绑定的话扩展的 session_start 逻辑（连 MCP server、初始化状态）全都不执行，
@@ -763,6 +784,11 @@ export class BotRuntime {
    */
   toolDefinition(name: string): ToolDefinition | undefined {
     return this.#session.getToolDefinition(name);
+  }
+
+  /** 当前生效（会声明给模型）的工具名 —— 诊断 / 测试用。 */
+  activeToolNames(): string[] {
+    return this.#session.getActiveToolNames();
   }
 
   /** 当前模型引用（`provider/modelId`）—— 判定器默认用 Bot 自己的模型。 */

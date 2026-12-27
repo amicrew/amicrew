@@ -446,8 +446,6 @@ async function serve(args: ServeArgs): Promise<void> {
     const avatar = await avatarService.spawn(botId, { task, promptText: `/avatar ${task}` });
     return { avatarId: avatar.id };
   };
-  // 启动兜底：上次进程遗留的 running / queued 分身标 failed 并贴一条提示（不续跑）
-  avatarService.sweepOnBoot();
 
   // ── Bot 编排（派发）────────────────────────────────────────────────
   //
@@ -572,6 +570,13 @@ async function serve(args: ServeArgs): Promise<void> {
   });
   // 为**主 bot** 注册 `amicrew_selfupdate` 工具
   runtimePool.setSelfUpdateService(selfUpdate);
+
+  // 启动兜底：上次进程遗留的 running / queued 分身标 failed 并贴一条提示（不续跑）。
+  //
+  // **必须放在所有 set*Service 之后**：它会给主会话写留言 → 触发 runtime 创建。
+  // 放在前面的话，那次创建会拿着「还没装 selfupdate / dispatch」的旧装配建运行时并
+  // 塞回池子（set*Service 当时只清 `#runtimes`，看不见正在创建中的那个）。
+  avatarService.sweepOnBoot();
 
   // ── 重启会话恢复（前置：实例锁）───────────────────────────────────
   //
