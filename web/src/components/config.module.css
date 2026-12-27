@@ -233,6 +233,52 @@
   margin-top: 6px;
 }
 
+/* 标签编辑器：灰块 + 笔 / 叉；无标签时只露一个笔 */
+.tagEditRow {
+  display: flex;
+  align-items: center;
+  min-height: 34px;
+  gap: 8px;
+}
+
+.fld .tagEditRow input[type="text"] {
+  max-width: 220px;
+}
+
+.tagChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--panel3);
+  border-radius: var(--r-sm);
+  padding: 3px 4px 3px 9px;
+  font-size: 12.5px;
+  color: var(--fg2);
+}
+
+.tagText {
+  margin-right: 2px;
+}
+
+.tagBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--fg3);
+  cursor: pointer;
+  padding: 0;
+}
+
+.tagBtn:hover {
+  background: var(--panel);
+  color: var(--fg);
+}
+
 /* 只读字段的纯文本展示（如 Bot ID）—— 不用 input，免得看着像能改 */
 .roVal {
   font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -263,6 +309,7 @@
   gap: 8px;
 }
 
+/* 模型 + 思考级别挤一行：两个 select 各占一半，中间一个小标签 */
 .fld .numRow input[type="number"] {
   flex: 1;
   min-width: 0;

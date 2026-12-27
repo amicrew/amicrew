@@ -107,7 +107,7 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
               <input
                 type="text"
                 value={description}
-                placeholder="每天搜罗有意思的瓜，跟用户唠嗑"
+                placeholder="一句话说明它能干什么"
                 onChange={(e) => setDescription(e.target.value)}
               />
             </div>
@@ -132,7 +132,9 @@ export function NewBotDialog({ onClose }: { onClose: () => void }) {
           </div>
 
           <div className={s.note}>
-            详细提示词（角色设定）创建后在「Bot 配置 › 提示词」里写；模型与思考强度默认使用全局配置（可在「Bot 配置 › 基础」里单独调整）。
+            详细提示词（角色设定）创建后可在「Bot 配置 › 提示词」里编辑。
+            <br />
+            模型与思考强度默认使用全局配置。
           </div>
         </div>
 

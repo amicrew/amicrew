@@ -328,8 +328,8 @@ function BotBasePage({
 }) {
   const { state, toast, refreshBots, selectBot } = useApp();
   const [name, setName] = useState(bot.name);
-  const [tag, setTag] = useState(bot.tag ?? "");
   const [description, setDescription] = useState(bot.description ?? "");
+  const [tag, setTag] = useState(bot.tag ?? "");
   const [avatar, setAvatar] = useState(bot.avatar ?? "");
   const [workspacePath, setWorkspacePath] = useState(bot.workspacePath);
   const [picking, setPicking] = useState(false);
@@ -346,9 +346,9 @@ function BotBasePage({
         botId: bot.id,
         patch: {
           name: name.trim() || bot.name,
-          // 空串 = 清掉标签（侧栏不再渲染）
-          tag: tag.trim(),
           description: description.trim(),
+          // 空串 = 清掉标签（服务端删字段）
+          tag: tag.trim(),
           // 空串 = 清掉头像（服务端删字段，界面回到名称首字）
           avatar,
           // 空串 = 恢复默认工作目录（服务端按 botId 算），所以这里总是下发
@@ -415,27 +415,20 @@ function BotBasePage({
             </div>
           </div>
           <div className={s.frow}>
-            <label>标签</label>
-            <div className={s.fld}>
-              <input
-                type="text"
-                value={tag}
-                placeholder="如「八卦」"
-                onChange={(e) => setTag(e.target.value)}
-              />
-              <div className={s.hint}>显示在侧栏 Bot 名称后的小标签，留空则不显示。</div>
-            </div>
-          </div>
-          <div className={s.frow}>
             <label>描述</label>
             <div className={s.fld}>
               <input
                 type="text"
                 value={description}
-                placeholder="如「每天搜罗有意思的瓜，跟用户唠嗑」"
+                placeholder="一句话说明它能干什么"
                 onChange={(e) => setDescription(e.target.value)}
               />
-              <div className={s.hint}>一句话说明它能干什么，会出现在其他 Bot 的系统提示词里。</div>
+            </div>
+          </div>
+          <div className={s.frow}>
+            <label>标签</label>
+            <div className={s.fld}>
+              <TagEditor value={tag} onChange={setTag} />
             </div>
           </div>
           <div className={s.frow}>
@@ -449,7 +442,6 @@ function BotBasePage({
                   </option>
                 ))}
               </select>
-              <div className={s.hint}>该 Bot 默认使用模型，可在对话框快捷调整</div>
             </div>
           </div>
           <div className={s.frow}>
@@ -466,11 +458,6 @@ function BotBasePage({
                 <option value="high">高</option>
                 <option value="xhigh">极高</option>
               </select>
-              {thinkingLevel === "follow" ? (
-                <div className={s.hint}>
-                  跟随系统 = 全局配置里的思考强度（当前：{state.settings.defaultThinkingLevel ?? "—"}）。
-                </div>
-              ) : null}
             </div>
           </div>
           <div className={s.frow}>
@@ -526,6 +513,71 @@ function BotBasePage({
         />
       ) : null}
     </>
+  );
+}
+
+/**
+ * 标签编辑器：最多 1 个标签。
+ *
+ * 有标签时渲染灰块 + 笔（改）/ 叉（清空）；无标签时只露一个笔，点了才出输入框。
+ * 值仍由外层 state 掌控（保存时一起提交）。
+ */
+function TagEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+
+  function startEdit(): void {
+    setDraft(value);
+    setEditing(true);
+  }
+
+  function commit(): void {
+    onChange(draft.trim());
+    setEditing(false);
+  }
+
+  if (editing) {
+    return (
+      <div className={s.tagEditRow}>
+        <input
+          type="text"
+          autoFocus
+          value={draft}
+          placeholder="标签名"
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") commit();
+            if (e.key === "Escape") setEditing(false);
+          }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className={s.tagEditRow}>
+      {value ? (
+        <span className={s.tagChip}>
+          <span className={s.tagText}>{value}</span>
+          <button type="button" className={s.tagBtn} title="编辑标签" onClick={startEdit}>
+            <Icon name="edit" size={12} stroke={2.6} />
+          </button>
+          <button
+            type="button"
+            className={s.tagBtn}
+            title="删除标签"
+            onClick={() => onChange("")}
+          >
+            <Icon name="close" size={12} stroke={2.6} />
+          </button>
+        </span>
+      ) : (
+        <button type="button" className={s.tagBtn} title="添加标签" onClick={startEdit}>
+          <Icon name="edit" size={13} stroke={2.4} />
+        </button>
+      )}
+    </div>
   );
 }
 

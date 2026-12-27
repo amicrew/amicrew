@@ -160,6 +160,7 @@ const ICONS = {
 
   check: <path d="M5.5 12.5l4 4 9-9" />,
   close: <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,
+  edit: <path d="M4.5 19.5h4l10-10a2.1 2.1 0 0 0-3-3l-10 10zM14 7l3 3" />,
   arrowLeft: <path d="M19 12H5.5M11 6.5 5.5 12l5.5 5.5" />,
   chevronDown: <path d="M6.5 9.5 12 15l5.5-5.5" />,
   chevronRight: <path d="M9.5 6.5 15 12l-5.5 5.5" />,
