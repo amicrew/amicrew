@@ -97,7 +97,10 @@ test("到点但忙 → nextRunAt 改成 now+retryMs（不是明天），只记�
     });
     assert.deepEqual(task.busy, { mode: "defer", retryMs: 600_000, idleMs: 300_000 });
 
-    const due = Date.now() - 1000;
+    // 固定一个基准时刻（本地时区 10:00）—— 否则测试跑在 08:50-09:00 之间时，
+    // 下一次正式触发（今天 09:00）会落在 10 分钟重试窗口内，退避直接放弃（时间相关的假红）。
+    const base = new Date(2026, 0, 1, 10, 0, 0, 0).getTime();
+    const due = base - 1000;
     h.store.patch(h.botId, task.id, { nextRunAt: due });
 
     await h.scheduler.tick(due + 2000);
