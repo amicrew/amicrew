@@ -7,6 +7,15 @@ description: 修改 AmiCrew 自身代码并让改动生效（自更新 / 重启�
 - 代码仓库：环境变量 `AMICREW_REPO_ROOT`（bash 里直接 `cd "$AMICREW_REPO_ROOT"`）；也可用 `amicrew_selfupdate(action=status)` 返回的 `repo` 确认。发布分支：自动识别（main / master）
 - 唯一的发布入口是工具 `amicrew_selfupdate`
 
+## 先确认：这份代码能不能改
+
+`AMICREW_REPO_ROOT` 下有 `.git` 才走下面的流程。如果是 **npm 安装形态**（路径含 `node_modules`、没有 `.git`，例如 `~/.amicrew/app/node_modules/amicrew`）——
+那是 `npx amicrew` 装出来的运行包，只有编译产物，没有源码、没有测试，也切不了分支：
+
+- **不要改里面的代码**（改了大量手改 `dist/*.js` 既没法验证，也会在下次升级时被整包覆盖）。
+- 直接告诉用户：当前是 npm 安装形态，改不了功能；想改功能要从源码仓库 `git clone` 后运行（本机装了 git 也不改变这一点）。
+- 这种形态下 `amicrew_selfupdate` 的 restart 只是升级到 `amicrew@latest`（不跑验证、不看分支），不是「把改动发布出去」。
+
 ## 流程
 
 1. **先切独立分支**：`git checkout -b selfupdate/<一句话简述>` —— 不要直接在发布分支上改（没有回滚点）。
