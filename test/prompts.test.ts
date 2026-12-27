@@ -129,19 +129,15 @@ test("bots 段：只有自己时不产生该段", async () => {
   });
 });
 
-test("bots 段：普通 Bot（canDispatch=false）引导语只引导去查，不引导派活", async () => {
+test("bots 段：所有 Bot 引导语一致（都引导去派活），清单照常列出", async () => {
   await withTempHome(async () => {
     const bots = [
       { id: "b1", name: "Amy", workspacePath: "/tmp/ws" },
       { id: "b2", name: "小明", tag: "巡检", workspacePath: "/tmp/ws" },
     ] as never;
-    const admin = buildPromptPlan(BOT, { bots }).sections[SECTION_BOTS]!;
-    assert.match(admin, /action=prompt/);
-    const worker = buildPromptPlan(BOT, { bots, canDispatch: false }).sections[SECTION_BOTS]!;
-    assert.match(worker, /action=get \/ status/);
-    assert.doesNotMatch(worker, /action=prompt/);
-    // 清单本身照常列出
-    assert.match(worker, /- b2 小明/);
+    const section = buildPromptPlan(BOT, { bots }).sections[SECTION_BOTS]!;
+    assert.match(section, /action=prompt/);
+    assert.match(section, /- b2 小明（巡检）/);
   });
 });
 

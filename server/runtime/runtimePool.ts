@@ -179,7 +179,7 @@ export class RuntimePool {
 
   /**
    * 设置 Bot 编排服务 —— 为**所有 bot** 的会话注册 `amicrew_bot` 工具
-   * （主 bot 含分身：建 / 改 / 删 Bot + 派活；普通 bot 只读）。
+   * （主 bot 含分身：建 / 改 / 删 Bot + 派活；普通 bot 能查能派活，不能建 / 改 / 删 Bot）。
    *
    * 与 `setCronService` / `setSelfUpdateService` 同理（工具在会话创建时注册）。
    */

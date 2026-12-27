@@ -540,9 +540,9 @@ test("RPC：bot.dispatch.list 可用", async () => {
   });
 });
 
-// ── 工具注册范围：所有 bot 都注册 amicrew_bot，主 bot 全量、普通 bot 只读 ──
+// ── 工具注册范围：所有 bot 都注册 amicrew_bot，主 bot 全量、普通 bot 能查能派活（不能管 Bot）──
 
-test("所有 bot 都注册 amicrew_bot：主 bot 全量，普通 bot 只读（schema 里只有查）", async () => {
+test("所有 bot 都注册 amicrew_bot：主 bot 全量，普通 bot 能派活（schema 里没有管 Bot 的动作）", async () => {
   await withTempHome(async () => {
     const bots = new BotRegistry();
     const pool = new RuntimePool({ bots, bus: new EventBus() });
@@ -568,11 +568,13 @@ test("所有 bot 都注册 amicrew_bot：主 bot 全量，普通 bot 只读（sc
     const workerTool = workerRt.toolDefinition("amicrew_bot") as unknown as {
       parameters: { properties: { action: { enum: string[] }; name?: unknown } };
     };
-    assert.ok(workerTool, "普通 bot 也应有 amicrew_bot（只读）");
+    assert.ok(workerTool, "普通 bot 也应有 amicrew_bot");
     assert.deepEqual(workerTool.parameters.properties.action.enum.sort(), [
+      "abort",
       "get",
       "history",
       "list",
+      "prompt",
       "result",
       "status",
     ]);
@@ -580,14 +582,25 @@ test("所有 bot 都注册 amicrew_bot：主 bot 全量，普通 bot 只读（sc
   });
 });
 
-test("普通 bot：调 create / update / delete / prompt 被拒，只能查", async () => {
+test("普通 bot：能查能派活，调 create / update / delete 被拒", async () => {
   await withTempHome(async () => {
     const h = setup({} as Harness);
     for (const action of ["create", "update", "delete"]) {
       const res = await callToolAs(h, h.workerId, { action, name: "x", botId: h.primaryId }, undefined, false);
       assert.equal(res.isError, true, `${action} 应被拒`);
-      assert.match(res.content[0]!.text, /只能查看/);
+      assert.match(res.content[0]!.text, /不能创建/);
     }
+    assert.equal(h.bots.list().length, 2, "没建出东西来");
+
+    // 派活允许（不能派给自己）
+    const selfPrompt = await callToolAs(
+      h,
+      h.workerId,
+      { action: "prompt", botId: h.workerId, prompt: "帮我查一下" },
+      undefined,
+      false,
+    );
+    assert.equal(selfPrompt.isError, true, "不能派给自己");
     const prompted = await callToolAs(
       h,
       h.workerId,
@@ -595,8 +608,7 @@ test("普通 bot：调 create / update / delete / prompt 被拒，只能查", as
       undefined,
       false,
     );
-    assert.equal(prompted.isError, true, "普通 bot 不能派活");
-    assert.equal(h.bots.list().length, 2, "没建出东西来");
+    assert.equal(prompted.isError, undefined, "普通 bot 可以派活");
 
     // 查是允许的
     for (const params of [

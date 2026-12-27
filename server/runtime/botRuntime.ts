@@ -398,8 +398,6 @@ export class BotRuntime {
           getPrompt: () =>
             buildPromptPlan(holder.bot, {
               ...(opts.listBots ? { bots: opts.listBots() } : {}),
-              // 只有主 bot（含分身）能派活；普通 bot 只读，bots 段的引导语也换成「只能查」
-              canDispatch: holder.bot.isPrimary,
             }),
           // bash 闸门的自治/交互判定：读本回合来源（每回合在 #runTurn 里写）
           getSource: () => turnCtx.source,
@@ -458,7 +456,7 @@ export class BotRuntime {
         }),
       );
     }
-    // Bot 编排：**所有 bot 都注册**；主 bot（含分身）全量，普通 bot 只读（只能查）。
+    // Bot 编排：**所有 bot 都注册**；主 bot（含分身）全量，普通 bot 能查能派活（不能建 / 改 / 删 Bot）。
     if (opts.dispatch) {
       customTools.push(
         createBotTool({

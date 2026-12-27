@@ -39,9 +39,11 @@ function sourceBadge(
     case "restart":
       return { cls: s.bsCron!, text: "重启" };
     case "avatar": {
-      // 分身：自己那条并发执行线 / 结果贴回主会话
+      // 分身：role=task 是用户敲的那条 `/avatar ...` 触发（记进主会话的 prompt），
+      // 标签按用户消息显示；role=result 才是分身交回来的产物。
+      if (source.role === "task") return { cls: s.bsUser!, text: "用户" };
       const title = source.title ?? source.avatarId;
-      const bad = source.role === "result" && (source.status === "failed" || source.status === "aborted");
+      const bad = source.status === "failed" || source.status === "aborted";
       return {
         cls: bad ? s.bsFailed! : s.bsBot!,
         text: `分身 · ${title}`,

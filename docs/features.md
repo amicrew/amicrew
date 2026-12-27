@@ -148,7 +148,7 @@ pi 原生提示词只留 tools / rules / skills：`preamble` 换成 amicrew 开�
 
 ## Bot 派发
 
-所有 Bot 有 `amicrew_bot`：主 Bot（含分身）可建 / 改 / 删 Bot + 派活，普通 Bot 只读：派出去即返回，结果留言贴回发起方主会话（左侧、算未读、不开回合）；派发回合禁止调 `amicrew_message`（终答复即结果）；记录 `bots/<发起方>/bot_dispatches.jsonl`）。
+所有 Bot 有 `amicrew_bot`：主 Bot（含分身）可建 / 改 / 删 Bot + 派活，普通 Bot 能查能派活（不能建 / 改 / 删 Bot）：派出去即返回，结果留言贴回发起方主会话（左侧、算未读、不开回合）；派发回合禁止调 `amicrew_message`（终答复即结果）；记录 `bots/<发起方>/bot_dispatches.jsonl`）。
 
 ## 分身（avatar）
 

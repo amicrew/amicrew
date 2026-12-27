@@ -451,7 +451,7 @@ async function serve(args: ServeArgs): Promise<void> {
 
   // ── Bot 编排（派发）────────────────────────────────────────────────
   //
-  // 所有 bot 都拿到 `amicrew_bot`：主 bot（含分身）可建 / 改 / 删 bot + 派活，普通 bot 只能查。
+  // 所有 bot 都拿到 `amicrew_bot`：主 bot（含分身）可建 / 改 / 删 bot + 派活，普通 bot 能查能派活（不能建 / 改 / 删 Bot）。
   // 派发 = 给目标 bot 提交一次回合（复用 TurnScheduler）；
   // 子 bot 跑完后，结果作为一条留言（`source.kind="bot"` / role=result）贴回发起方主会话，
   // 不触发回合（与分身结果同一条留言通道）。
