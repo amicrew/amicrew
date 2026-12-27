@@ -30,6 +30,7 @@ import {
   todayDate,
 } from "../server/prompts/store.ts";
 import { withTempHome } from "./helpers.ts";
+import { missingBotPromptSections } from "../server/bots/promptSpec.ts";
 import { buildPromptPlan, SECTION_BOT_PROMPT, SECTION_GLOBAL_PROMPT } from "../server/runtime/prompts.ts";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -186,6 +187,7 @@ test("主 Bot 提示词模板 prompts/BOTCHIEF.md：不烤死绝对路径、指�
   assert.ok(!raw.includes("{{REPO_ROOT}}"), "仓库位置改走环境变量，不再用占位符");
   assert.ok(raw.includes("amicrew-selfupdate"), "必须引导去读自更新技能");
   assert.ok(Buffer.byteLength(raw.replace(/\r\n/g, "\n"), "utf8") < 8000, "BOTCHIEF.md 太大");
+  assert.deepEqual(missingBotPromptSections(raw), [], "主 Bot 模板也要合四章节规范");
 });
 
 test("Bot 级提示词里的占位符注入时解析（文件里保留原文）", async () => {

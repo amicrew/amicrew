@@ -21,6 +21,7 @@ import type { BotDispatch, MessageSource } from "../protocol/types.ts";
 import { paths } from "../paths.ts";
 import { avatarChoicesText } from "./avatars.ts";
 import { BotDispatchService, dispatchStatusLabel } from "./dispatch/service.ts";
+import { BOT_PROMPT_SECTIONS, botPromptSpecError, missingBotPromptSections } from "./promptSpec.ts";
 
 export type BotToolOptions = {
   /** 工具所属的 Bot。 */
@@ -109,7 +110,8 @@ const BOT_TOOL_PARAMS = {
       type: "string",
       description:
         "bot 提示词（create/update 可选）：写成该 bot 的 AGENT.md（它的系统提示词），" +
-        "如「你只负责构建巡检，检查项是……」。create 时建议给，否则这个 bot 没有角色设定",
+        `必须含 ${BOT_PROMPT_SECTIONS.map((s) => `## ${s}`).join(" / ")} 四个二级章节（缺一节会被拒绝），` +
+        "内容按这个 bot 的职责写实。create 时建议给，否则这个 bot 没有角色设定",
     },
     tag: { type: "string", description: "bot 标签（create 可选），如「构建」" },
     workspacePath: {
@@ -163,7 +165,8 @@ export function createBotTool(opts: BotToolOptions): ToolDefinition {
       ? "管理本 Bot 之外的其它 Bot，并给它们派活：创建 / 修改 / 删除 Bot、查 Bot 工作状态、" +
           "给指定 Bot 发送一段任务指令（prompt）、取回派发的执行结果。" +
           "创建 Bot 时给：名称、头像（从内置预设里挑一个合适的，都不合适就不传=用名称首字）、" +
-          "一句话描述、标签、工作目录；模型与思考等级不传就跟随系统默认。" +
+          "一句话描述、标签、工作目录、botPrompt（必须含 身份 / 使命 / 沟通风格 / 边界 四节）；" +
+          "模型与思考等级不传就跟随系统默认。" +
           "prompt 派出去就立即返回，不等待执行：先简短告诉用户「已派发给 X」，说清它做完之后会把答复发回来，然后结束本回合；" +
           "子 Bot 跑完后的答复会自动出现在本会话里。" +
           "只能派给别的 Bot，不能派给自己。"
@@ -297,11 +300,13 @@ function handleGet(opts: BotToolOptions, args: Record<string, unknown>): unknown
 function handleCreate(opts: BotToolOptions, args: Record<string, unknown>): unknown {
   const name = readString(args.name);
   if (!name) throw new Error("缺少参数 name");
+  const botPrompt = readString(args.botPrompt);
+  if (botPrompt) assertBotPromptSpec(botPrompt);
   const bot = opts.service.createBot({
     name,
     ...(readString(args.description) ? { description: readString(args.description)! } : {}),
     ...(readString(args.avatar) ? { avatar: readString(args.avatar)! } : {}),
-    ...(readString(args.botPrompt) ? { botPrompt: readString(args.botPrompt)! } : {}),
+    ...(botPrompt ? { botPrompt } : {}),
     ...(readString(args.tag) ? { tag: readString(args.tag)! } : {}),
     ...(readString(args.workspacePath) ? { workspacePath: readString(args.workspacePath)! } : {}),
     ...(readString(args.modelId) ? { modelId: readString(args.modelId)! } : {}),
@@ -340,6 +345,7 @@ function handleUpdate(opts: BotToolOptions, args: Record<string, unknown>): unkn
     const value = readString(args[key]);
     if (value) patch[key] = value;
   }
+  if (patch.botPrompt) assertBotPromptSpec(patch.botPrompt);
   const bot = opts.service.updateBot(botId, patch);
   return { ok: true, bot: { id: bot.id, name: bot.name, workspacePath: bot.workspacePath } };
 }
@@ -444,6 +450,12 @@ function dispatchView(d: BotDispatch): Record<string, unknown> {
     startedAt: d.startedAt,
     endedAt: d.endedAt,
   };
+}
+
+/** 主 Bot 建 / 改其他 Bot 的提示词时按四个基础章节校验（缺节直接报错，不落盘）。 */
+function assertBotPromptSpec(text: string): void {
+  const missing = missingBotPromptSections(text);
+  if (missing.length > 0) throw new Error(botPromptSpecError(missing));
 }
 
 function requireBotId(args: Record<string, unknown>): string {

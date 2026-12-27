@@ -154,6 +154,21 @@ async function callToolAs(
   return exec("call_1", params, undefined, undefined, {});
 }
 
+/** 符合四章节规范的提示词（身份 / 使命 / 沟通风格 / 边界）。 */
+const SPEC_PROMPT = [
+  "## 身份",
+  "你是构建巡检助手。",
+  "",
+  "## 使命",
+  "检查构建是否通过并给出结论。",
+  "",
+  "## 沟通风格",
+  "结论先行，用数字说话。",
+  "",
+  "## 边界",
+  "只读检查，不改代码。",
+].join("\n");
+
 // ── 建 bot ────────────────────────────────────────────────────────────────
 
 test("工具 create：建出 bot（落盘 + sessionId + 事件 + 默认工作目录）", async () => {
@@ -162,7 +177,7 @@ test("工具 create：建出 bot（落盘 + sessionId + 事件 + 默认工作目
     const events: string[] = [];
     h.bus.subscribe({ push: (e) => events.push(e.topic), replay: () => ({ events: [], gap: false }) });
 
-    const res = await callTool(h, { action: "create", name: "构建巡检", botPrompt: "只负责构建" });
+    const res = await callTool(h, { action: "create", name: "构建巡检", botPrompt: SPEC_PROMPT });
     assert.equal(res.isError, undefined);
     const details = res.details as {
       ok: boolean;
@@ -178,7 +193,7 @@ test("工具 create：建出 bot（落盘 + sessionId + 事件 + 默认工作目
     const bot = h.bots.get(details.bot.id);
     assert.ok(bot.sessionId);
     // 提示词不是 bot.json 字段 —— 落在 AGENT.md
-    assert.equal(readPrompt("bot", details.bot.id).text, "只负责构建\n");
+    assert.equal(readPrompt("bot", details.bot.id).text, `${SPEC_PROMPT}\n`);
     assert.ok(events.includes("bot.created"));
   });
 });
@@ -218,6 +233,35 @@ test("工具 create：传了 modelId / thinkingLevel 就落盘", async () => {
     const bot = h.bots.get(botId);
     assert.equal(bot.modelId, "anthropic/claude-sonnet-4");
     assert.equal(bot.thinkingLevel, "high");
+  });
+});
+
+test("工具 create：botPrompt 缺基础章节被拒绝（不落盘）", async () => {
+  await withTempHome(async () => {
+    const h = setup({} as Harness);
+    const before = h.bots.list().length;
+    const res = await callTool(h, { action: "create", name: "x", botPrompt: "只负责构建" });
+    assert.equal(res.isError, true);
+    assert.match(res.content[0]!.text, /缺少基础章节/);
+    assert.match(res.content[0]!.text, /## 身份/);
+    assert.equal(h.bots.list().length, before, "不合规的提示词不建 bot");
+  });
+});
+
+test("工具 update：botPrompt 缺基础章节被拒绝（原内容不动）", async () => {
+  await withTempHome(async () => {
+    const h = setup({} as Harness);
+    const created = await callTool(h, { action: "create", name: "巡检", botPrompt: SPEC_PROMPT });
+    const botId = (created.details as { bot: { id: string } }).bot.id;
+
+    const bad = await callTool(h, { action: "update", botId, botPrompt: "只有身份\n## 身份\n我是巡检" });
+    assert.equal(bad.isError, true);
+    assert.match(bad.content[0]!.text, /缺少基础章节/);
+    assert.equal(readPrompt("bot", botId).text, `${SPEC_PROMPT}\n`);
+
+    const ok = await callTool(h, { action: "update", botId, botPrompt: `${SPEC_PROMPT}\n- 多了\n` });
+    assert.equal(ok.isError, undefined);
+    assert.match(readPrompt("bot", botId).text, /多了/);
   });
 });
 

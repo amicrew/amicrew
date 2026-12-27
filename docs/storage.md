@@ -30,7 +30,7 @@
 | 路径 | 作用 |
 |---|---|
 | `bot.json` | 配置（snake_case）：`model_id`、`thinking_level`、`workspace_path`、`description`、`channels`、`mcp_ids`、`cron_task_ids`、`session_id`、`status`、`last_input_at`、`last_duration_ms`。**没有 `identity`** —— 角色与规则在 `AGENT.md` |
-| `AGENT.md` | Bot 级提示词段。用**单数**（pi 只认复数 `AGENTS.md`）。主 Bot 首次创建按仓库 `prompts/BOTCHIEF.md` 初始化（名称 Amy / 头像 sunny / 描述 / 不带标签） |
+| `AGENT.md` | Bot 级提示词段。用**单数**（pi 只认复数 `AGENTS.md`）。**规范：必含「身份 / 使命 / 沟通风格 / 边界」四节**（主 Bot 用 `amicrew_bot` 建 / 改 Bot 时按此校验，缺节拒绝；页面手改不拦）。主 Bot 首次创建按仓库 `prompts/BOTCHIEF.md` 初始化（名称 Amy / 头像 sunny / 描述 / 不带标签） |
 | `skills/` | Bot 专属技能（同 id 覆盖全局）。主 Bot 的 `amicrew-selfupdate`（自我改进流程）缺失时从仓库模板复制 —— 其他 Bot 看不到这条 |
 | `MEMORY.md` / `memory-state.json` / `memory-backup/` | 长期记忆（两区）/ 提取游标与上次复盘结果 / 变更备份 |
 | `tasks.json` | 待办列表 + 运行时状态（`state.last_turn_end_at` 静默锚点、`state.runner_disabled_reason`） |
