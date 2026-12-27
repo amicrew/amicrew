@@ -48,7 +48,13 @@ npm run dev
 
 打开 <http://127.0.0.1:5175>，主 Bot 会在首次启动时自动创建。
 
-**接入模型** —— 打开 **配置 › 模型**，从名单里选一个提供商（内置 43 个）填入 API key；没有你用的那家，就在同一页底部加一个自定义端点（OpenAI 兼容或 Anthropic 兼容）。
+如果本机已经跑着一个 AmiCrew 实例，给开发用的这份换个数据目录和端口，免得两边共用状态：
+
+```bash
+AMICREW_HOME=~/.amicrew-dev npm run dev -- --port 5176
+```
+
+**接入模型** —— 打开 **配置 › 模型**，从名单里选一个提供商（内置 43 个）填入 API key；没有你用的那家，就在同一页底部加一个自定义端点（OpenAI 兼容或 Anthropic 兼容）。（从 pi 迁过来的话可以 `node server/index.ts auth import --from ~/.pi/agent` 把现有 `auth.json` / `models.json` 拷过来。）
 
 ## 本地开发
 

@@ -48,7 +48,13 @@ npm run dev
 
 Open <http://127.0.0.1:5175>. The primary bot is created on first launch.
 
-**Connect a model** — open **Config › Models**, pick a provider from the list (43 built in) and paste its API key. If yours isn't there, add a custom endpoint (OpenAI- or Anthropic-compatible) at the bottom of the same page.
+If an AmiCrew instance is already running on this machine, give the dev copy its own data dir and port so the two don't share state:
+
+```bash
+AMICREW_HOME=~/.amicrew-dev npm run dev -- --port 5176
+```
+
+**Connect a model** — open **Config › Models**, pick a provider from the list (43 built in) and paste its API key. If yours isn't there, add a custom endpoint (OpenAI- or Anthropic-compatible) at the bottom of the same page. (Migrating from a Pi setup? `node server/index.ts auth import --from ~/.pi/agent` copies your existing `auth.json` / `models.json` over.)
 
 ## Local development
 
