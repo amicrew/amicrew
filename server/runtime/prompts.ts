@@ -145,10 +145,10 @@ export function buildBotPrompt(
  */
 export function buildPromptPlan(
   bot: Pick<Bot, "id" | "name" | "workspacePath">,
-  opts?: { bots?: Bot[] },
+  opts?: { bots?: Bot[]; canDispatch?: boolean },
 ): PromptPlan {
   const global = loadGlobalPrompt();
-  const bots = buildBotsSection(bot.id, opts?.bots);
+  const bots = buildBotsSection(bot.id, opts?.bots, opts?.canDispatch !== false);
   const botPrompt = buildBotPrompt(bot);
   const profile = loadUserProfile();
   const memory = buildMemorySection(bot.id);
@@ -169,7 +169,11 @@ export function buildPromptPlan(
  * 没有别的 Bot 就不产生该段 —— 只有主 Bot 的单机安装不白占 token。
  * 每行 `- id 名称（标签）：职责`，职责优先用 description，为空回退 tag。
  */
-function buildBotsSection(selfId: string, bots?: Bot[]): string | undefined {
+function buildBotsSection(
+  selfId: string,
+  bots?: Bot[],
+  canDispatch = true,
+): string | undefined {
   const others = (bots ?? []).filter((b) => b.id !== selfId);
   if (others.length === 0) return undefined;
   const lines = others.map((b) => {
@@ -178,7 +182,9 @@ function buildBotsSection(selfId: string, bots?: Bot[]): string | undefined {
     return `- ${b.id} ${b.name}${tag ? `（${tag}）` : ""}${desc ? `：${desc}` : ""}`;
   });
   return [
-    "以下是本机其他 Bot，需要时可用 amicrew_bot（action=prompt）把任务派给它们：",
+    canDispatch
+      ? "以下是本机其他 Bot，需要时可用 amicrew_bot（action=prompt）把任务派给它们："
+      : "以下是本机其他 Bot，可用 amicrew_bot（action=get / status）查看它们的配置与状态：",
     ...lines,
   ].join("\n");
 }

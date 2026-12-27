@@ -1,8 +1,10 @@
 /**
  * Bot 工具 —— 以 pi 工具的形式暴露给模型。
  *
- * 工具名 `amicrew_bot`，**只有主 Bot 注册**（建 / 改 / 删 Bot + 派活）。
- * 普通 Bot 与分身任务里根本没有这个工具（见 `botRuntime.ts` 的注册条件）。
+ * 工具名 `amicrew_bot`，**所有 Bot 都注册**，按身份分两档权限（`allowManage`）：
+ *   - 主 Bot（`allowManage: true`，含其分身）：全量动作 —— 建 / 改 / 删 Bot + 派活；
+ *   - 普通 Bot（`allowManage: false`）：只读 —— list / get / status / result / history，
+ *     其余动作连 schema 里都不出现（模型看不见就不会去试）。
  *
  * 单一工具 + `action` 枚举（与 amicrew_cron / amicrew_selfupdate 同款）：
  * 为每个动作各注册一个工具会白占模型的工具槽位。
@@ -24,7 +26,18 @@ export type BotToolOptions = {
   service: BotDispatchService;
   /** 当前回合的来源（判来源 / 审计 / 防递归）。 */
   getCurrentSource: () => MessageSource | undefined;
+  /**
+   * 是否有管理权（建 / 改 / 删 Bot + 派活）。
+   * 只有主 Bot 为 true；缺省按 true 处理（旧调用点语义不变）。
+   */
+  allowManage?: boolean;
 };
+
+/** 管理动作：只给主 Bot。 */
+const MANAGE_ACTIONS = ["create", "update", "delete"] as const;
+
+/** 普通 Bot 可用的动作：只能查。 */
+const WORKER_ACTIONS = ["list", "get", "status", "result", "history"] as const;
 
 const ACTION_LIST = [
   "list",
@@ -109,24 +122,59 @@ const BOT_TOOL_PARAMS = {
   required: ["action"],
 } as const;
 
+/** 普通 Bot 的参数 schema：只有只读动作，管 Bot / 派活的参数不暴露（省上下文）。 */
+const WORKER_TOOL_PARAMS = {
+  type: "object",
+  properties: {
+    action: {
+      type: "string",
+      enum: [...WORKER_ACTIONS],
+      description:
+        "list=列出所有 bot；get=看某个 bot 的配置；status=查 bot 工作状态；" +
+        "result=取某次派发的执行结果；history=看派发记录",
+    },
+    botId: {
+      type: "string",
+      description: "目标 bot id（get/status 必填；先用 list 查）",
+    },
+    dispatchId: SHARED_PARAMS.dispatchId,
+    limit: SHARED_PARAMS.limit,
+  },
+  required: ["action"],
+} as const;
+
 export function createBotTool(opts: BotToolOptions): ToolDefinition {
+  const allowManage = opts.allowManage !== false;
+  const actions = allowManage ? ACTION_LIST : WORKER_ACTIONS;
+
   return {
     name: "amicrew_bot",
     label: "Bot 编排",
-    description:
-      "管理本 Bot 之外的其它 Bot，并给它们派活：创建 / 修改 / 删除 Bot、查 Bot 工作状态、" +
-      "给指定 Bot 发送一段任务指令（prompt）、取回派发的执行结果。" +
-      "prompt 派出去就立即返回，不等待执行：先简短告诉用户「已派发给 X」，说清它做完之后会把答复发回来，然后结束本回合；" +
-      "子 Bot 跑完后的答复会自动出现在本会话里。" +
-      "只能派给别的 Bot，不能派给自己。",
-    promptSnippet: "amicrew_bot：创建与管理 Bot、给 Bot 派活并取回结果",
-    parameters: BOT_TOOL_PARAMS as never,
+    description: allowManage
+      ? "管理本 Bot 之外的其它 Bot，并给它们派活：创建 / 修改 / 删除 Bot、查 Bot 工作状态、" +
+          "给指定 Bot 发送一段任务指令（prompt）、取回派发的执行结果。" +
+          "prompt 派出去就立即返回，不等待执行：先简短告诉用户「已派发给 X」，说清它做完之后会把答复发回来，然后结束本回合；" +
+          "子 Bot 跑完后的答复会自动出现在本会话里。" +
+          "只能派给别的 Bot，不能派给自己。"
+      : "查看其它 Bot 的状态：列出 / 查看 Bot、查工作状态、取派发结果与记录。" +
+          "只能查，不能创建 / 修改 / 删除 Bot，也不能派活（那是主 Bot 的事）。",
+    promptSnippet: allowManage
+      ? "amicrew_bot：创建与管理 Bot、给 Bot 派活并取回结果"
+      : "amicrew_bot：查看 Bot 配置 / 状态 / 派发记录",
+    parameters: (allowManage ? BOT_TOOL_PARAMS : WORKER_TOOL_PARAMS) as never,
     async execute(_toolCallId: string, params: unknown) {
       const args = (params ?? {}) as Record<string, unknown>;
       const action = readString(args.action);
 
-      if (!action || !(ACTION_LIST as readonly string[]).includes(action)) {
-        return errorResult(`action 必须是以下之一：${ACTION_LIST.join(" / ")}`);
+      // 护栏⓪：普通 Bot 只能查（schema 已经不给其余动作，这里双保险）。
+      if (action && !allowManage && !(WORKER_ACTIONS as readonly string[]).includes(action)) {
+        return errorResult(
+          "当前 Bot 只能查看其它 Bot（查配置 / 状态 / 派发记录），不能创建 / 修改 / 删除 Bot 或派活。需要调整请让主 Bot 处理。",
+        );
+      }
+
+      if (!action || !(actions as readonly string[]).includes(action)) {
+        return errorResult(`action 必须是以下之一：${actions.join(" / ")}`);
       }
 
       const source = opts.getCurrentSource();

@@ -136,8 +136,8 @@ export type BotRuntimeOptions = {
   selfUpdate?: SelfUpdateService;
   /**
    * Bot 编排服务（提供 `amicrew_bot` 工具）。
-   * 不传则**任何** Bot 都不注册该工具；传了也只有**主 bot** 注册
-   * （建 / 改 / 删 Bot + 派活都是主 Bot 的能力），分身会话同样注册。
+   * 不传则**任何** Bot 都不注册该工具；传了则每个 Bot 都注册，
+   * 但权限分两档：主 bot（含分身）可建 / 改 / 删 Bot + 派活，普通 bot 只能查。
    */
   dispatch?: BotDispatchService;
   /**
@@ -397,8 +397,9 @@ export class BotRuntime {
           // 每次回合重新读配置：GLOBAL.md / AGENT.md / USER.md 改了立即生效
           getPrompt: () =>
             buildPromptPlan(holder.bot, {
-              // 只有能派活的（主 bot，含分身）才看得到其他 Bot 清单
-              ...(opts.listBots && holder.bot.isPrimary ? { bots: opts.listBots() } : {}),
+              ...(opts.listBots ? { bots: opts.listBots() } : {}),
+              // 只有主 bot（含分身）能派活；普通 bot 只读，bots 段的引导语也换成「只能查」
+              canDispatch: holder.bot.isPrimary,
             }),
           // bash 闸门的自治/交互判定：读本回合来源（每回合在 #runTurn 里写）
           getSource: () => turnCtx.source,
@@ -457,13 +458,14 @@ export class BotRuntime {
         }),
       );
     }
-    // Bot 编排（建 / 改 / 删 Bot + 派活）：**只有主 bot**（分身会话同样注册）。
-    if (opts.dispatch && bot.isPrimary) {
+    // Bot 编排：**所有 bot 都注册**；主 bot（含分身）全量，普通 bot 只读（只能查）。
+    if (opts.dispatch) {
       customTools.push(
         createBotTool({
           botId: bot.id,
           service: opts.dispatch,
           getCurrentSource: () => turnCtx.source,
+          allowManage: bot.isPrimary,
         }),
       );
     }

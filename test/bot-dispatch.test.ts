@@ -136,11 +136,13 @@ async function callToolAs(
   botId: string,
   params: Record<string, unknown>,
   source?: MessageSource,
+  allowManage = true,
 ): Promise<ToolResult> {
   const tool = createBotTool({
     botId,
     service: h.service,
     getCurrentSource: () => source,
+    allowManage,
   });
   const exec = tool.execute as unknown as (
     id: string,
@@ -538,9 +540,9 @@ test("RPC：bot.dispatch.list 可用", async () => {
   });
 });
 
-// ── 工具注册范围：只有主 bot 有 amicrew_bot（分身会话也没有）──────────
+// ── 工具注册范围：所有 bot 都注册 amicrew_bot，主 bot 全量、普通 bot 只读 ──
 
-test("只有主 bot 注册 amicrew_bot：普通 bot 没有这个工具", async () => {
+test("所有 bot 都注册 amicrew_bot：主 bot 全量，普通 bot 只读（schema 里只有查）", async () => {
   await withTempHome(async () => {
     const bots = new BotRegistry();
     const pool = new RuntimePool({ bots, bus: new EventBus() });
@@ -556,14 +558,60 @@ test("只有主 bot 注册 amicrew_bot：普通 bot 没有这个工具", async (
     );
 
     const primaryRt = await pool.get(primary.id);
-    assert.ok(primaryRt.toolDefinition("amicrew_bot"), "主 bot 应注册 amicrew_bot");
+    const primaryTool = primaryRt.toolDefinition("amicrew_bot") as unknown as {
+      parameters: { properties: { action: { enum: string[] } } };
+    };
+    assert.ok(primaryTool, "主 bot 应有 amicrew_bot");
+    assert.ok(primaryTool.parameters.properties.action.enum.includes("create"));
 
     const workerRt = await pool.get(worker.id);
-    assert.equal(workerRt.toolDefinition("amicrew_bot"), undefined, "普通 bot 不应有 amicrew_bot");
+    const workerTool = workerRt.toolDefinition("amicrew_bot") as unknown as {
+      parameters: { properties: { action: { enum: string[] }; name?: unknown } };
+    };
+    assert.ok(workerTool, "普通 bot 也应有 amicrew_bot（只读）");
+    assert.deepEqual(workerTool.parameters.properties.action.enum.sort(), [
+      "get",
+      "history",
+      "list",
+      "result",
+      "status",
+    ]);
+    assert.equal(workerTool.parameters.properties.name, undefined, "管 Bot 的参数不暴露");
   });
 });
 
-test("分身会话注册 amicrew_bot（主 bot 的分身），但不注册 amicrew_selfupdate", async () => {
+test("普通 bot：调 create / update / delete / prompt 被拒，只能查", async () => {
+  await withTempHome(async () => {
+    const h = setup({} as Harness);
+    for (const action of ["create", "update", "delete"]) {
+      const res = await callToolAs(h, h.workerId, { action, name: "x", botId: h.primaryId }, undefined, false);
+      assert.equal(res.isError, true, `${action} 应被拒`);
+      assert.match(res.content[0]!.text, /只能查看/);
+    }
+    const prompted = await callToolAs(
+      h,
+      h.workerId,
+      { action: "prompt", botId: h.primaryId, prompt: "帮我查一下" },
+      undefined,
+      false,
+    );
+    assert.equal(prompted.isError, true, "普通 bot 不能派活");
+    assert.equal(h.bots.list().length, 2, "没建出东西来");
+
+    // 查是允许的
+    for (const params of [
+      { action: "list" },
+      { action: "get", botId: h.primaryId },
+      { action: "status", botId: h.primaryId },
+      { action: "history" },
+    ]) {
+      const res = await callToolAs(h, h.workerId, params, undefined, false);
+      assert.equal(res.isError, undefined, `${params.action} 应允许`);
+    }
+  });
+});
+
+test("分身会话注册 amicrew_bot（与主 bot 同源，可管可派），但不注册 amicrew_selfupdate", async () => {
   await withTempHome(async () => {
     const bots = new BotRegistry();
     const pool = new RuntimePool({ bots, bus: new EventBus() });

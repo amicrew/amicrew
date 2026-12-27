@@ -59,7 +59,7 @@ export class RuntimePool {
   #cron: CronService | undefined;
   /** 自更新服务（提供 `amicrew_selfupdate` 工具，仅主 bot 注册）。 */
   #selfUpdate: SelfUpdateService | undefined;
-  /** Bot 编排服务（提供 `amicrew_bot` 工具，仅主 bot 注册，分身不注册）。 */
+  /** Bot 编排服务（提供 `amicrew_bot` 工具，每个 bot 都注册，按主/普通分权限档）。 */
   #dispatch: BotDispatchService | undefined;
   /** 任务服务（提供 `amicrew_task` 工具，每个 bot 都注册）。 */
   #tasks: TaskService | undefined;
@@ -178,8 +178,8 @@ export class RuntimePool {
   }
 
   /**
-   * 设置 Bot 编排服务 —— 为**主 bot** 的会话注册 `amicrew_bot` 工具
-   * （建 / 改 / 删 Bot + 派活都是主 bot 的能力；普通 bot 与分身不注册）。
+   * 设置 Bot 编排服务 —— 为**所有 bot** 的会话注册 `amicrew_bot` 工具
+   * （主 bot 含分身：建 / 改 / 删 Bot + 派活；普通 bot 只读）。
    *
    * 与 `setCronService` / `setSelfUpdateService` 同理（工具在会话创建时注册）。
    */
@@ -344,7 +344,7 @@ export class RuntimePool {
       sessionId: string;
       sessionDir: string;
       ephemeral?: boolean;
-      /** 分身会话：不注册 amicrew_bot / amicrew_selfupdate（分身不是主 Bot）。 */
+      /** 分身会话：不注册 amicrew_selfupdate（amicrew_bot 与主 bot 同源照常给）。 */
       isAvatar?: boolean;
       onTurnStarted?: (info: { turnId: string; startedAt: number }) => void;
       onTurnFinished: (turn: Turn, source?: MessageSource) => void;
