@@ -588,10 +588,15 @@ test("loadMemory：文件不存在也算空两区（不抛错）", async () => {
 
 // ── 内置技能模板 ─────────────────────────────────────────────────────────
 
-test("内置技能：清单已空（做梦搬进程序了），启动不再铺技能文件", async () => {
+test("内置技能：首次启动铺 amicrew-greet，做梦 skill 不再落地", async () => {
   await withTempHome(async () => {
-    assert.deepEqual(ensureBuiltinSkills(), [], "没有内置技能时启动不该写任何文件");
+    assert.deepEqual(ensureBuiltinSkills(), ["amicrew-greet"], "首次启动应铺全局内置技能");
+    assert.ok(fs.existsSync(globalSkillFile("amicrew-greet")), "amicrew-greet 应落到全局技能目录");
     assert.equal(fs.existsSync(globalSkillFile("amicrew_dream")), false, "做梦 skill 不该再落地");
+    // 已存在不动：再跑一次不覆盖
+    fs.writeFileSync(globalSkillFile("amicrew-greet"), "用户改过的");
+    assert.deepEqual(ensureBuiltinSkills(), [], "已存在的技能不该被覆盖");
+    assert.equal(fs.readFileSync(globalSkillFile("amicrew-greet"), "utf8"), "用户改过的");
   });
 });
 

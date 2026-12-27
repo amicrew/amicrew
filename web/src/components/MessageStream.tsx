@@ -148,7 +148,6 @@ export function ResultView({
         <>
           <span className={s.bn}>{name}</span>
           <span className={`${s.bs} ${badge.cls}`}>{badge.text}</span>
-          {dur ? <span className={s.arDur} title="这个结果跑了多久">{dur}</span> : null}
           <span className={s.ts}>{formatTime(message.createdAt)}</span>
         </>
       }
@@ -157,16 +156,18 @@ export function ResultView({
         className={`${s.msgtext} ${s.md}`}
         dangerouslySetInnerHTML={{ __html: html }}
       />
-      {usage ? (
+      {usage || dur ? (
         <div className={s.stats}>
-          <span title="上传 token">↑{formatTokens(usage.inputTokens)}</span>
-          <span title="下发 token">↓{formatTokens(usage.outputTokens)}</span>
-          {usage.cacheReadTokens ? (
+          {usage ? <span title="上传 token">↑{formatTokens(usage.inputTokens)}</span> : null}
+          {usage ? <span title="下发 token">↓{formatTokens(usage.outputTokens)}</span> : null}
+          {usage?.cacheReadTokens ? (
             <span title={cacheTitle(usage)}>
               缓存{formatTokens(usage.cacheReadTokens)}
               {cacheRate(usage) !== undefined ? `（${Math.round(cacheRate(usage)!)}%）` : ""}
             </span>
           ) : null}
+          {/* 这个结果跑了多久 —— 状态栏最右侧，与回合的用时对齐 */}
+          {dur ? <span className={s.elapsedRight} title="这个结果跑了多久">{dur}</span> : null}
         </div>
       ) : null}
     </BotRow>
@@ -542,9 +543,6 @@ export function TurnView({
               <span className={s.ts} title={`发起于 ${formatTime(turn.createdAt)}`}>
                 {formatTime(turn.endedAt ?? turn.createdAt)}
               </span>
-              {turn.durationMs !== undefined ? (
-                <span title="本回合用时">{formatDuration(turn.durationMs)}</span>
-              ) : null}
             </>
           )}
         </>
@@ -591,6 +589,11 @@ export function TurnView({
             /* 进行中：实时用时贴状态栏最右侧（每秒走）——
                正文很长时长，贴在顶部容易被滚动滚走。 */
             <LiveElapsed since={turn.startedAt ?? turn.createdAt} />
+          ) : turn.durationMs !== undefined ? (
+            /* 完成：总用时同样贴最右侧，和进行中同一个位置 */
+            <span className={s.elapsedRight} title="本回合用时">
+              {formatDuration(turn.durationMs)}
+            </span>
           ) : null}
         </div>
       </div>

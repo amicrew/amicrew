@@ -18,15 +18,14 @@ function repoRoot(): string {
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 }
 
-/** 内置技能清单（目录名 = 技能名）。
+/** 全局内置技能清单（目录名 = 技能名，落到 `~/.amicrew/skills/<name>/`，全 Bot 继承）。
  *
- * 目前为空：原来的 `amicrew_dream`（每日记忆整理）已搬进程序 ——
- * 记忆复盘由「当天第一条消息」触发（见 `server/memory/rollover.ts`），不再需要技能，
- * 也不再需要专门的定时任务。机制留着，以后再有内置技能直接名字丢进来。
+ * 原来的 `amicrew_dream`（每日记忆整理）已搬进程序 —— 记忆复盘由「当天第一条消息」触发
+ * （见 `server/memory/rollover.ts`），不再需要技能，也不再需要专门的定时任务。
  *
  * 只给主 Bot 的技能见 `PRIMARY_SKILLS`（写到 `bots/<主Bot>/skills/`，其他 Bot 看不到）。
  */
-export const BUILTIN_SKILLS: readonly string[] = [];
+export const BUILTIN_SKILLS: readonly string[] = ["amicrew-greet"];
 
 /** 只给主 Bot 的内置技能清单（落到 `~/.amicrew/bots/<主Bot>/skills/<name>/`）。 */
 export const PRIMARY_SKILLS: readonly string[] = ["amicrew-selfupdate"];
