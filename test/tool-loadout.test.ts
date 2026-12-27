@@ -28,6 +28,7 @@ import { BotDispatchStore } from "../server/bots/dispatch/store.ts";
 import { SelfUpdateService } from "../server/selfupdate/service.ts";
 import { CronService } from "../server/cron/service.ts";
 import { CronStore } from "../server/cron/store.ts";
+import type { Bot } from "../server/protocol/types.ts";
 
 test("装配变更时：正在创建中的 runtime 按新装配重建（不漏工具）", async () => {
   await withTempHome(async () => {
@@ -72,7 +73,7 @@ test("会话转录里被记过 toolsRemoved 的 amicrew 工具，注册回来就
       mcpIds: [],
       cronTaskIds: [],
       status: "idle",
-    } as const;
+    } as Bot;
     const bus = new EventBus();
     const bots = new BotRegistry();
 
