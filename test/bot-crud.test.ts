@@ -4,13 +4,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { withTempHome } from "./helpers.ts";
 import { BotRegistry, PRIMARY_BOT_ID } from "../server/bots/registry.ts";
 import { ProtocolError } from "../server/protocol/errors.ts";
 import { paths } from "../server/paths.ts";
 import {
   ensurePrimaryBotPrompt,
-  PRIMARY_BOT_PROMPT,
+  PRIMARY_BOT_PROMPT_FALLBACK,
+  primaryBotPromptTemplate,
 } from "../server/prompts/store.ts";
 
 test("创建 Bot 后落盘并可读回", async () => {
@@ -65,6 +68,41 @@ test("update 是 patch 语义，未传的字段不变", async () => {
   });
 });
 
+test("update 传空串 = 清掉标签 / 描述（落盘不留空串）", async () => {
+  await withTempHome(async () => {
+    const bots = new BotRegistry();
+    const bot = bots.create({
+      name: "Tester",
+      workspacePath: "/tmp/ws",
+      description: "测试用",
+      tag: "测试",
+    });
+    const updated = bots.update(bot.id, { tag: "", description: "" });
+    assert.equal(updated.tag, undefined);
+    assert.equal(updated.description, undefined);
+    const raw = JSON.parse(fs.readFileSync(paths.botConfigFile(bot.id), "utf8")) as {
+      tag?: string;
+      description?: string;
+    };
+    assert.equal(raw.tag, undefined);
+    assert.equal(raw.description, undefined);
+  });
+});
+
+test("create 传空串 avatar / tag / description 不落空字段", async () => {
+  await withTempHome(async () => {
+    const bots = new BotRegistry();
+    const bot = bots.create({ name: "Tester", workspacePath: "/tmp/ws", avatar: "", tag: "", description: "" });
+    assert.equal(bot.avatar, undefined);
+    assert.equal(bot.tag, undefined);
+    assert.equal(bot.description, undefined);
+    const raw = JSON.parse(fs.readFileSync(paths.botConfigFile(bot.id), "utf8")) as Record<string, unknown>;
+    assert.equal("avatar" in raw, false);
+    assert.equal("tag" in raw, false);
+    assert.equal("description" in raw, false);
+  });
+});
+
 test("删除是软删除：文件仍在，is_del=true，且不再列出", async () => {
   await withTempHome(async () => {
     const bots = new BotRegistry();
@@ -97,14 +135,24 @@ test("主 Bot 不可删除 → PRIMARY_BOT_IMMUTABLE", async () => {
   });
 });
 
-test("ensurePrimary 给主 Bot 写入初始提示词", async () => {
+test("ensurePrimary 给主 Bot 写入初始提示词（按仓库 prompts/BOTCHIEF.md 模板）", async () => {
   await withTempHome(async () => {
     const bots = new BotRegistry();
     bots.ensurePrimary("/tmp/ws");
-    assert.equal(
-      fs.readFileSync(paths.botPromptFile(PRIMARY_BOT_ID), "utf8"),
-      `${PRIMARY_BOT_PROMPT}\n`,
-    );
+    const template = primaryBotPromptTemplate();
+    assert.ok(template, "仓库 prompts/BOTCHIEF.md 必须存在");
+    assert.equal(fs.readFileSync(paths.botPromptFile(PRIMARY_BOT_ID), "utf8").trim(), template.trim());
+  });
+});
+
+test("主 Bot 首次创建带名称 / 头像 / 描述、不带标签", async () => {
+  await withTempHome(async () => {
+    const bots = new BotRegistry();
+    const primary = bots.ensurePrimary("/tmp/ws");
+    assert.equal(primary.name, "Amy");
+    assert.equal(primary.avatar, "sunny");
+    assert.equal(primary.description, "AmiCrew的主Bot，拥有管理其他Bot的能力，也拥有改进AmiCrew的能力。");
+    assert.equal(primary.tag, undefined, "主 Bot 初始化不带标签");
   });
 });
 
@@ -129,10 +177,28 @@ test("老安装升级：主 Bot 已存在但没有 AGENT.md 时补上", async ()
     fs.rmSync(paths.botPromptFile(PRIMARY_BOT_ID));
 
     bots.ensurePrimary("/tmp/ws");
+    const template = primaryBotPromptTemplate()!;
     assert.equal(
-      fs.readFileSync(paths.botPromptFile(PRIMARY_BOT_ID), "utf8"),
-      `${PRIMARY_BOT_PROMPT}\n`,
+      fs.readFileSync(paths.botPromptFile(PRIMARY_BOT_ID), "utf8").trim(),
+      template.trim(),
     );
+  });
+});
+
+test("模板缺失时退回一句身份定位（删掉模板不该让启动失败）", async () => {
+  await withTempHome(async () => {
+    const prev = process.env.AMICREW_REPO_ROOT;
+    process.env.AMICREW_REPO_ROOT = os.tmpdir();
+    try {
+      ensurePrimaryBotPrompt("bot_x");
+      assert.equal(
+        fs.readFileSync(paths.botPromptFile("bot_x"), "utf8"),
+        `${PRIMARY_BOT_PROMPT_FALLBACK}\n`,
+      );
+    } finally {
+      if (prev === undefined) delete process.env.AMICREW_REPO_ROOT;
+      else process.env.AMICREW_REPO_ROOT = prev;
+    }
   });
 });
 
@@ -144,6 +210,32 @@ test("ensurePrimary 幂等", async () => {
     assert.equal(a.id, b.id);
     assert.equal(a.isPrimary, true);
     assert.equal(bots.list().length, 1);
+  });
+});
+
+test("ensurePrimary 初始化主 Bot 专属技能（不落全局、其他 Bot 看不到）", async () => {
+  await withTempHome(async (home) => {
+    const bots = new BotRegistry();
+    bots.ensurePrimary("/tmp/ws");
+    const primarySkill = path.join(home, "bots", PRIMARY_BOT_ID, "skills", "amicrew-selfupdate", "SKILL.md");
+    assert.ok(fs.existsSync(primarySkill), "主 Bot 应拿到 amicrew-selfupdate 技能");
+    assert.ok(!fs.existsSync(path.join(home, "skills", "amicrew-selfupdate")), "不能落到全局技能目录");
+    const other = bots.create({ name: "Tester", workspacePath: "/tmp/ws2" });
+    assert.ok(
+      !fs.existsSync(path.join(home, "bots", other.id, "skills", "amicrew-selfupdate")),
+      "其他 Bot 不应拿到主 Bot 专属技能",
+    );
+  });
+});
+
+test("主 Bot 专属技能已存在时不覆盖（用户改过的版本优先）", async () => {
+  await withTempHome(async (home) => {
+    const bots = new BotRegistry();
+    bots.ensurePrimary("/tmp/ws");
+    const file = path.join(home, "bots", PRIMARY_BOT_ID, "skills", "amicrew-selfupdate", "SKILL.md");
+    fs.writeFileSync(file, "我自己改过的技能\n");
+    bots.ensurePrimary("/tmp/ws");
+    assert.equal(fs.readFileSync(file, "utf8"), "我自己改过的技能\n");
   });
 });
 

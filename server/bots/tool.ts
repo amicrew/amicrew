@@ -19,6 +19,7 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { BotDispatch, MessageSource } from "../protocol/types.ts";
 import { paths } from "../paths.ts";
+import { avatarChoicesText } from "./avatars.ts";
 import { BotDispatchService, dispatchStatusLabel } from "./dispatch/service.ts";
 
 export type BotToolOptions = {
@@ -96,7 +97,13 @@ const BOT_TOOL_PARAMS = {
     description: {
       type: "string",
       description:
-        "bot 的一句话职责描述（create/update 可选），用于拼进其他 Bot 的系统提示词清单",
+        "bot 的一句话职责描述（create 建议给）：摘自用户目标的一句话，用于拼进其他 Bot 的系统提示词清单",
+    },
+    avatar: {
+      type: "string",
+      description:
+        "头像预设 id（create 时挑一个合适的内置小角色）：" +
+        `可选：${avatarChoicesText()}。都不合适就不传（用名称首字头像）。`,
     },
     botPrompt: {
       type: "string",
@@ -111,12 +118,13 @@ const BOT_TOOL_PARAMS = {
     },
     modelId: {
       type: "string",
-      description: "模型（create/update 可选），如 'anthropic/claude-sonnet-4'；缺省用全局默认",
+      description:
+        "模型（create/update 可选）：如 'anthropic/claude-sonnet-4'。不传 = 跟随系统默认",
     },
     thinkingLevel: {
       type: "string",
       enum: ["off", "low", "medium", "high", "xhigh", "follow"],
-      description: "思考级别（create/update 可选）",
+      description: "思考级别（create/update 可选）。不传 = 跟随系统默认",
     },
     ...SHARED_PARAMS,
   },
@@ -154,6 +162,8 @@ export function createBotTool(opts: BotToolOptions): ToolDefinition {
     description: allowManage
       ? "管理本 Bot 之外的其它 Bot，并给它们派活：创建 / 修改 / 删除 Bot、查 Bot 工作状态、" +
           "给指定 Bot 发送一段任务指令（prompt）、取回派发的执行结果。" +
+          "创建 Bot 时给：名称、头像（从内置预设里挑一个合适的，都不合适就不传=用名称首字）、" +
+          "一句话描述、标签、工作目录；模型与思考等级不传就跟随系统默认。" +
           "prompt 派出去就立即返回，不等待执行：先简短告诉用户「已派发给 X」，说清它做完之后会把答复发回来，然后结束本回合；" +
           "子 Bot 跑完后的答复会自动出现在本会话里。" +
           "只能派给别的 Bot，不能派给自己。"
@@ -290,6 +300,7 @@ function handleCreate(opts: BotToolOptions, args: Record<string, unknown>): unkn
   const bot = opts.service.createBot({
     name,
     ...(readString(args.description) ? { description: readString(args.description)! } : {}),
+    ...(readString(args.avatar) ? { avatar: readString(args.avatar)! } : {}),
     ...(readString(args.botPrompt) ? { botPrompt: readString(args.botPrompt)! } : {}),
     ...(readString(args.tag) ? { tag: readString(args.tag)! } : {}),
     ...(readString(args.workspacePath) ? { workspacePath: readString(args.workspacePath)! } : {}),
@@ -301,7 +312,9 @@ function handleCreate(opts: BotToolOptions, args: Record<string, unknown>): unkn
     bot: {
       id: bot.id,
       name: bot.name,
+      avatar: bot.avatar,
       description: bot.description,
+      tag: bot.tag,
       workspacePath: bot.workspacePath,
       modelId: bot.modelId,
       thinkingLevel: bot.thinkingLevel,
@@ -317,6 +330,7 @@ function handleUpdate(opts: BotToolOptions, args: Record<string, unknown>): unkn
   for (const key of [
     "name",
     "description",
+    "avatar",
     "botPrompt",
     "tag",
     "workspacePath",

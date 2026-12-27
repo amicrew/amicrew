@@ -20,6 +20,7 @@ import { ProtocolError } from "../../protocol/errors.ts";
 import { shortId, now } from "../../protocol/ids.ts";
 import type { Bot, BotDispatch, MessageSource, Turn } from "../../protocol/types.ts";
 import { writePrompt } from "../../prompts/store.ts";
+import { avatarChoicesText, isAvatarId } from "../avatars.ts";
 import { BotDispatchStore } from "./store.ts";
 import {
   MAX_ANSWER_LENGTH,
@@ -131,6 +132,7 @@ export class BotDispatchService {
         { limit: MAX_BOTS },
       );
     }
+    validateAvatar(input.avatar);
     // 工作目录缺省：放在自己的 bot 目录下 —— 别把用户的家目录当默认工作区。
     // 用户指定的工作目录必须**已存在** —— 模型不该在磁盘上乱建目录。
     const workspacePath = input.workspacePath?.trim() || "";
@@ -148,6 +150,7 @@ export class BotDispatchService {
       name,
       workspacePath: target,
       ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(input.avatar ? { avatar: input.avatar } : {}),
       ...(input.tag !== undefined ? { tag: input.tag } : {}),
       ...(input.modelId !== undefined ? { modelId: input.modelId } : {}),
       ...(input.thinkingLevel !== undefined
@@ -174,6 +177,7 @@ export class BotDispatchService {
       description?: string;
       /** Bot 提示词：写进 `bots/<id>/AGENT.md`（不是 bot.json 字段）。 */
       botPrompt?: string;
+      avatar?: string;
       tag?: string;
       workspacePath?: string;
       modelId?: string;
@@ -188,6 +192,10 @@ export class BotDispatchService {
       next.name = name;
     }
     if (patch.description !== undefined) next.description = patch.description;
+    if (patch.avatar !== undefined) {
+      validateAvatar(patch.avatar);
+      next.avatar = patch.avatar;
+    }
     if (patch.tag !== undefined) next.tag = patch.tag;
     if (patch.workspacePath !== undefined) next.workspacePath = patch.workspacePath;
     if (patch.modelId !== undefined) next.modelId = patch.modelId;
@@ -524,6 +532,18 @@ export function formatDispatchResult(dispatch: BotDispatch): string {
 /** 新建 Bot 的默认工作目录（放在该 Bot 自己的目录下）。 */
 function defaultWorkspacePath(botId: string): string {
   return paths.botWorkspaceDir(botId);
+}
+
+/** 头像必须是内置预设 id（空 / 不传 = 名称首字头像，不校验）。 */
+function validateAvatar(avatar: string | undefined): void {
+  if (avatar === undefined || avatar === "") return;
+  if (!isAvatarId(avatar)) {
+    throw new ProtocolError(
+      "INVALID_ARGUMENT",
+      `未知头像预设：${avatar}（可选：${avatarChoicesText()}；不想用预设就不传，用名称首字头像）`,
+      { field: "avatar" },
+    );
+  }
 }
 
 function errText(err: unknown): string {

@@ -12,10 +12,10 @@
  *   - `USER.md` pi 不认 —— 安全。
  * 这三个文件都不会被 pi 原生加载，不会与 section 注入重复。
  *
- * 全局文件**有初值**：仓库根的 `GLOBAL.md` 是模板，`~/.amicrew/GLOBAL.md` 缺失时
+ * 全局文件**有初值**：仓库 `prompts/GLOBAL.md` 是模板，`~/.amicrew/GLOBAL.md` 缺失时
  * 复制过去 —— 否则新装用户拿到一个空页面，而模型又少了那段「amicrew 说明书在哪」的索引。
  *
- * 模板里的路径是**占位符**（`{{DOCS_DIR}}` / `{{REPO_ROOT}}`），注入时才换成运行时算出的
+ * 模板里的路径是**占位符**（`{{DOCS_DIR}}`），注入时才换成运行时算出的
  * 真实路径（`resolvePromptPlaceholders`）。文件里因此不烤死绝对路径：安装目录搬了、
  * 换了机器、用了 `AMICREW_REPO_ROOT`，提示词自己跟着走。
  * `{{DATE}}` 同理：注入时换成**当天**日期（本地时区，YYYY-MM-DD），跨零点自动跟着走。
@@ -69,18 +69,31 @@ export function todayDate(now: Date = new Date()): string {
 export function resolvePromptPlaceholders(text: string): string {
   return text
     .replace(/\{\{DOCS_DIR\}\}/g, docsDir())
-    .replace(/\{\{REPO_ROOT\}\}/g, repoRoot().replace(/\\/g, "/"))
     .replace(/\{\{DATE\}\}/g, todayDate());
 }
 
 /**
- * 仓库根的默认全局提示词（模板，**原文**，占位符不替换）。
+ * 仓库的默认全局提示词（模板，**原文**，占位符不替换）。
  *
  * 把这段内容放文件而不是常量：用户要能在「系统提示词」页看到并维护它。
  */
 export function globalPromptTemplate(): string | undefined {
   try {
-    return fs.readFileSync(path.join(repoRoot(), "GLOBAL.md"), "utf8");
+    return fs.readFileSync(path.join(repoRoot(), "prompts", "GLOBAL.md"), "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 主 Bot 提示词模板（`prompts/BOTCHIEF.md`，**原文**，占位符不替换）。
+ *
+ * 与 GLOBAL.md 同级处理：模板在仓库的 prompts/ 目录，新装时复制到
+ * `~/.amicrew/bots/<主Bot>/AGENT.md`；**已存在一律不动**（用户改过的优先）。
+ */
+export function primaryBotPromptTemplate(): string | undefined {
+  try {
+    return fs.readFileSync(path.join(repoRoot(), "prompts", "BOTCHIEF.md"), "utf8");
   } catch {
     return undefined;
   }
@@ -168,12 +181,13 @@ export function readPrompt(scope: PromptScope, botId?: string): PromptFile {
 }
 
 /**
- * 主 Bot（bot_chief）的初始提示词 —— `bots/bot_chief/AGENT.md` 缺失时写入。
+ * 主 Bot（bot_chief）的初始提示词 —— `bots/bot_chief/AGENT.md` 缺失时按
+ * `prompts/BOTCHIEF.md` 模板写入（「模板 + 缺失才复制」，与 GLOBAL.md 同级处理）。
  *
  * 放文件而不是 bot.json 字段：用户在「Bot 配置 › 提示词」页能直接看到并维护它。
- * 具体职责后续再补，这里只给一句身份定位。
+ * 模板缺失时退回一句身份定位（删掉模板不该让启动失败）。
  */
-export const PRIMARY_BOT_PROMPT = "你是主Bot，拥有调度其他Bot的能力";
+export const PRIMARY_BOT_PROMPT_FALLBACK = "你是主Bot，拥有调度其他Bot的能力";
 
 /**
  * 主 Bot 提示词文件缺失时写入初值；**已存在一律不动**（用户在页面上改过的不覆盖）。
@@ -182,7 +196,8 @@ export const PRIMARY_BOT_PROMPT = "你是主Bot，拥有调度其他Bot的能力
  */
 export function ensurePrimaryBotPrompt(botId: string): void {
   if (fs.existsSync(paths.botPromptFile(botId))) return;
-  writePrompt("bot", botId, PRIMARY_BOT_PROMPT);
+  const template = primaryBotPromptTemplate();
+  writePrompt("bot", botId, template ?? PRIMARY_BOT_PROMPT_FALLBACK);
 }
 
 /**

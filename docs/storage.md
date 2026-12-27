@@ -4,9 +4,11 @@
 
 ## 顶层
 
+仓库 `prompts/` 里放着两个提示词模板：`GLOBAL.md` → 全局提示词、`BOTCHIEF.md` → 主 Bot 提示词；仓库 `skills/` 里放着内置技能模板。`~/.amicrew/GLOBAL.md` / `bots/<主Bot>/AGENT.md` / 技能目录缺失时按模板初始化，`{{DOCS_DIR}}` 等占位符注入时才解析，文件里不烤死绝对路径；仓库位置走环境变量 `AMICREW_REPO_ROOT`（启动时自动设好）。
+
 | 路径 | 作用 |
 |---|---|
-| `GLOBAL.md` | 全局提示词。**不能**叫 `SYSTEM.md`（会被 pi 当成自定义 system prompt 顶掉默认提示词）；缺失时按仓库根同名模板初始化 |
+| `GLOBAL.md` | 全局提示词。**不能**叫 `SYSTEM.md`（会被 pi 当成自定义 system prompt 顶掉默认提示词）；缺失时按仓库 `prompts/GLOBAL.md` 模板初始化 |
 | `USER.md` | 用户画像段 |
 | `auth.json` | 模型凭证（网页「配置 › 模型」写入；**只存 key，不进 git / 日志**） |
 | `models.json` / `models-store.json` | 自定义 provider 定义（网页「配置 › 模型 › 自定义端点」写入，**不含 key**）/ pi 动态刷新的目录缓存 |
@@ -28,10 +30,11 @@
 | 路径 | 作用 |
 |---|---|
 | `bot.json` | 配置（snake_case）：`model_id`、`thinking_level`、`workspace_path`、`description`、`channels`、`mcp_ids`、`cron_task_ids`、`session_id`、`status`、`last_input_at`、`last_duration_ms`。**没有 `identity`** —— 角色与规则在 `AGENT.md` |
-| `AGENT.md` | Bot 级提示词段。用**单数**（pi 只认复数 `AGENTS.md`） |
+| `AGENT.md` | Bot 级提示词段。用**单数**（pi 只认复数 `AGENTS.md`）。主 Bot 首次创建按仓库 `prompts/BOTCHIEF.md` 初始化（名称 Amy / 头像 sunny / 描述 / 不带标签） |
+| `skills/` | Bot 专属技能（同 id 覆盖全局）。主 Bot 的 `amicrew-selfupdate`（自我改进流程）缺失时从仓库模板复制 —— 其他 Bot 看不到这条 |
 | `MEMORY.md` / `memory-state.json` / `memory-backup/` | 长期记忆（两区）/ 提取游标与上次复盘结果 / 变更备份 |
 | `tasks.json` | 待办列表 + 运行时状态（`state.last_turn_end_at` 静默锚点、`state.runner_disabled_reason`） |
-| `skills/` / `mcp.json` | Bot 专属技能（同 id 覆盖全局）/ Bot 专属 MCP（不受 `mcp_ids` 白名单影响，由 loader 在 `session_start` 时合并） |
+| `mcp.json` | Bot 专属 MCP（不受 `mcp_ids` 白名单影响，由 loader 在 `session_start` 时合并） |
 | `sessions/` | 会话转录（JSONL，pi 格式，`<时间>_<sessionId>.jsonl`）+ 每日对话导出 `YYYY-MM-DD.chat.txt`（记忆原料）+ 每日主线摘要 `YYYY-MM-DD.summary.txt`（跨天复盘产物；索引只认 `.jsonl`） |
 | `cron/` | 定时任务**独立会话**转录：默认每天一份 `c_<taskId>_<YYYYMMDD>.jsonl`（显式 `fresh:false` 才是固定的 `c_<taskId>.jsonl`、上下文跨天累积）。故意不放 `sessions/` —— 索引只扫那边，所以它不进主对话视图 |
 | `blobs/` | 附件索引 `_index.json`（名字 / MIME / 大小 / 落盘绝对路径），按需创建。附件本体在工作目录（老附件仍是 `<id>.bin`，索引有兼容读法） |

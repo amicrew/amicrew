@@ -16,6 +16,7 @@ import { shortId, now } from "../protocol/ids.ts";
 import type { Bot, BotStatus, ChannelState, ThinkingLevel } from "../protocol/types.ts";
 import { DEFAULT_AVATAR_ID } from "./avatars.ts";
 import { ensurePrimaryBotPrompt } from "../prompts/store.ts";
+import { ensurePrimarySkills } from "../skills/templates.ts";
 import type { MemoryBudgetFile } from "../memory/budget.ts";
 
 /** 主 Bot 的固定 id。 */
@@ -219,9 +220,11 @@ export class BotRegistry {
       cronTaskIds: [],
       status: "idle",
     };
-    if (input.avatar !== undefined) bot.avatar = input.avatar;
-    if (input.tag !== undefined) bot.tag = input.tag;
-    if (input.description !== undefined) bot.description = input.description;
+    if (input.avatar !== undefined && input.avatar !== "") bot.avatar = input.avatar;
+    if (input.tag !== undefined && input.tag !== "") bot.tag = input.tag;
+    if (input.description !== undefined && input.description !== "") {
+      bot.description = input.description;
+    }
     if (input.modelId !== undefined) bot.modelId = input.modelId;
     if (input.thinkingLevel !== undefined) bot.thinkingLevel = input.thinkingLevel;
 
@@ -249,8 +252,15 @@ export class BotRegistry {
       if (patch.avatar === "") delete next.avatar;
       else next.avatar = patch.avatar;
     }
-    if (patch.tag !== undefined) next.tag = patch.tag;
-    if (patch.description !== undefined) next.description = patch.description;
+    // 空串 = 清掉标签 / 描述（toFile 只写有值的字段，故此处删掉即可）
+    if (patch.tag !== undefined) {
+      if (patch.tag === "") delete next.tag;
+      else next.tag = patch.tag;
+    }
+    if (patch.description !== undefined) {
+      if (patch.description === "") delete next.description;
+      else next.description = patch.description;
+    }
     if (patch.workspacePath !== undefined) next.workspacePath = patch.workspacePath;
     // 空串 = 回到默认工作目录（界面上清空输入框即恢复默认）
     if (next.workspacePath === "") {
@@ -347,19 +357,21 @@ export class BotRegistry {
     if (existing && !existing.is_del) {
       // 老安装升级上来时 AGENT.md 可能还没有 —— 缺失才补，已存在不动。
       ensurePrimaryBotPrompt(PRIMARY_BOT_ID);
+      ensurePrimarySkills(PRIMARY_BOT_ID);
       return fromFile(existing);
     }
     const bot = this.create({
       id: PRIMARY_BOT_ID,
       name: "Amy",
       avatar: DEFAULT_AVATAR_ID,
-      tag: "主 bot",
+      description: "AmiCrew的主Bot，拥有管理其他Bot的能力，也拥有改进AmiCrew的能力。",
       workspacePath,
     });
     const file = readJsonFile<BotFile>(paths.botConfigFile(PRIMARY_BOT_ID))!;
     file.is_primary = true;
     writeJsonFile(paths.botConfigFile(PRIMARY_BOT_ID), file);
     ensurePrimaryBotPrompt(PRIMARY_BOT_ID);
+    ensurePrimarySkills(PRIMARY_BOT_ID);
     return fromFile(file);
   }
 

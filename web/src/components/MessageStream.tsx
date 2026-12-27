@@ -167,9 +167,6 @@ export function ResultView({
               {cacheRate(usage) !== undefined ? `（${Math.round(cacheRate(usage)!)}%）` : ""}
             </span>
           ) : null}
-          {usage.costUsd !== undefined ? (
-            <span>${usage.costUsd.toFixed(4)}</span>
-          ) : null}
         </div>
       ) : null}
     </BotRow>
@@ -513,7 +510,7 @@ function LiveElapsed({ since }: { since: number }) {
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
   }, [since]);
-  return <span className={s.elapsed} ref={ref} title="本回合已用时" />;
+  return <span className={`${s.elapsed} ${s.elapsedRight}`} ref={ref} title="本回合已用时" />;
 }
 
 /** 回合视图 —— 迁移自原型 .turn。每轮回复都带 Bot 头像与名称。 */
@@ -537,14 +534,7 @@ export function TurnView({
       head={
         <>
           <span className={s.bn}>{name}</span>
-          {live ? (
-            /* 进行中：最右侧给实时用时（每秒走），不给时间戳 ——
-               回合还没结束，「生成时刻」此时没有意义。 */
-            <>
-              <span className={s.sp} />
-              <LiveElapsed since={turn.startedAt ?? turn.createdAt} />
-            </>
-          ) : (
+          {live ? null : (
             <>
               <span className={s.sp} />
               {/* 时间是「最终回复生成」的时刻，不是 prompt 发出的时刻 ——
@@ -597,8 +587,10 @@ export function TurnView({
           {turn.requests ? (
             <span title="本回合的 LLM 请求次数">{turn.requests} 次请求</span>
           ) : null}
-          {usage?.costUsd !== undefined ? (
-            <span>${usage.costUsd.toFixed(4)}</span>
+          {live ? (
+            /* 进行中：实时用时贴状态栏最右侧（每秒走）——
+               正文很长时长，贴在顶部容易被滚动滚走。 */
+            <LiveElapsed since={turn.startedAt ?? turn.createdAt} />
           ) : null}
         </div>
       </div>

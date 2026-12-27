@@ -17,7 +17,7 @@ import { BotRegistry, PRIMARY_BOT_ID } from "../server/bots/registry.ts";
 import { EventBus } from "../server/events/bus.ts";
 import { SessionIndex } from "../server/storage/index.ts";
 import { paths } from "../server/paths.ts";
-import { AVATAR_IDS, DEFAULT_AVATAR_ID, isAvatarId } from "../server/bots/avatars.ts";
+import { AVATAR_IDS, AVATAR_LABELS, DEFAULT_AVATAR_ID, isAvatarId } from "../server/bots/avatars.ts";
 
 type Registry = ReturnType<typeof createRegistry>;
 
@@ -62,6 +62,16 @@ test("前后端预设 id 一致（后端白名单 ↔ web 预设列表）", () =
     "前端的默认预设必须与后端 DEFAULT_AVATAR_ID 一致",
   );
   assert.ok(isAvatarId(DEFAULT_AVATAR_ID), "默认预设本身必须在白名单里");
+});
+
+test("前端预设的 label 与后端 AVATAR_LABELS 一致（模型看的中文名不能偏）", async () => {
+  const src = fs.readFileSync(
+    path.join(import.meta.dirname, "..", "web", "src", "components", "avatars.tsx"),
+    "utf8",
+  );
+  const pairs = [...src.matchAll(/id:\s*"([a-z0-9-]+)",\s*\n\s*label:\s*"([^"]+)",/g)];
+  const webLabels = Object.fromEntries(pairs.map((m) => [m[1]!, m[2]!]));
+  assert.deepEqual(webLabels, { ...AVATAR_LABELS });
 });
 
 test("bot.create：合法预设写入 bot.json；不传则没有 avatar 字段", async () => {

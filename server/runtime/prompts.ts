@@ -22,7 +22,7 @@
  *     名字与工作目录仍然由代码补在 `bot_prompt` 段前面（模型得知道自己叫什么、在哪干活），
  *     其余身份内容写在 AGENT.md 里 —— 用户在一个地方维护，不在两个地方。
  *   - **`amicrew` 文档索引段没有了**：它原来硬编码在本文件，用户看不到也改不了。
- *     现在它作为默认内容躺在仓库根的 `GLOBAL.md` 模板里，落到 `~/.amicrew/GLOBAL.md`，
+ *     现在它作为默认内容躺在仓库的 `prompts/GLOBAL.md` 模板里，落到 `~/.amicrew/GLOBAL.md`，
  *     在「配置 › 系统提示词」页可见可改。
  *
  * 注入方式只有一种（历史上的「追加 / 替换」开关已删）：GLOBAL.md 作为 section 追加，
@@ -30,7 +30,7 @@
  * 摘掉，开场白换成 amicrew 自己的（见 {@link trimPiSystemPrompt}）。
  */
 import type { Bot } from "../protocol/types.ts";
-import { loadGlobalPrompt, readTextFile } from "../prompts/store.ts";
+import { loadGlobalPrompt, readTextFile, resolvePromptPlaceholders } from "../prompts/store.ts";
 import { paths } from "../paths.ts";
 import { loadMemoryForPrompt } from "../memory/store.ts";
 
@@ -110,9 +110,14 @@ export function trimPiSystemPrompt(messages: readonly unknown[]): void {
   }
 }
 
-/** Bot 级提示词（~/.amicrew/bots/<botId>/AGENT.md）。 */
+/**
+ * Bot 级提示词（~/.amicrew/bots/<botId>/AGENT.md）。
+ *
+ * 占位符（`{{DOCS_DIR}}` 等）注入时才解析 —— 文件里不烤死绝对路径（同 GLOBAL.md）。
+ */
 export function loadBotPrompt(botId: string): string | undefined {
-  return readTextFile(paths.botPromptFile(botId));
+  const raw = readTextFile(paths.botPromptFile(botId));
+  return raw === undefined ? undefined : resolvePromptPlaceholders(raw);
 }
 
 /** 用户画像（~/.amicrew/USER.md）。 */

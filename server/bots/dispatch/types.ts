@@ -41,6 +41,8 @@ export type CreateBotInput = {
   description?: string;
   /** Bot 提示词：写进 `bots/<id>/AGENT.md`（不是 bot.json 字段）。 */
   botPrompt?: string;
+  /** 头像预设 id（内置小角色，见 bots/avatars.ts）；不给 = 名称首字头像 */
+  avatar?: string;
   tag?: string;
   workspacePath?: string;
   modelId?: string;

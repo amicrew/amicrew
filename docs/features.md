@@ -120,7 +120,7 @@ Bot 的「要干什么」清单（有审批与生命周期）；定时任务是�
 
 | 段 | 来源 |
 |---|---|
-| `global_prompt` | `~/.amicrew/GLOBAL.md`（缺失时按仓库根同名模板初始化） |
+| `global_prompt` | `~/.amicrew/GLOBAL.md`（缺失时按仓库 `prompts/GLOBAL.md` 模板初始化） |
 | `bots` | 其他 Bot 清单（id / 名称 / 职责，排除自己；`description` 空回退 `tag`） |
 | `bot_prompt` | 「你是「名字」…工作目录：…」一行 + `bots/<id>/AGENT.md` |
 | `user_profile` | `~/.amicrew/USER.md` |
@@ -148,7 +148,7 @@ pi 原生提示词只留 tools / rules / skills：`preamble` 换成 amicrew 开�
 
 ## Bot 派发
 
-所有 Bot 有 `amicrew_bot`：主 Bot（含分身）可管 Bot（建 / 改 / 删）+ 派活，普通 Bot 能查能派活/中止。派出去即返回，结果留言贴回发起方主会话（左侧、算未读、不开回合）；派发回合禁止调 `amicrew_message`；记录 `bots/<发起方>/bot_dispatches.jsonl`。
+所有 Bot 有 `amicrew_bot`：主 Bot（含分身）可管 Bot（建/改/删）+ 派活，普通 Bot 能查能派活/中止。结果留言贴回发起方主会话（左侧、未读、不开回合）；派发回合禁止调 `amicrew_message`；记 `bots/<发起方>/bot_dispatches.jsonl`。
 
 ## 分身（avatar）
 
@@ -157,8 +157,8 @@ pi 原生提示词只留 tools / rules / skills：`preamble` 换成 amicrew 开�
 
 ## 自更新
 
-只有主 Bot 有 `amicrew_selfupdate`：独立分支 → 提交 → 验证（单测 / 类型检查 / 前端构建）→ 快进合并 → 重启；不过不重启，定时任务回合禁用。须 supervisor 托管。
-npm 形态（`~/.amicrew/app`，无 `.git`）：装 `amicrew@latest` → 75 退出重启，回滚记版本号。
+只有主 Bot 有 `amicrew_selfupdate`：独立分支 → 提交 → 验证（单测 / 类型 / 前端构建）→ 快进合并 → 重启；不过不重启，定时任务回合禁用。须 supervisor 托管；流程见专属技能 `amicrew-selfupdate`。
+npm 形态（`~/.amicrew/app`）：装 `amicrew@latest` → 75 退出重启，回滚记版本。
 
 ## 重启与消息同步
 

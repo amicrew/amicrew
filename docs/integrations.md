@@ -5,6 +5,7 @@
 pi 的 Agent Skills（含 `SKILL.md` 的目录）。全局 `~/.amicrew/skills/` + Bot 级 `~/.amicrew/bots/<id>/skills/`，同 id 时 Bot 级覆盖全局。
 默认全启用，`~/.amicrew/skills.json` 只存**禁用清单**；停用的不进模型上下文。
 pi 不允许流式输出中重载资源，改动在 Bot 忙时推迟到下回合开始前生效。
+内置技能模板在仓库 `skills/<name>/SKILL.md`，启动时缺失才复制（已存在不动）。全局内置清单目前为空；主 Bot 专属的内置技能（`amicrew-selfupdate`）复制到 `bots/<主Bot>/skills/`。
 
 ### 技能市场
 

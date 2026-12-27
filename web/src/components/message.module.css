@@ -70,6 +70,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 实时用时贴状态栏最右侧（正文再长也不被滚走） */
+.stats .elapsedRight {
+  margin-left: auto;
+}
+
 /* ── 用户输入 ─────────────────────────────────────────── */
 .userrow {
   display: flex;

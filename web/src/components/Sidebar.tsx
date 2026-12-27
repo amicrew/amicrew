@@ -172,8 +172,8 @@ export function Sidebar() {
                 <div className={s.r1}>
                   <span className={s.nm}>{bot.name}</span>
                   {bot.isPrimary ? <Icon name="crown" size={13} className={s.crown} /> : null}
-                  {/* 主 Bot 只显示王冠 —— 不再额外挂「主 bot」标签 */}
-                  {!bot.isPrimary && bot.tag ? <span className={s.tag}>{bot.tag}</span> : null}
+                  {/* 标签：主 Bot 与普通 Bot 同一套显示逻辑（主 Bot 初始不带标签，但可以加） */}
+                  {bot.tag ? <span className={s.tag}>{bot.tag}</span> : null}
                   <span
                     className={s.more}
                     title="Bot 配置"

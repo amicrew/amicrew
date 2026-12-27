@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import { agentDir, paths } from "./paths.ts";
 import { AMICREW_USER_MESSAGE_CUSTOM_TYPES } from "./storage/amicrewTypes.ts";
+import { repoRoot } from "./selfupdate/repo.ts";
 
 process.env.PI_CODING_AGENT_DIR = agentDir();
 
@@ -53,6 +54,13 @@ function loadEnvFile(): void {
 }
 
 loadEnvFile();
+
+/**
+ * 仓库根环境变量：技能里写 `$AMICREW_REPO_ROOT` 就能拿到源码目录，
+ * 不必在提示词 / 技能文件里烤死绝对路径（npm 安装形态与本地开发都成立）。
+ * 放在 env.json 之后：显式 export 或 env.json 里的值优先。
+ */
+process.env.AMICREW_REPO_ROOT ??= repoRoot();
 
 /**
  * 用户输入的 customType —— 扩展据此认出「用户说的话」。

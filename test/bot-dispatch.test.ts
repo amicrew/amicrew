@@ -183,6 +183,55 @@ test("工具 create：建出 bot（落盘 + sessionId + 事件 + 默认工作目
   });
 });
 
+test("工具 create：头像 / 描述 / 标签 / 工作目录落盘，模型与思考等级不传则跟随系统默认", async () => {
+  await withTempHome(async () => {
+    const h = setup({} as Harness);
+    const res = await callTool(h, {
+      action: "create",
+      name: "狗仔",
+      avatar: "sky",
+      description: "八卦搭子",
+      tag: "八卦",
+    });
+    assert.equal(res.isError, undefined);
+    const botId = (res.details as { bot: { id: string; avatar?: string } }).bot.id;
+    const bot = h.bots.get(botId);
+    assert.equal(bot.avatar, "sky");
+    assert.equal(bot.description, "八卦搭子");
+    assert.equal(bot.tag, "八卦");
+    assert.equal(bot.modelId, undefined, "不传 modelId 就不写 model_id");
+    assert.equal(bot.thinkingLevel, undefined, "不传 thinkingLevel 就不写 thinking_level");
+  });
+});
+
+test("工具 create：传了 modelId / thinkingLevel 就落盘", async () => {
+  await withTempHome(async () => {
+    const h = setup({} as Harness);
+    const res = await callTool(h, {
+      action: "create",
+      name: "指定模型",
+      modelId: "anthropic/claude-sonnet-4",
+      thinkingLevel: "high",
+    });
+    assert.equal(res.isError, undefined);
+    const botId = (res.details as { bot: { id: string } }).bot.id;
+    const bot = h.bots.get(botId);
+    assert.equal(bot.modelId, "anthropic/claude-sonnet-4");
+    assert.equal(bot.thinkingLevel, "high");
+  });
+});
+
+test("工具 create：未知头像预设报错（不落盘）", async () => {
+  await withTempHome(async () => {
+    const h = setup({} as Harness);
+    const before = h.bots.list().length;
+    const res = await callTool(h, { action: "create", name: "x", avatar: "nope" });
+    assert.equal(res.isError, true);
+    assert.match(res.content[0]!.text, /头像/);
+    assert.equal(h.bots.list().length, before);
+  });
+});
+
 test("工具 create：缺 name 报错", async () => {
   await withTempHome(async () => {
     const h = setup({} as Harness);

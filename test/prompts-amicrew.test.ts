@@ -1,7 +1,7 @@
 /**
- * 全局提示词模板（仓库根 `GLOBAL.md`）—— 「索引进提示词、正文按需读」。
+ * 全局提示词模板（仓库 `prompts/GLOBAL.md`）—— 「索引进提示词、正文按需读」。
  *
- * 这段文字原来是 `server/runtime/prompts.ts` 里的常量，现在搬到仓库根的文件里：
+ * 这段文字原来是 `server/runtime/prompts.ts` 里的常量，现在搬到仓库的模板文件里：
  * 用户能在「配置 › 系统提示词」页看到并维护它，而不是只能读代码。
  *
  * 校验点（这些是这套机制的**全部**保障，写少了机制就废）：
@@ -25,11 +25,12 @@ import {
   DOCS_DIR_PLACEHOLDER,
   docsDir,
   globalPromptTemplate,
+  primaryBotPromptTemplate,
   resolvePromptPlaceholders,
   todayDate,
 } from "../server/prompts/store.ts";
 import { withTempHome } from "./helpers.ts";
-import { buildPromptPlan, SECTION_GLOBAL_PROMPT } from "../server/runtime/prompts.ts";
+import { buildPromptPlan, SECTION_BOT_PROMPT, SECTION_GLOBAL_PROMPT } from "../server/runtime/prompts.ts";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DOCS = path.join(REPO, "docs");
@@ -38,7 +39,7 @@ const BOT = { id: "b1", name: "Amy", workspacePath: "/tmp/ws" } as const;
 /** 模板原文（占位符未替换，已 trim —— 落到 `~/.amicrew/GLOBAL.md` 的就是它）。 */
 function template(): string {
   const text = globalPromptTemplate();
-  assert.ok(text, "仓库根必须有 GLOBAL.md 模板");
+  assert.ok(text, "仓库 prompts/GLOBAL.md 必须存在");
   return text.trim();
 }
 
@@ -176,6 +177,31 @@ test("todayDate：本地时区、补零、跨月跨年", () => {
   assert.equal(todayDate(new Date(2026, 0, 5)), "2026-01-05");
   assert.equal(todayDate(new Date(2026, 11, 31)), "2026-12-31");
   assert.match(todayDate(), /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test("主 Bot 提示词模板 prompts/BOTCHIEF.md：不烤死绝对路径、指向自更新技能", () => {
+  const raw = primaryBotPromptTemplate();
+  assert.ok(raw, "仓库 prompts/BOTCHIEF.md 必须存在");
+  assert.ok(!/[A-Za-z]:[\\/]/.test(raw), "模板里不能出现 Windows 绝对路径");
+  assert.ok(!raw.includes("{{REPO_ROOT}}"), "仓库位置改走环境变量，不再用占位符");
+  assert.ok(raw.includes("amicrew-selfupdate"), "必须引导去读自更新技能");
+  assert.ok(Buffer.byteLength(raw.replace(/\r\n/g, "\n"), "utf8") < 8000, "BOTCHIEF.md 太大");
+});
+
+test("Bot 级提示词里的占位符注入时解析（文件里保留原文）", async () => {
+  await withTempHome(async (home) => {
+    fs.writeFileSync(path.join(home, "GLOBAL.md"), "全局规则");
+    fs.mkdirSync(path.join(home, "bots", "b1"), { recursive: true });
+    fs.writeFileSync(path.join(home, "bots", "b1", "AGENT.md"), "文档：{{DOCS_DIR}} / {{DATE}}");
+
+    const { sections } = buildPromptPlan(BOT);
+    assert.ok(sections[SECTION_BOT_PROMPT]!.includes(docsDir()));
+    assert.ok(sections[SECTION_BOT_PROMPT]!.includes(todayDate()));
+    assert.equal(
+      fs.readFileSync(path.join(home, "bots", "b1", "AGENT.md"), "utf8"),
+      "文档：{{DOCS_DIR}} / {{DATE}}",
+    );
+  });
 });
 
 test("老文件里烤死的文档目录会被迁移成占位符；指向别处的自定义路径不动", async () => {

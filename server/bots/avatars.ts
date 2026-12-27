@@ -26,7 +26,26 @@ export const AVATAR_IDS = [
 
 export type AvatarId = (typeof AVATAR_IDS)[number];
 
-/** 新建 Bot 默认选中的预设（热情那一档的第一个）。 */
+/** 预设 id → 中文标签（与前端 `avatars.tsx` 的 `label` 一致，测试校对）。 */
+export const AVATAR_LABELS: Record<AvatarId, string> = {
+  sunny: "暖阳",
+  coral: "珊瑚",
+  mint: "薄荷",
+  sky: "天蓝",
+  violet: "紫夜",
+  slate: "石墨",
+  navy: "深海",
+  lime: "青柠",
+  amber: "琥珀",
+  rose: "玫瑰",
+};
+
+/** 给模型看的头像选项说明：`sunny（暖阳）/ coral（珊瑚）/ …`。 */
+export function avatarChoicesText(): string {
+  return AVATAR_IDS.map((id) => `${id}（${AVATAR_LABELS[id]}）`).join(" / ");
+}
+
+/** 主 Bot 首次创建时用的预设（热情那一档的第一个）；普通 Bot 不传 avatar 就是名称首字头像。 */
 export const DEFAULT_AVATAR_ID: AvatarId = "sunny";
 
 /** 是否是已知的预设 id。 */
