@@ -13,6 +13,7 @@
     "bin",
     "dist",
     "web/dist",
+    "!web/dist/**/*.map",
     "scripts/supervisor.mjs",
     "scripts/ensure-web.mjs",
     "docs",

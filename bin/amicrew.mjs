@@ -13,6 +13,12 @@
  *   与 git 源码部署的「自更新」互不干扰（见 server/selfupdate/service.ts 的 npm 通道）。
  *
  * 用法：npx amicrew [--port 5175] [--host 127.0.0.1] [--no-open]
+ *       npx amicrew auth import [--from ~/.pi/agent] [--overwrite]
+ *       npx amicrew plugin list|install <source>|remove <id>|enable <id>|disable <id>
+ *       npx amicrew --help
+ *
+ * 子命令（auth / plugin / --help / 未知命令）装好之后直接转给 `dist/index.js`，
+ * 不拉起 supervisor —— 否则 `npx amicrew auth import` 会被当成无参数启动服务。
  */
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -156,6 +162,24 @@ async function openWhenReady(url, host, port) {
 const args = parseArgs(process.argv.slice(2));
 
 if (!ensureInstalled()) process.exit(1);
+
+/** 这是 CLI 子命令（而不是要拉起服务）吗。 */
+function isCliCommand(argv) {
+  const first = argv[0];
+  if (!first) return false;
+  if (first === "serve" || first.startsWith("-") && first !== "--help" && first !== "-h") return false;
+  return true;
+}
+
+if (isCliCommand(process.argv.slice(2))) {
+  const entry = path.join(INSTALLED, "dist", "index.js");
+  const r = spawnSync(process.execPath, [entry, ...process.argv.slice(2)], {
+    cwd: APP_DIR,
+    stdio: "inherit",
+    env: process.env,
+  });
+  process.exit(r.status ?? 1);
+}
 
 const supervisor = path.join(INSTALLED, "scripts", "supervisor.mjs");
 if (!fs.existsSync(supervisor)) {

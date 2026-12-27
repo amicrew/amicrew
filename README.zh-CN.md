@@ -54,7 +54,7 @@ npm run dev
 AMICREW_HOME=~/.amicrew-dev npm run dev -- --port 5176
 ```
 
-**接入模型** —— 打开 **配置 › 模型**，从名单里选一个提供商（内置 43 个）填入 API key；没有你用的那家，就在同一页底部加一个自定义端点（OpenAI 兼容或 Anthropic 兼容）。（从 pi 迁过来的话可以 `node server/index.ts auth import --from ~/.pi/agent` 把现有 `auth.json` / `models.json` 拷过来。）
+**接入模型** —— 打开 **配置 › 模型**，从名单里选一个提供商（内置 43 个）填入 API key；没有你用的那家，就在同一页底部加一个自定义端点（OpenAI 兼容或 Anthropic 兼容）。（从 pi 迁过来的话 `npx amicrew auth import --from ~/.pi/agent` 会把现有 `auth.json` / `models.json` 拷过来；其他命令看 `npx amicrew --help`。）
 
 ## 本地开发
 
