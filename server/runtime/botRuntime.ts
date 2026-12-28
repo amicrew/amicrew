@@ -43,7 +43,9 @@ import type { PendingItem, QueueFeed } from "./queueFeed.ts";
 import { reconcilePendingSteer } from "./queueFeed.ts";
 import { createAmiCrewExtension } from "./extensions.ts";
 import { buildPromptPlan } from "./prompts.ts";
-import { getModelRuntime, resolveModel } from "./modelRuntime.ts";
+import { getModelRuntime, resolveUsableModel } from "./modelRuntime.ts";
+import { readDefaultModel } from "../models/credentials.ts";
+import { ensureDefaultModel } from "../models/providers.ts";
 import {
   AMICREW_MESSAGE_CUSTOM_TYPE,
   AMICREW_PROMPT_CUSTOM_TYPE,
@@ -239,6 +241,12 @@ function readToolModifiers(settingsManager: SettingsManager): string[] {
   );
 }
 
+/** 全局默认模型引用（`provider/modelId`）—— 每次现读 settings.json，不缓存。 */
+function globalDefaultModelRef(): string | undefined {
+  const def = readDefaultModel();
+  return def ? `${def.provider}/${def.modelId}` : undefined;
+}
+
 export class BotRuntime {
   readonly botId: string;
   readonly sessionId: string;
@@ -423,9 +431,11 @@ export class BotRuntime {
     // 纯 `+x/-x` 列表不会退化成 allowlist，不会误伤 amicrew_cron 与 MCP 工具。
     const toolModifiers = readToolModifiers(settingsManager);
 
-    // Bot 级模型：显式传入的 model 优先于 session 里恢复的模型。
+    // Bot 级模型：显式传入的 model 优先于 session 里恢复的模型；
+    // Bot 没配就用全局默认（settings.json 的 defaultProvider/defaultModel）——
+    // 否则「先开服务、后配模型」的会话建出来没有模型，回对话页一发言就报错。
     const modelRuntime = await getModelRuntime();
-    const resolved = await resolveModel(bot.modelId);
+    const resolved = await resolveUsableModel(bot.modelId ?? globalDefaultModelRef());
 
     // 工具清单：定时任务（每 Bot 一份）+ 自更新（**仅主 bot** —— 重启会中断所有会话）。
     const customTools: ToolDefinition[] = [];
@@ -1203,11 +1213,20 @@ export class BotRuntime {
    * 猜自己根本没切成功 —— 这类静默回退比失败更糟。
    */
   async #applyOverrides(input: SendInput): Promise<void> {
-    const wantModel = input.modelId ?? this.#bot.modelId;
+    // 优先级：本回合显式传入 > Bot 配置 > 全局默认。
+    // 全局默认这一层不能少：Bot 没配模型时（全新安装的默认状态）会话里可能还没有
+    // 模型，用户刚在「模型」页配好就回对话页发言 —— 不回退到全局默认就只能报错。
+    let wantModel = input.modelId ?? this.#bot.modelId ?? globalDefaultModelRef();
+    if (!wantModel) {
+      // 三处都没配（刚 `auth import` 或刚接上第一个提供商）→ 自动选第一个可用模型，
+      // 不把「模型不可用」这个报错扔给用户。
+      const auto = await ensureDefaultModel();
+      if (auto) wantModel = `${auto.provider}/${auto.modelId}`;
+    }
     if (wantModel) {
       const current = this.#session.model;
       if (!current || `${current.provider}/${current.id}` !== wantModel) {
-        const resolved = await resolveModel(wantModel);
+        const resolved = await resolveUsableModel(wantModel);
         if (!resolved) {
           throw new ProtocolError(
             "MODEL_UNAVAILABLE",
@@ -1242,7 +1261,7 @@ export class BotRuntime {
   #currentModelRef(): string | undefined {
     const model = this.#session.model;
     if (model) return `${model.provider}/${model.id}`;
-    return this.#bot.modelId;
+    return this.#bot.modelId ?? globalDefaultModelRef();
   }
 
   /** 打断当前回合。 */

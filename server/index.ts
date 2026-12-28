@@ -63,8 +63,9 @@ import {
   credentialsStatus,
   defaultSourceDir,
   importCredentials,
+  readDefaultModel,
 } from "./models/credentials.ts";
-import { backfillCustomModels, listModels } from "./models/providers.ts";
+import { backfillCustomModels, ensureDefaultModel, listModels } from "./models/providers.ts";
 import { probePort } from "./portCheck.ts";
 
 import { fileURLToPath } from "node:url";
@@ -196,6 +197,13 @@ async function serve(args: ServeArgs): Promise<void> {
     log("[amicrew]   导入：amicrew auth import --from ~/.pi/agent");
   } else {
     log(`[amicrew] 模型凭证就绪（${creds.providers.join(", ")}）`);
+    // 默认模型为空（或指向的模型已不可用）→ 自动选一个，免得回对话页一发言就报错。
+    try {
+      const auto = await ensureDefaultModel();
+      if (auto) log(`[amicrew] 默认模型未设，已自动选：${auto.provider}/${auto.modelId}（可在 配置 › 模型 改）`);
+    } catch (err) {
+      logWarn(`[amicrew] 自动选默认模型失败（忽略）：${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   // 内置技能模板：`~/.amicrew/skills/<name>/` 缺失才复制（已存在一律不动）。
@@ -545,6 +553,14 @@ async function serve(args: ServeArgs): Promise<void> {
       "[amicrew] 警告：当前不是由 supervisor 托管 —— 自更新会被拒绝（重启后没人拉起本进程）。" +
         "生产请用 `npm run supervisor` 启动。",
     );
+    // watch 模式（`npm run dev`）另说一句：改代码会自动重启并打断进行中的回合，
+    // 误把它当日常入口的人会以为服务一直在崩。
+    if (process.env.WATCH_REPORT_DEPENDENCIES !== undefined || process.env.npm_lifecycle_event === "dev") {
+      logWarn(
+        "[amicrew] dev 模式（node --watch）：改 server 代码会自动重启并打断进行中的回合；" +
+          "日常使用请用 `npm run supervisor`。",
+      );
+    }
   }
 
   // 启动定时任务调度器（到点触发）
@@ -686,6 +702,20 @@ async function authImport(argv: string[]): Promise<void> {
   for (const f of res.missing) console.log(`  源目录缺少 ${f}`);
   const status = credentialsStatus();
   console.log(status.ready ? "[amicrew] 凭证就绪" : "[amicrew] 凭证不完整 —— 对话功能不可用");
+  // 导入后确认默认模型：源 settings.json 里没写 / 指向的模型不可用时，自动选第一个可用模型
+  // （与网页里接上第一个提供商时的行为一致）。
+  if (status.ready) {
+    try {
+      await ensureDefaultModel();
+    } catch {
+      /* 读不到就不选，不把导入流程搞失败 */
+    }
+  }
+  const def = readDefaultModel();
+  if (def) {
+    console.log(`[amicrew] 当前默认模型：${def.provider}/${def.modelId}`);
+  }
+  console.log("[amicrew] 想改默认模型：打开界面「配置 › 模型」页选一个");
 }
 
 /**

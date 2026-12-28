@@ -259,12 +259,14 @@ export function ModelsPage() {
 
   const reload = useCallback(async () => {
     try {
-      const [{ providers: list }, { models }] = await Promise.all([
+      const [{ providers: list }, { models }, settings] = await Promise.all([
         rpc.modelProviders(),
         rpc.modelList(),
+        rpc.settingsGet().catch(() => ({}) as { defaultModelAuto?: boolean }),
       ]);
       setProviders(list);
       dispatch({ type: "models/loaded", models });
+      dispatch({ type: "settings/loaded", settings });
       // 同步给左栏：接上 / 删掉凭证之后，那枚「先配模型」提醒要立刻消失 / 出现
       dispatch({ type: "providers/configured", configured: list.some((p) => p.configured) });
     } catch (err) {
@@ -593,6 +595,11 @@ export function ModelsPage() {
             ))}
             <div className={s.defaultRow}>
               <label htmlFor="default-model">默认模型</label>
+              {state.settings.defaultModelAuto ? (
+                <span className={s.autoTag} title="还没手动选过，系统先挑了第一个可用模型">
+                  自动选的
+                </span>
+              ) : null}
               <select
                 id="default-model"
                 className={s.select}

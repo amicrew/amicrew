@@ -10,6 +10,7 @@
  * 例如 `minimax-cn/MiniMax-M3.1-Flash`。
  */
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import fs from "node:fs";
 import { paths } from "../paths.ts";
 
 export type ResolvedModel = {
@@ -40,6 +41,75 @@ export function getModelRuntime(): Promise<ModelRuntime> {
  */
 export function resetModelRuntime(): void {
   runtimePromise = undefined;
+  lastStamp = "";
+}
+
+/**
+ * 凭证 / 模型目录文件的「指纹」—— 变了说明外部动过（`amicrew auth import`、
+ * 手改 auth.json / models.json），运行时的快照该重读了。
+ */
+function credentialStamp(): string {
+  const one = (file: string): string => {
+    try {
+      const st = fs.statSync(file);
+      return `${st.mtimeMs}:${st.size}`;
+    } catch {
+      return "-";
+    }
+  };
+  return [one(paths.authFile), one(paths.modelsFile), one(paths.modelsStoreFile)].join("|");
+}
+
+let lastStamp = "";
+let refreshing: Promise<void> | undefined;
+
+/**
+ * 重读凭证与模型目录的快照（不联网）。
+ *
+ * 什么时候需要：用户刚 `auth import` / 刚在「模型」页存了 key —— 单例持有的是
+ * 创建时的快照，不刷新的话 `getProviderAuthStatus` 还是「未配置」，配置好了还得重启。
+ */
+export async function refreshModelRuntime(): Promise<void> {
+  refreshing ??= (async () => {
+    const runtime = await getModelRuntime();
+    try {
+      await runtime.refresh({ allowNetwork: false });
+      lastStamp = credentialStamp();
+    } catch {
+      /* 刷新失败就按旧快照走 */
+    } finally {
+      refreshing = undefined;
+    }
+  })();
+  return refreshing;
+}
+
+/**
+ * 凭证 / 模型文件变过就刷新快照（没变什么都不做，只做几次 stat）。
+ *
+ * 为什么需要：单例持有的是创建时的快照。服务已经在跑的时候用户 `amicrew auth import`
+ * 或在终端改了 auth.json —— 不刷的话这个进程里还是「未配置」，配好了也得重启才能对话。
+ */
+export async function ensureModelRuntimeFresh(): Promise<void> {
+  const stamp = credentialStamp();
+  if (stamp === lastStamp) return;
+  await refreshModelRuntime();
+}
+
+/**
+ * 解析 `provider/modelId`，且该提供商确实有可用凭证（能真的发请求）。
+ *
+ * `resolveModel` 只看模型在不在目录里；凭证刚存进去（快照还没刷新）时这里会刷新一次再判。
+ */
+export async function resolveUsableModel(
+  modelRef: string | undefined,
+): Promise<ResolvedModel | undefined> {
+  if (!modelRef) return undefined;
+  await ensureModelRuntimeFresh();
+  const resolved = await resolveModel(modelRef);
+  if (!resolved) return undefined;
+  const runtime = await getModelRuntime();
+  return runtime.getProviderAuthStatus(resolved.provider).configured ? resolved : undefined;
 }
 
 /**

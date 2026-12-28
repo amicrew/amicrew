@@ -15,6 +15,8 @@ import { paths, readJsonFile, writeJsonFile } from "./paths.ts";
 export type GlobalSettings = {
   /** settings.json 的 `defaultThinkingLevel`（未配置时为 undefined）。 */
   defaultThinkingLevel?: string;
+  /** 默认模型是自动选的、用户还没确认（页面据此高亮闪烁提醒）。 */
+  defaultModelAuto?: boolean;
   /** 连续对话配置（未配置时为 undefined）。 */
   continuity?: ContinuitySettings;
 };
@@ -22,6 +24,7 @@ export type GlobalSettings = {
 /** settings.json 的原始结构（只列出 amicrew 读的字段，其余原样保留）。 */
 type RawSettings = {
   defaultThinkingLevel?: unknown;
+  defaultModelAuto?: unknown;
   continuity?: unknown;
 };
 
@@ -145,6 +148,7 @@ export function readGlobalSettings(): GlobalSettings {
   const level = raw?.defaultThinkingLevel;
   const settings: GlobalSettings = {};
   if (typeof level === "string" && level !== "") settings.defaultThinkingLevel = level;
+  if (raw?.defaultModelAuto === true) settings.defaultModelAuto = true;
   const continuity = normalizeContinuity(raw?.continuity);
   if (continuity) settings.continuity = continuity;
   return settings;

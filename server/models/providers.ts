@@ -20,10 +20,10 @@ import { getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 import type { AuthPrompt } from "@earendil-works/pi-ai";
 import fs from "node:fs";
 import path from "node:path";
-import { paths, readJsonFile } from "../paths.ts";
+import { paths, readJsonFile, writeJsonFile } from "../paths.ts";
 import { clearDefaultModelIfProvider } from "./credentials.ts";
 import { buildModelEntry, resolveModelSpec } from "./catalog.ts";
-import { getModelRuntime } from "../runtime/modelRuntime.ts";
+import { getModelRuntime, ensureModelRuntimeFresh } from "../runtime/modelRuntime.ts";
 
 /** 自定义端点支持的两种协议 —— 与 pi 的 api id 一一对应。 */
 export const CUSTOM_APIS = ["openai-completions", "anthropic-messages"] as const;
@@ -233,6 +233,7 @@ export type ModelEntry = {
  * `/model` 命令）本来就只渲染 enabled 的，目录里那一千多个未配置的模型只是噪音。
  */
 export async function listModels(): Promise<{ models: ModelEntry[] }> {
+  await ensureModelRuntimeFresh();
   const runtime = await getModelRuntime();
   const settings = readJsonFile<Record<string, unknown>>(paths.settingsFile) ?? {};
   const defaultProvider =
@@ -277,19 +278,67 @@ const POPULAR_ORDER = [
   "mistral",
 ];
 
-export async function listProviders(): Promise<{ providers: ProviderInfo[] }> {
-  const runtime = await getModelRuntime();
-  const ids = runtime.getProviders().map((p) => p.id);
+/** 提供商 id 的展示顺序：常用优先，其余按名字。 */
+function sortProviderIds(ids: string[]): string[] {
   const rank = (id: string): number => {
     const i = POPULAR_ORDER.indexOf(id);
     return i === -1 ? POPULAR_ORDER.length : i;
   };
-  const sorted = [...ids].sort((a, b) => {
+  return [...ids].sort((a, b) => {
     const ra = rank(a);
     const rb = rank(b);
     if (ra !== rb) return ra - rb;
     return a.localeCompare(b);
   });
+}
+
+/** settings.json 里的默认模型引用（`provider/modelId`）；没配就 undefined。 */
+export function defaultModelRef(): string | undefined {
+  const settings = readJsonFile<Record<string, unknown>>(paths.settingsFile) ?? {};
+  const provider = typeof settings["defaultProvider"] === "string" ? settings["defaultProvider"] : "";
+  const model = typeof settings["defaultModel"] === "string" ? settings["defaultModel"] : "";
+  return provider && model ? `${provider}/${model}` : undefined;
+}
+
+/**
+ * 默认模型为空（或指向的模型已经不可用）时，自动选一个：
+ * **已配置的提供商里排第一的那个，取它的第一个模型** —— 与「模型」页「已连接」
+ * 里看到的顺序一致。
+ *
+ * 写回 settings.json，并打上 `defaultModelAuto` 标记 —— 页面的「默认模型」那一栏
+ * 据此高亮闪烁，提醒用户这是自动选的、可以按需调整。用户手动选定后标记清掉。
+ *
+ * 返回自动选中的模型；已经有可用默认模型 / 没有任何已配置提供商时返回 undefined。
+ */
+export async function ensureDefaultModel(): Promise<{ provider: string; modelId: string } | undefined> {
+  await ensureModelRuntimeFresh();
+  const settings = readJsonFile<Record<string, unknown>>(paths.settingsFile) ?? {};
+  const curProvider = typeof settings["defaultProvider"] === "string" ? settings["defaultProvider"] : "";
+  const curModel = typeof settings["defaultModel"] === "string" ? settings["defaultModel"] : "";
+  const runtime = await getModelRuntime();
+  if (curProvider && curModel) {
+    const existing = runtime.getModel(curProvider, curModel);
+    if (existing && runtime.getProviderAuthStatus(curProvider).configured) return undefined;
+  }
+  for (const id of sortProviderIds(runtime.getProviders().map((p) => p.id))) {
+    if (!runtime.getProviderAuthStatus(id).configured) continue;
+    const first = runtime.getModels(id)[0];
+    if (!first) continue;
+    settings["defaultProvider"] = id;
+    settings["defaultModel"] = first.id;
+    settings["defaultModelAuto"] = true;
+    writeJsonFile(paths.settingsFile, settings);
+    return { provider: id, modelId: first.id };
+  }
+  return undefined;
+}
+
+export async function listProviders(): Promise<{ providers: ProviderInfo[] }> {
+  // 凭证 / models.json 可能刚被外部改过（`amicrew auth import`、手改文件）——
+  // 不刷的话页面还是旧快照。
+  await ensureModelRuntimeFresh();
+  const runtime = await getModelRuntime();
+  const sorted = sortProviderIds(runtime.getProviders().map((p) => p.id));
 
   const providers: ProviderInfo[] = [];
   for (const id of sorted) {
@@ -381,6 +430,8 @@ export async function loginWithApiKey(
 
   const info = await describe(providerId, true);
   if (!info) throw new Error(`登录后读不到提供商：${providerId}`);
+  // 还没有默认模型（首次接入）→ 自动选第一个可用模型，免得回对话页发消息时报「模型不可用」。
+  await ensureDefaultModel();
   return { status: "ok", provider: providerId, info };
 }
 

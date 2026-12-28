@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { paths, readJsonFile, writeJsonFile } from "../paths.ts";
+import { expandHome } from "../runtime/dirPicker.ts";
 
 /** 需要导入的文件。 */
 const FILES = ["auth.json", "models.json", "models-store.json", "settings.json"] as const;
@@ -31,8 +32,11 @@ export function importCredentials(
   opts: { overwrite?: boolean } = {},
 ): ImportResult {
   const result: ImportResult = { imported: [], skipped: [], missing: [] };
+  // `--from ~/.pi/agent`：cmd / PowerShell 不会把 `~` 展开成家目录，Node 也不认 ——
+  // 不展开的话四个文件全会报「缺少」，而目录其实就在那儿。
+  const dir = expandHome(sourceDir);
   for (const name of FILES) {
-    const src = path.join(sourceDir, name);
+    const src = path.join(dir, name);
     const dst = path.join(paths.root, name);
     if (!fs.existsSync(src)) {
       result.missing.push(name);
@@ -101,11 +105,21 @@ export function clearDefaultModelIfProvider(provider: string): void {
   writeJsonFile(paths.settingsFile, settings);
 }
 
+/** settings.json 里的默认模型（`defaultProvider` / `defaultModel`）；没配就 undefined。 */
+export function readDefaultModel(): { provider: string; modelId: string } | undefined {
+  const settings = readJsonFile<Record<string, unknown>>(paths.settingsFile) ?? {};
+  const provider = typeof settings["defaultProvider"] === "string" ? settings["defaultProvider"] : "";
+  const modelId = typeof settings["defaultModel"] === "string" ? settings["defaultModel"] : "";
+  return provider && modelId ? { provider, modelId } : undefined;
+}
+
 /** 写默认模型到 settings.json（协议 `model.default`）。 */
 export function setDefaultModel(provider: string, modelId: string): void {
   const file = paths.settingsFile;
   const settings = readJsonFile<Record<string, unknown>>(file) ?? {};
   settings["defaultProvider"] = provider;
   settings["defaultModel"] = modelId;
+  // 用户亲手选定的 —— 不再是「自动选的待确认」，清掉提醒标记。
+  delete settings["defaultModelAuto"];
   writeJsonFile(file, settings);
 }

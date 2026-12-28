@@ -106,18 +106,20 @@ To upgrade: `npx amicrew@latest` or `npm install -g amicrew@latest` (the Bot's o
 git clone https://github.com/amicrew/amicrew.git
 cd amicrew
 npm install
-npm run dev
+npm run supervisor
 ```
 
 Open <http://127.0.0.1:5175>; the primary Bot is created on first launch.
 
-If you already have an AmiCrew instance running on this machine, give the dev copy its own data directory and port so the two don't share state:
+If you already have an AmiCrew instance running on this machine, give this copy its own data directory and port so the two don't share state:
 
 ```bash
-AMICREW_HOME=~/.amicrew-dev npm run dev -- --port 5275
+AMICREW_HOME=~/.amicrew-dev npm run supervisor -- --port 5275
 ```
 
 **Local development**
+
+For backend work use `npm run dev` (`node --watch`): saving files under `server/` restarts automatically, but it **interrupts any turn in progress** and self-update is unavailable — so use `npm run supervisor` for daily use.
 
 ```bash
 npm run web:dev

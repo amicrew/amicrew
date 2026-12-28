@@ -106,18 +106,20 @@ amicrew
 git clone https://github.com/amicrew/amicrew.git
 cd amicrew
 npm install
-npm run dev
+npm run supervisor
 ```
 
 打开 <http://127.0.0.1:5175>，主 Bot 会在首次启动时自动创建。
 
-如果本机已经跑着一个 AmiCrew 实例，给开发用的这份换个数据目录和端口，免得两边共用状态：
+如果本机已经跑着一个 AmiCrew 实例，给这份换个数据目录和端口，免得两边共用状态：
 
 ```bash
-AMICREW_HOME=~/.amicrew-dev npm run dev -- --port 5275
+AMICREW_HOME=~/.amicrew-dev npm run supervisor -- --port 5275
 ```
 
 **本地开发**
+
+调服务端代码时用 `npm run dev`（`node --watch`）：改 `server/` 下的文件会自动重启生效，但**会打断正在进行的对话回合**，也不支持自更新 —— 所以日常使用请用 `npm run supervisor`。
 
 ```bash
 npm run web:dev

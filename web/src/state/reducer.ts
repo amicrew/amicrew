@@ -32,7 +32,7 @@ export type AppState = {
    */
   historyLoaded: boolean;
   /** 全局配置（settings.json）—— 目前只有默认思考强度。 */
-  settings: { defaultThinkingLevel?: string };
+  settings: { defaultThinkingLevel?: string; defaultModelAuto?: boolean };
   /** 当前 Bot 是否有进行中的回合 */
   running: boolean;
   /** 当前回合 id（用于 stop / steer） */
@@ -163,7 +163,7 @@ export type Action =
   | { type: "run/finished"; turnId: string; botId: string }
   | { type: "models/loaded"; models: ModelInfo[] }
   | { type: "providers/configured"; configured: boolean }
-  | { type: "settings/loaded"; settings: { defaultThinkingLevel?: string } }
+  | { type: "settings/loaded"; settings: { defaultThinkingLevel?: string; defaultModelAuto?: boolean } }
   | { type: "cron/changed" }
   /** 异步任务（定时 / 分身）开始 / 结束某一个（只影响侧栏标签） */
   | { type: "async/added"; botId: string; tag: AsyncTaskTag }

@@ -870,10 +870,10 @@ export const rpc = {
     maxTokens?: number | null;
   }) => call<{ provider: ProviderInfo }>("model.limits.set", input),
   /** 全局配置（settings.json）—— 目前只有默认思考强度；返回的是实际生效值（缺省「高」）。 */
-  settingsGet: () => call<{ defaultThinkingLevel?: string }>("settings.get"),
+  settingsGet: () => call<{ defaultThinkingLevel?: string; defaultModelAuto?: boolean }>("settings.get"),
   /** 写全局配置；`defaultThinkingLevel` 传 `null` = 删掉这个键（回到缺省「高」）。 */
   settingsUpdate: (patch: { defaultThinkingLevel?: string | null }) =>
-    call<{ defaultThinkingLevel?: string }>("settings.update", { patch }),
+    call<{ defaultThinkingLevel?: string; defaultModelAuto?: boolean }>("settings.update", { patch }),
   // ── 消息塑形─────────────────────
   /** 读塑形配置；`defaults` 是引擎里的默认值（「恢复默认」不必在前端硬编码）。 */
   shapingGet: () => call<{ config: ShapingConfig; defaults: ShapingConfig }>("shaping.get"),

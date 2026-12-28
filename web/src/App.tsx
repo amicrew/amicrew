@@ -25,13 +25,13 @@ export function App() {
 function Shell() {
   const { state } = useApp();
   /**
-   * 右栏默认收起，开了 / 关了都记住（localStorage）。
+   * 右栏默认展开，开了 / 关了都记住（localStorage）。
    *
-   * 默认不写 key = 收起 —— 新用户进来先看对话，文件树是「需要才展开」的东西。
+   * 默认不写 key = 展开 —— 首次安装进来就能看到工作目录里的文件。
    * 存的是 "1" / "0"，不是布尔：localStorage 里只有字符串。
    */
   const [rightOpen, setRightOpen] = useState(
-    () => window.localStorage.getItem("amicrew.rightOpen") === "1",
+    () => window.localStorage.getItem("amicrew.rightOpen") !== "0",
   );
   useEffect(() => {
     try {
