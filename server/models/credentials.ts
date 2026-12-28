@@ -21,10 +21,56 @@ export type ImportResult = {
   missing: string[];
 };
 
+/** 读 JSON，读不到 / 解析不了都返回 undefined（不改名、不抛错）。 */
+function readJsonQuiet(file: string): unknown {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(file, "utf8");
+  } catch {
+    return undefined;
+  }
+  if (raw.trim() === "") return undefined;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 目标文件是不是「空壳」—— 存在但里面什么都没有。
+ *
+ * 为什么要区分：`ModelRuntime` 一创建就会写出空的 `auth.json`（`{}`）与
+ * `models-store.json`，而服务一启动（或用户打开「模型」页）就会创建它。
+ * 之后用户再 `auth import`，四个文件全被判成「已存在，跳过」——
+ * 结果是**一条凭证都没导进来**，命令行却说「凭证就绪」，对话直接失败。
+ *
+ * 空壳等于没有，该被源文件覆盖；解析不了的（用户手写带注释等）按有内容处理，不覆盖。
+ */
+function isEmptyJsonFile(file: string): boolean {
+  if (!fs.existsSync(file)) return true;
+  const raw = fs.readFileSync(file, "utf8");
+  if (raw.trim() === "") return true;
+  const parsed = readJsonQuiet(file);
+  if (parsed === undefined || parsed === null || typeof parsed !== "object") return false;
+  if (Array.isArray(parsed)) return false;
+  const keys = Object.keys(parsed as Record<string, unknown>);
+  if (keys.length === 0) return true;
+  // models.json 的空壳：{ "providers": {} }
+  if (keys.length === 1 && keys[0] === "providers") {
+    const providers = (parsed as { providers?: unknown }).providers;
+    if (providers && typeof providers === "object" && Object.keys(providers as object).length === 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * 从源目录导入凭证。
  *
- * - 目标已存在 → 跳过（不覆盖，避免误伤用户改动）；`overwrite` 为 true 时才覆盖。
+ * - 目标已存在且**有内容** → 跳过（不覆盖，避免误伤用户改动）；`overwrite` 为 true 时才覆盖。
+ * - 目标存在但为空壳（`{}`，运行时空跑出来的占位）→ 照样覆盖，否则首次导入等于没导。
  * - 源文件不存在 → 记入 missing。
  */
 export function importCredentials(
@@ -42,7 +88,7 @@ export function importCredentials(
       result.missing.push(name);
       continue;
     }
-    if (fs.existsSync(dst) && !opts.overwrite) {
+    if (fs.existsSync(dst) && !opts.overwrite && !isEmptyJsonFile(dst)) {
       result.skipped.push(name);
       continue;
     }
@@ -74,14 +120,12 @@ export function credentialsStatus(): {
   hasModels: boolean;
   providers: string[];
 } {
-  const hasAuth = fs.existsSync(paths.authFile);
-  const hasModels =
-    fs.existsSync(paths.modelsFile) || fs.existsSync(paths.modelsStoreFile);
-  const providers: string[] = [];
-  const auth = readJsonFile<Record<string, unknown>>(paths.authFile);
-  if (auth && typeof auth === "object") {
-    providers.push(...Object.keys(auth));
-  }
+  // 「文件存在」不等于「有凭证」：运行时会写出空的 auth.json（{}），
+  // 按存在判会让命令行报「凭证就绪」，实际一条 key 都没有。这里按内容判。
+  const auth = readJsonQuiet(paths.authFile) as Record<string, unknown> | undefined;
+  const providers = auth && typeof auth === "object" ? Object.keys(auth) : [];
+  const hasAuth = providers.length > 0;
+  const hasModels = !isEmptyJsonFile(paths.modelsFile) || !isEmptyJsonFile(paths.modelsStoreFile);
   return {
     ready: hasAuth && hasModels,
     agentDir: paths.root,
