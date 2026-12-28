@@ -14,37 +14,39 @@ https://github.com/user-attachments/assets/2ae359a5-ed92-4499-9781-b8b3c44c5aff
 
 ## Why AmiCrew
 
+### A room full of companions, not just a tool
+
 Every Bot is its own individual: its own working directory, its own identity, its own memory, its own personality. And they all know you.
 
 Need a frontend developer? Create a frontend Bot. Need a language tutor? Create a tutor Bot.
 
-The left column is a Bot list that looks like a chat app — unread messages, pending tasks and running jobs all sit on the avatar. Most AI products give you *conversations*: they sink to the bottom once you're done, and the next topic starts from zero. Here you're looking at a room of companions — who's busy, who's waiting on you, who owes you a follow-up — all visible at a glance. You're not using an AI tool; you're working alongside a group of companions.
+The left column is a Bot list that looks like a chat app — unread messages, pending tasks and running jobs all sit on the avatar. Most AI products give you *conversations*: they sink to the bottom once you're done, and the next topic starts from zero. Here you're looking at a room of companions — who's busy, who's waiting on you, who owes you a follow-up — all visible at a glance. You're not just using an AI tool; you're working alongside a group of companions.
 
-**Bots can hand work to each other — and spawn avatars.**
+### Bots can hand work to each other — and spawn avatars
 
 A Bot can pass a suitable task to another Bot, and the result lands back in your conversation automatically.
 
 Want to do something in parallel? Spawn an avatar (`/avatar`) — same Bot, same working directory, a fresh context — and the conclusion is pasted back when it's done.
 
-**Context doesn't get more expensive the longer you talk.**
+### Context doesn't get more expensive the longer you talk
 
 Before each request, message shaping compresses finished turns into a single question-and-answer, keeping only the conclusions and the evidence. You just talk to your Bot; your token bill stays reasonable.
 
 Long-term memory has two zones (long / recent). On the first message of each day, the app replays yesterday into a single headline — it will remember what you said last week.
 
-**It really does grow up.**
+### It really does grow up
 
 Installed from source (git clone), the primary Bot can update itself: edit code, run tests, verify, restart, and roll back if it fails. Ask for a feature and it's live as soon as the Bot finishes.
 
 Cron jobs plus tasks keep it around: a cron job is "what to do at what time", a task is "what needs doing". Tasks a Bot assigns to itself wait for your approval before they run.
 
-**It runs on your own machine.**
+### It runs on your own machine
 
 No telemetry, nothing sent back. The only network requests go to the model services and MCP servers **you** configure.
 
 Connect Feishu / DingTalk / Telegram / Discord / Slack / Mattermost, and you can boss them around from anywhere.
 
-### Screenshots
+## Screenshots
 
 <table>
   <tr>
@@ -137,7 +139,9 @@ Migrating from pi? Run the import once manually (it does not migrate automatical
 npx amicrew auth import
 ```
 
-It reads `~/.pi/agent` by default and copies `auth.json`, `models.json`, `models-store.json`, `settings.json` into `~/.amicrew`. Existing files are skipped; add `--overwrite` to replace them. Global installs use `amicrew auth import`.
+It reads `~/.pi/agent` by default and copies `auth.json`, `models.json`, `models-store.json`, `settings.json` into `~/.amicrew`. Files with content are skipped; empty ones (`{}`) are overwritten directly; add `--overwrite` to replace everything. Global installs use `amicrew auth import`.
+
+---
 
 **Stuck?** Open an [issue](https://github.com/amicrew/amicrew/issues) with your OS version, Node version and the exact error — every report gets read right now.
 
