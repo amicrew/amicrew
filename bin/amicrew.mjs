@@ -42,7 +42,19 @@ const APP_DIR = path.join(agentDir(), "app");
 const INSTALLED = path.join(APP_DIR, "node_modules", "amicrew");
 
 /** 要安装的 npm 规格：默认钉住当前版本（npx amicrew@x.y.z 即装 x.y.z）。 */
-const SPEC = process.env.AMICREW_NPM_SPEC?.trim() || `amicrew@${VERSION}`;
+const SPEC_OVERRIDE = process.env.AMICREW_NPM_SPEC?.trim() || "";
+const SPEC = SPEC_OVERRIDE || `amicrew@${VERSION}`;
+
+/** 比较 x.y.z（缺段当 0）。a > b 返回 1，相等 0，a < b 返回 -1。 */
+function compareVersions(a, b) {
+  const pa = String(a).split("-")[0].split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const pb = String(b).split("-")[0].split(".").map((n) => Number.parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d !== 0) return d > 0 ? 1 : -1;
+  }
+  return 0;
+}
 
 const IS_WIN = process.platform === "win32";
 
@@ -73,9 +85,20 @@ function ensureInstalled() {
   const installed = installedManifest();
   if (installed?.version === VERSION) return true;
 
+  // 已装版本比启动器新（比如全局还停在旧版、app 已经被新版装过）：不降级，直接用现有的。
+  // 否则在某个路径上运行一次旧版启动器，就会把 app 退回旧版，来回打架。
+  if (!SPEC_OVERRIDE && installed?.version && compareVersions(installed.version, VERSION) > 0) {
+    log(
+      `已装 amicrew ${installed.version} 比当前启动器 ${VERSION} 新，不降级（继续用已装的）`,
+    );
+    log(`要升级启动器：npm i -g amicrew@latest`);
+    return true;
+  }
+
+  const downgrade = installed?.version && compareVersions(VERSION, installed.version) < 0;
   log(
     installed
-      ? `升级 ${installed.version} → ${VERSION}（${APP_DIR}）…`
+      ? `${downgrade ? "回退" : "升级"} ${installed.version} → ${VERSION}（${APP_DIR}）…`
       : `首次安装到 ${APP_DIR} …`,
   );
   fs.mkdirSync(APP_DIR, { recursive: true });

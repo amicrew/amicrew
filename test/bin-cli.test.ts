@@ -14,13 +14,13 @@ import { spawnSync } from "node:child_process";
 const BIN = path.resolve(import.meta.dirname, "..", "bin", "amicrew.mjs");
 const VERSION = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "..", "package.json"), "utf8")).version;
 
-/** 造一个「已装好当前版本」的伪 app 目录，返回临时首页。 */
-function makeHome(): string {
+/** 造一个「已装好指定版本（缺省当前版本）」的伪 app 目录，返回临时首页。 */
+function makeHome(version = VERSION): string {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "amicrew-bin-"));
   const pkg = path.join(home, "app", "node_modules", "amicrew");
   fs.mkdirSync(path.join(pkg, "dist"), { recursive: true });
   fs.mkdirSync(path.join(pkg, "scripts"), { recursive: true });
-  fs.writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ name: "amicrew", version: VERSION }));
+  fs.writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ name: "amicrew", version }));
   fs.writeFileSync(path.join(pkg, "dist", "index.js"), `console.log("CLI", process.argv.slice(2).join(" "));`);
   fs.writeFileSync(path.join(pkg, "scripts", "supervisor.mjs"), `console.log("SUPERVISOR", process.argv.slice(2).join(" "));`);
   return home;
@@ -42,6 +42,22 @@ test("子命令（auth / plugin / --help）转发给 dist/index.js，不拉起 s
     assert.equal(run(home, ["plugin", "list"]), "CLI plugin list");
     assert.equal(run(home, ["--help"]), "CLI --help");
     assert.equal(run(home, ["help"]), "CLI help");
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+/**
+ * 回归：已装版本比启动器新时不降级。
+ * 场景：全局还停在 0.2.0，app 已被 0.2.1 装过 —— 跑一次旧启动器就把 app 退回 0.2.0。
+ */
+test("已装版本比启动器新：不降级，直接用已装的", () => {
+  const home = makeHome("99.0.0");
+  try {
+    const out = run(home, ["--help"]);
+    assert.match(out, /CLI --help/);
+    assert.match(out, /不降级/);
+    assert.match(out, /npm i -g amicrew@latest/);
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
   }
