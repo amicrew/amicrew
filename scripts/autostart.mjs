@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 /**
  * amicrew 快捷启动 —— 开机自启与桌面 AmiCrew.lnk 走同一套动作：
- * 分别开一个**可见的命令行窗口**跑
- *   - `npm run supervisor`（后端，默认 127.0.0.1:5175）
- *   - `npm run web:dev`   （前端 vite，默认 127.0.0.1:5176）
+ * 开一个**可见的命令行窗口**跑 `npm run supervisor`（后端，默认 127.0.0.1:5175），
+ * 由它直接提供前端（每次请求读 web/dist）。
+ *
+ * 不再自动拉 `npm run web:dev`（vite，5176）：日常使用用不上热更新，
+ * 多一个进程还多一个 origin（localhost:5176 与 127.0.0.1:5175 的 localStorage 互不相通）。
+ * 调前端时自己手动 `npm run web:dev`。
  *
  * 为什么是可见窗口而不是后台 / 隐藏进程：开发环境要能看日志、能 Ctrl+C 停掉，
  * 窗口一关服务就停，符合直觉。用 .vbs 只是为了让「拉窗口的这段胶水」不留黑框。
@@ -19,11 +22,11 @@
  *   - `install / uninstall / status`：维护启动文件夹里的 .vbs 与桌面快捷方式。
  *
  * 用法：
- *   node scripts/autostart.mjs install [--port 5175] [--web-port 5176]
+ *   node scripts/autostart.mjs install [--port 5175]
  *   node scripts/autostart.mjs uninstall
- *   node scripts/autostart.mjs status [--port 5175] [--web-port 5176]
- *   node scripts/autostart.mjs open [--port 5175] [--web-port 5176]
- *   node scripts/autostart.mjs boot [--port 5175] [--web-port 5176]
+ *   node scripts/autostart.mjs status [--port 5175]
+ *   node scripts/autostart.mjs open [--port 5175]
+ *   node scripts/autostart.mjs boot [--port 5175]
  */
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -49,7 +52,6 @@ const POLL_MS = 500;
 function parseArgs(argv) {
   const args = {
     port: Number.parseInt(process.env.AMICREW_PORT ?? "5175", 10),
-    webPort: Number.parseInt(process.env.AMICREW_WEB_PORT ?? "5176", 10),
     host: "127.0.0.1",
   };
   for (let i = 0; i < argv.length; i++) {
@@ -58,16 +60,14 @@ function parseArgs(argv) {
       const v = Number.parseInt(argv[++i] ?? "", 10);
       if (Number.isFinite(v)) args.port = v;
     } else if (flag === "--web-port") {
-      const v = Number.parseInt(argv[++i] ?? "", 10);
-      if (Number.isFinite(v)) args.webPort = v;
+      i++; // 旧快捷方式/自启脚本里还带着它，吞掉参数即可（已不再启 vite）
     }
   }
   return args;
 }
 
-const { port: PORT, webPort: WEB_PORT, host: HOST } = parseArgs(process.argv.slice(3));
+const { port: PORT, host: HOST } = parseArgs(process.argv.slice(3));
 const BASE_URL = `http://${HOST}:${PORT}`;
-const WEB_URL = `http://${HOST}:${WEB_PORT}`;
 
 /** 胶水层自己的日志（开机时 .vbs 隐藏跑，stdout 没人看，出错只能落文件）。 */
 const LOG_FILE = path.join(agentDir(), "state", "autostart.log");
@@ -117,8 +117,7 @@ function probeHost(host, targetPort) {
 /**
  * 端口是否已被占用（有人 listen 就算）。
  *
- * IPv4 / IPv6 环回都探一遍：vite 默认只 listen `[::1]`，旧版只探 127.0.0.1 会误判
- * 「没起」，于是又拉一个窗口，vite 自动退到 5177 —— 假复现成两套前端。
+ * IPv4 / IPv6 环回都探一遍，省得只 listen `[::1]` 的进程被误判成「没起」。
  */
 async function isPortOpen(targetPort) {
   for (const host of [HOST, "::1"]) {
@@ -175,22 +174,15 @@ function startConsoleWindow(title, script) {
 }
 
 /**
- * 启动开发环境：后端 + 前端各一个窗口，已在跑的那个跳过。
+ * 启动后端：一个 supervisor 窗口，已在跑就跳过。
  * 开机自启与桌面快捷方式共用这一份逻辑（两边行为必须一致）。
  */
-async function launchDev() {
+async function launchBackend() {
   if (await isPortOpen(PORT)) {
     log(`后端 ${BASE_URL} 已在运行，跳过 supervisor 窗口。`);
   } else {
     startConsoleWindow("supervisor", "supervisor");
     log(`已打开窗口：npm run supervisor（${BASE_URL}）`);
-  }
-
-  if (await isPortOpen(WEB_PORT)) {
-    log(`前端 ${WEB_URL} 已在运行，跳过 web:dev 窗口。`);
-  } else {
-    startConsoleWindow("web:dev", "web:dev");
-    log(`已打开窗口：npm run web:dev（${WEB_URL}）`);
   }
 }
 
@@ -231,24 +223,22 @@ function openBrowser(url) {
 }
 
 /**
- * 桌面快捷方式（AmiCrew.lnk）走这里：起两个窗口 → 等后端就绪 → 开浏览器。
- * 开发时前端在 vite（5176），优先开它；vite 没起来才退回 5175。
+ * 桌面快捷方式（AmiCrew.lnk）走这里：起窗口 → 等后端就绪 → 开浏览器。
  */
 async function open() {
-  await launchDev();
+  await launchBackend();
   if (!(await waitUntilAlive(OPEN_WAIT_MS))) {
     log(`等了 ${OPEN_WAIT_MS / 1000}s 后端仍未就绪，请看 supervisor 窗口里的报错。`);
     return process.exit(1);
   }
-  const url = (await isPortOpen(WEB_PORT)) ? WEB_URL : BASE_URL;
-  openBrowser(url);
-  log(`已打开窗口：${url}`);
+  openBrowser(BASE_URL);
+  log(`已打开窗口：${BASE_URL}`);
 }
 
 /** 开机时那一次：与 open 一样起窗口，但不自动开浏览器（登录就弹窗太粗暴）。 */
 async function boot() {
-  await launchDev();
-  writeLog(`开机自启完成（后端 ${BASE_URL}，前端 ${WEB_URL}）`);
+  await launchBackend();
+  writeLog(`开机自启完成（后端 ${BASE_URL}）`);
 }
 
 /**
@@ -261,7 +251,7 @@ function writeShortcut(desktop) {
 
   if (!browser) {
     const urlFile = path.join(desktop, `${SHORTCUT_NAME}.url`);
-    fs.writeFileSync(urlFile, `[InternetShortcut]\r\nURL=${WEB_URL}\r\n`);
+    fs.writeFileSync(urlFile, `[InternetShortcut]\r\nURL=${BASE_URL}\r\n`);
     return urlFile;
   }
 
@@ -269,7 +259,7 @@ function writeShortcut(desktop) {
     "$ws = New-Object -ComObject WScript.Shell",
     `$sc = $ws.CreateShortcut("${lnk}")`,
     `$sc.TargetPath = "${process.execPath}"`,
-    `$sc.Arguments = """${SELF}"" open --port ${PORT} --web-port ${WEB_PORT}"`,
+    `$sc.Arguments = """${SELF}"" open --port ${PORT}"`,
     `$sc.WorkingDirectory = "${REPO}"`,
     `$sc.IconLocation = "${browser}"`,
     "$sc.WindowStyle = 7",
@@ -282,9 +272,9 @@ function writeShortcut(desktop) {
 
 /** .vbs 内容 —— 保持纯 ASCII，避免脚本宿主按 ANSI 解析出乱码。 */
 function vbsContent() {
-  const run = `"""${process.execPath}"" ""${SELF}"" boot --port ${PORT} --web-port ${WEB_PORT}"`;
+  const run = `"""${process.execPath}"" ""${SELF}"" boot --port ${PORT}"`;
   return [
-    "' Generated by amicrew. Opens two dev console windows on login (supervisor + web:dev).",
+    "' Generated by amicrew. Opens the supervisor console window on login.",
     "' Remove autostart: node scripts/autostart.mjs uninstall",
     "Set sh = CreateObject(\"WScript.Shell\")",
     `sh.CurrentDirectory = "${REPO}"`,
@@ -321,7 +311,7 @@ async function install() {
   if (shortcut) log(`桌面快捷方式：${shortcut}`);
   else log("桌面快捷方式创建失败（不影响自启）。");
 
-  log(`下次登录会自动开两个窗口：npm run supervisor → ${BASE_URL}，npm run web:dev → ${WEB_URL}`);
+  log(`下次登录会自动开窗口：npm run supervisor → ${BASE_URL}`);
 }
 
 async function uninstall() {
@@ -346,7 +336,6 @@ async function status() {
   log(`开机自启：${vbs && fs.existsSync(vbs) ? `已启用（${vbs}）` : "未启用"}`);
   log(`桌面快捷方式：${sc ?? "无"}`);
   log(`后端 ${BASE_URL}：${(await isAlive()) ? "运行中" : (await isPortOpen(PORT)) ? "端口占用但未就绪" : "未运行"}`);
-  log(`前端 ${WEB_URL}：${(await isPortOpen(WEB_PORT)) ? "运行中" : "未运行"}`);
   if (fs.existsSync(LOG_FILE)) {
     const st = fs.statSync(LOG_FILE);
     log(`自启日志：${LOG_FILE}（更新于 ${st.mtime.toLocaleString()}）`);
@@ -363,7 +352,7 @@ if (process.platform !== "win32") {
 
 const actions = { install, uninstall, status, open, boot };
 if (!command || !actions[command]) {
-  log("用法：node scripts/autostart.mjs <install|uninstall|status|open|boot> [--port 5175] [--web-port 5176]");
+  log("用法：node scripts/autostart.mjs <install|uninstall|status|open|boot> [--port 5175]");
   process.exit(command ? 1 : 0);
 }
 
