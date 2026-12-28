@@ -10,9 +10,7 @@
 
 AmiCrew — a Bot-first AI Agent platform. Easy to use, a joy to use, and kind to your wallet.
 
-<p align="center">
-  <video src="https://github.com/user-attachments/assets/b069be44-06c7-422f-affe-ea702ec5742f" controls width="100%"></video>
-</p>
+https://github.com/user-attachments/assets/2ae359a5-ed92-4499-9781-b8b3c44c5aff
 
 ## Why AmiCrew
 

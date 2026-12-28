@@ -10,10 +10,6 @@
 
 AmiCrew —— 以 Bot 为核心的 AI Agent 平台。易用、好用、高性价比。
 
-<p align="center">
-  <video src="https://github.com/user-attachments/assets/2ae359a5-ed92-4499-9781-b8b3c44c5aff" controls width="100%"></video>
-</p>
-
 https://github.com/user-attachments/assets/2ae359a5-ed92-4499-9781-b8b3c44c5aff
 
 ## 为什么是 AmiCrew
