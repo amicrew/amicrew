@@ -50,24 +50,24 @@ Connect Feishu / DingTalk / Telegram / Discord / Slack / Mattermost, and you can
   <tr>
     <td colspan="3" align="center">
       <b>Main window</b> · an IM-style Bot list, with unread / tasks / running jobs on the avatar<br><br>
-      <img src="assets/screenshot-home.png" alt="Main window" width="260">
+      <img src="assets/screenshot-home.png" alt="Main window" width="310">
       <br><br>
     </td>
   </tr>
   <tr>
     <td width="33%" align="center">
       <b>Memory</b> · long-term / recent zones, with the character budget in plain sight<br><br>
-      <img src="assets/screenshot-memory.png" alt="Memory" width="190">
+      <img src="assets/screenshot-memory.png" alt="Memory" width="240">
       <br><br>
     </td>
     <td width="33%" align="center">
       <b>Tasks</b> · self-assigned work waits for your approval<br><br>
-      <img src="assets/screenshot-tasks.png" alt="Tasks" width="190">
+      <img src="assets/screenshot-tasks.png" alt="Tasks" width="240">
       <br><br>
     </td>
     <td width="33%" align="center">
       <b>Cron jobs</b> · schedules, prompts and run history<br><br>
-      <img src="assets/screenshot-cron.png" alt="Cron jobs" width="190">
+      <img src="assets/screenshot-cron.png" alt="Cron jobs" width="240">
       <br><br>
     </td>
   </tr>

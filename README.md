@@ -54,24 +54,24 @@ git clone 安装模式下，主 Bot 有自更新能力：自己改代码、跑�
   <tr>
     <td colspan="3" align="center">
       <b>主界面</b> · 仿 IM 的 Bot 列表，未读 / 待办 / 正在跑的都挂在头像上<br><br>
-      <img src="assets/screenshot-home.png" alt="主界面" width="260">
+      <img src="assets/screenshot-home.png" alt="主界面" width="310">
       <br><br>
     </td>
   </tr>
   <tr>
     <td width="33%" align="center">
       <b>记忆</b> · 长期 / 近期两区，字数预算一眼看清<br><br>
-      <img src="assets/screenshot-memory.png" alt="记忆" width="190">
+      <img src="assets/screenshot-memory.png" alt="记忆" width="240">
       <br><br>
     </td>
     <td width="33%" align="center">
       <b>待办</b> · 自己派的活要你点头才执行<br><br>
-      <img src="assets/screenshot-tasks.png" alt="待办" width="190">
+      <img src="assets/screenshot-tasks.png" alt="待办" width="240">
       <br><br>
     </td>
     <td width="33%" align="center">
       <b>定时任务</b> · 任务、提示词、执行记录<br><br>
-      <img src="assets/screenshot-cron.png" alt="定时任务" width="190">
+      <img src="assets/screenshot-cron.png" alt="定时任务" width="240">
       <br><br>
     </td>
   </tr>
