@@ -118,7 +118,7 @@ async function serve(args: ServeArgs): Promise<void> {
         `[amicrew] 端口 ${args.port} 已被占用（可能已有一个 amicrew 在跑）；本次未做任何初始化就退出了。`,
       );
       logError(
-        `[amicrew] 换端口：--port 5176 或 AMICREW_PORT=5176；隔离数据目录：AMICREW_HOME=~/.amicrew-dev`,
+        `[amicrew] 换端口：--port 5275 或 AMICREW_PORT=5275；隔离数据目录：AMICREW_HOME=~/.amicrew-dev`,
       );
     } else {
       logError(`[amicrew] 无法监听 ${args.host}:${args.port}（${portErr.code ?? portErr.message}），退出。`);

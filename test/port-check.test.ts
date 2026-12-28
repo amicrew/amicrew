@@ -46,7 +46,7 @@ test("端口被占用：不做任何初始化直接退出（exit 0），不创�
     // 2) 说清原因与出路
     const out = `${res.stdout}\n${res.stderr}`;
     assert.match(out, /端口 \d+ 已被占用/);
-    assert.match(out, /--port 5176/);
+    assert.match(out, /--port 5275/);
     // 3) 真的什么都没做：agentDir 都没建出来
     assert.equal(fs.existsSync(home), false, `不应创建任何状态文件，但存在：${home}`);
     // 4) 也没有走到后面的初始化
