@@ -7,7 +7,7 @@
     "node": ">=22.19.0"
   },
   "bin": {
-    "amicrew": "./bin/amicrew.mjs"
+    "amicrew": "bin/amicrew.mjs"
   },
   "files": [
     "bin",
