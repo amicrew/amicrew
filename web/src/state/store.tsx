@@ -239,10 +239,50 @@ export function AppProvider({ children }: { children: ReactNode }) {
   async function loadInbox(): Promise<void> {
     try {
       const { bots: entries, readAt } = await rpc.inboxSummary();
-      if (mountedRef.current) dispatch({ type: "inbox/loaded", entries, readAt });
+      if (!mountedRef.current) return;
+      dispatch({ type: "inbox/loaded", entries, readAt });
+      // 一次性迁移：老版本把水位存浏览器 localStorage，升级后服务端是空的
+      // —— 不搬过去的话，升级后第一次打开角标会全亮一遍。
+      void migrateLocalReadAt(readAt);
     } catch {
       // 不打断主流程
     }
+  }
+
+  /**
+   * 把老版本存在 localStorage 的已读水位搬到服务端（只搬一次）。
+   *
+   * 服务端已有水位就什么都不做；搬完删掉本地键，避免下次又搬。
+   */
+  async function migrateLocalReadAt(server: Record<string, number>): Promise<void> {
+    if (Object.keys(server).length > 0) return;
+    let local: Record<string, number> = {};
+    try {
+      const raw = window.localStorage.getItem("amicrew:readAt");
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      for (const [botId, at] of Object.entries(parsed ?? {})) {
+        if (typeof at === "number" && Number.isFinite(at)) local[botId] = at;
+      }
+    } catch {
+      return;
+    }
+    if (Object.keys(local).length === 0) return;
+    let latest = server;
+    for (const [botId, at] of Object.entries(local)) {
+      try {
+        const res = await rpc.inboxMarkRead({ botId, at });
+        latest = res.readAt;
+      } catch {
+        return; // 搬失败就留着本地键，下次再试
+      }
+    }
+    try {
+      window.localStorage.removeItem("amicrew:readAt");
+    } catch {
+      // 隐私模式删不掉：无害，服务端已有水位后上面的守卫就不会再进
+    }
+    if (mountedRef.current) dispatch({ type: "inbox/readAt", readAt: latest });
   }
 
   /**
