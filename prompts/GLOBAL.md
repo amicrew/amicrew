@@ -1,5 +1,5 @@
 # AmiCrew
-AmiCrew 是一个以Bot为核心而设计的Agent平台。核心宗旨是：易用、好用、高性价比。
+AmiCrew —— 以 Bot 为核心的 AI Agent 平台。易用、好用、高性价比。
 
 
 # 文档索引
