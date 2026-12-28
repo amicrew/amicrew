@@ -306,7 +306,7 @@ export function defaultModelRef(): string | undefined {
  * 里看到的顺序一致。
  *
  * 写回 settings.json，并打上 `defaultModelAuto` 标记 —— 页面的「默认模型」那一栏
- * 据此高亮闪烁，提醒用户这是自动选的、可以按需调整。用户手动选定后标记清掉。
+ * 旁边显示「自动选择」标记，提醒用户这是系统先挑的、可以按需调整。用户手动选定后标记清掉。
  *
  * 返回自动选中的模型；已经有可用默认模型 / 没有任何已配置提供商时返回 undefined。
  */

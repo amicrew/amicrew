@@ -193,8 +193,15 @@ async function serve(args: ServeArgs): Promise<void> {
   // 凭证检查：没有模型凭证时对话不可用，明确提示而不是等到发消息才报错
   const creds = credentialsStatus();
   if (!creds.ready) {
-    log("[amicrew] 警告：模型凭证不完整（需要 auth.json + models.json）");
-    log("[amicrew]   导入：amicrew auth import --from ~/.pi/agent");
+    // 首次启动最常见的情况：还没配模型凭证。提示要显眼 —— 否则用户开了界面、
+    // 发了消息才看到报错，不知道下一步该干嘛。
+    const bar = "=".repeat(58);
+    log(`[amicrew] ${bar}`);
+    log("[amicrew] ！还没有模型凭证 —— 现在还不能对话，先做这一步：");
+    log("[amicrew]   从 pi 导入（复制这一行命令执行）：");
+    log("[amicrew]       amicrew auth import --from ~/.pi/agent");
+    log(`[amicrew]   或者打开界面 http://${args.host}:${args.port} 在「配置 › 模型」页填 API key`);
+    log(`[amicrew] ${bar}`);
   } else {
     log(`[amicrew] 模型凭证就绪（${creds.providers.join(", ")}）`);
     // 默认模型为空（或指向的模型已不可用）→ 自动选一个，免得回对话页一发言就报错。
@@ -715,7 +722,7 @@ async function authImport(argv: string[]): Promise<void> {
   if (def) {
     console.log(`[amicrew] 当前默认模型：${def.provider}/${def.modelId}`);
   }
-  console.log("[amicrew] 想改默认模型：打开界面「配置 › 模型」页选一个");
+  console.log("[amicrew] 打开界面「配置 › 模型」页修改默认模型");
 }
 
 /**

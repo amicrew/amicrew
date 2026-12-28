@@ -119,7 +119,7 @@ export function setDefaultModel(provider: string, modelId: string): void {
   const settings = readJsonFile<Record<string, unknown>>(file) ?? {};
   settings["defaultProvider"] = provider;
   settings["defaultModel"] = modelId;
-  // 用户亲手选定的 —— 不再是「自动选的待确认」，清掉提醒标记。
+  // 用户亲手选定的 —— 不再是「自动选择的待确认」，清掉提醒标记。
   delete settings["defaultModelAuto"];
   writeJsonFile(file, settings);
 }

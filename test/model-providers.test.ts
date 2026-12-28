@@ -318,15 +318,15 @@ test("删别的提供商的凭证，不动默认模型", async () => {
   });
 });
 
-test("首次接上提供商：默认模型自动选第一个，并打「自动选的」标记", async () => {
+test("首次接上提供商：默认模型自动选第一个，并打「自动选择」标记", async () => {
   await withProviderHome(async (home, registry) => {
     await registry.call("auth.login", { provider: "anthropic", answers: ["k"] }, ctx());
     const settings = readJson(path.join(home, "settings.json")) ?? {};
     assert.equal(settings["defaultProvider"], "anthropic", "没配默认模型时自动选第一个");
     assert.equal(typeof settings["defaultModel"], "string");
-    assert.equal(settings["defaultModelAuto"], true, "自动选的要有标记，页面才显示「自动选的」");
+    assert.equal(settings["defaultModelAuto"], true, "自动选择要有标记，页面才显示「自动选择」");
 
-    // 用户手动选一次 → 标记消失（不再是「自动选的」）
+    // 用户手动选一次 → 标记消失（不再是「自动选择」）
     await registry.call("model.default", { provider: "anthropic", modelId: "claude-haiku-4-5" }, ctx());
     const after = readJson(path.join(home, "settings.json")) ?? {};
     assert.equal(after["defaultModel"], "claude-haiku-4-5");

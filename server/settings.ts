@@ -15,7 +15,7 @@ import { paths, readJsonFile, writeJsonFile } from "./paths.ts";
 export type GlobalSettings = {
   /** settings.json 的 `defaultThinkingLevel`（未配置时为 undefined）。 */
   defaultThinkingLevel?: string;
-  /** 默认模型是自动选的、用户还没确认（页面据此高亮闪烁提醒）。 */
+  /** 默认模型是系统自动选的、用户还没确认（页面据此显示「自动选择」标记）。 */
   defaultModelAuto?: boolean;
   /** 连续对话配置（未配置时为 undefined）。 */
   continuity?: ContinuitySettings;

@@ -597,7 +597,7 @@ export function ModelsPage() {
               <label htmlFor="default-model">默认模型</label>
               {state.settings.defaultModelAuto ? (
                 <span className={s.autoTag} title="还没手动选过，系统先挑了第一个可用模型">
-                  自动选的
+                  自动选择
                 </span>
               ) : null}
               <select
