@@ -161,7 +161,7 @@ export type Bot = {
  * 侧栏聚合项（`inbox.summary`）—— 一个 Bot 的排序时间 / 未读时间线 / 角标数。
  *
  * `replyAts` 是主会话里**每轮终答复**的时间戳，服务端给的是时间线而不是
- * 未读数：已读时间戳在客户端（localStorage），减一下才知道未读数。
+ * 未读数：已读水位也在服务端（`readAt`），减一下才知道未读数。
  */
 export type InboxEntry = {
   botId: string;
@@ -764,8 +764,12 @@ export type McpServer = {
 export const rpc = {
   health: () => call<{ ok: boolean; version: string }>("health"),
   botList: () => call<{ bots: Bot[] }>("bot.list"),
-  /** 侧栏聚合：排序时间 / 未读时间线 / 任务与提案角标（一次拉完所有 Bot） */
-  inboxSummary: () => call<{ bots: InboxEntry[]; now: number }>("inbox.summary"),
+  /** 侧栏聚合：排序时间 / 未读时间线 / 任务与提案角标 / 已读水位（一次拉完所有 Bot） */
+  inboxSummary: () =>
+    call<{ bots: InboxEntry[]; now: number; readAt: Record<string, number> }>("inbox.summary"),
+  /** 标记某 Bot 已读到 at（水位存服务端，只增不减） */
+  inboxMarkRead: (params: { botId: string; at: number }) =>
+    call<{ readAt: Record<string, number> }>("inbox.markRead", params),
   botCreate: (params: {
     name: string;
     /** 头像预设 id（见 components/avatars.tsx） */

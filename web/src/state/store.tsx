@@ -43,6 +43,8 @@ type AppContextValue = {
   toast: (text: string, kind?: "info" | "error") => void;
   /** 应答扩展交互请求。value 为 null 表示取消。 */
   respondUi: (value: string | boolean | null) => Promise<void>;
+  /** 标记某 Bot 已读到 at（已读水位存服务端）。 */
+  markRead: (botId: string, at: number) => Promise<void>;
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -230,19 +232,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }
 
   /**
-   * 拉一次侧栏聚合（未读时间线 / 任务角标 / 排序时间）。
+   * 拉一次侧栏聚合（未读时间线 / 任务角标 / 排序时间 / 已读水位）。
    *
-   * 服务端算时间线，已读时间戳在客户端 —— 所以这里拿的是原始数据，
-   * 未读数由侧栏自己相减。辅助信息，失败就静默等下一次事件。
+   * 时间线和已读水位都在服务端，未读数由侧栏相减。辅助信息，失败就静默等下一次事件。
    */
   async function loadInbox(): Promise<void> {
     try {
-      const { bots: entries } = await rpc.inboxSummary();
-      if (mountedRef.current) dispatch({ type: "inbox/loaded", entries });
+      const { bots: entries, readAt } = await rpc.inboxSummary();
+      if (mountedRef.current) dispatch({ type: "inbox/loaded", entries, readAt });
     } catch {
       // 不打断主流程
     }
   }
+
+  /**
+   * 标记某 Bot 已读到 `at`（水位存服务端，只增不减）。
+   *
+   * 失败只告警不弹 toast：这是后台辅助动作，下次切过去还会再试。
+   */
+  const markRead = useCallback(async (botId: string, at: number): Promise<void> => {
+    try {
+      const { readAt } = await rpc.inboxMarkRead({ botId, at });
+      if (mountedRef.current) dispatch({ type: "inbox/readAt", readAt });
+    } catch {
+      // 静默：下个渲染周期还会重试
+    }
+  }, []);
 
   /**
    * 防抖后刷新聚合 —— 一轮回合会连着推 message / turn / bot.status 多条事件，
@@ -819,6 +834,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       refreshBots,
       toast,
       respondUi,
+      markRead,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state],

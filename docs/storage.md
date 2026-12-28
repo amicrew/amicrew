@@ -22,7 +22,7 @@
 | `tinycompact.json` | 外部 tinycompact 扩展的残留配置（已从 amicrew 移除，文件可删） |
 | `quota.json` | 额度窗口状态，按 provider 分键（额度是账号级的） |
 | `idempotency.jsonl` | 幂等记录 |
-| `state/` | `last-good-commit.json`（自更新回滚点）、`restart-attempts.json`、`pending-restart.json`、`restart-recovery.json`、`instance.lock`、`pending-queue.json`（「下一轮」排队，重启后自动接回） |
+| `state/` | `last-good-commit.json`（自更新回滚点）、`restart-attempts.json`、`pending-restart.json`、`restart-recovery.json`、`instance.lock`、`pending-queue.json`（「下一轮」排队，重启后自动接回）、`read-watermarks.json`（侧栏已读水位，botId → 时间戳，只增不减） |
 | `app/` | **npx 安装形态**的程序本体（`npx amicrew` 装到这里；`app/node_modules/amicrew` 就是程序根，`dist/` 是编译后的 JS）。源码部署没这个目录 |
 
 ## 每个 Bot `bots/<botId>/`

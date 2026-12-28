@@ -33,7 +33,12 @@ export const METHOD_REGISTRY: readonly RpcMethod[] = [
   {
     name: "inbox.summary",
     phase: "v1",
-    description: "侧栏聚合：每 Bot 最后消息时间 / 终答复时间线 / 任务与提案数",
+    description: "侧栏聚合：每 Bot 最后消息时间 / 终答复时间线 / 任务与提案数 / 已读水位",
+  },
+  {
+    name: "inbox.markRead",
+    phase: "v1",
+    description: "标记某 Bot 已读到某时间戳（水位存服务端，只增不减）",
   },
   // 6.8 提示词
   { name: "prompt.get", phase: "v1", description: "读提示词文件（全局 / 用户 / Bot 级）" },

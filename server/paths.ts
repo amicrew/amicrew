@@ -251,6 +251,15 @@ export const paths = {
   get pendingQueueFile(): string {
     return path.join(this.stateDir, "pending-queue.json");
   },
+  /**
+   * 侧栏已读水位（botId → 最后读到的消息时间戳）。
+   *
+   * 原先存浏览器 localStorage，换 origin（localhost:5176 / 127.0.0.1:5175）
+   * 就丢 —— 挪到服务端后所有入口共用一份。
+   */
+  get readWatermarkFile(): string {
+    return path.join(this.stateDir, "read-watermarks.json");
+  },
   /** Bot 专属技能 */
   botSkillsDir(botId: string): string {
     return path.join(agentDir(), "bots", botId, "skills");

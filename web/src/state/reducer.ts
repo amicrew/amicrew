@@ -58,6 +58,13 @@ export type AppState = {
    */
   inbox: Record<string, InboxEntry>;
   /**
+   * 已读水位（botId → 最后读到的消息时间戳）—— 存服务端。
+   *
+   * 原先存 localStorage：按 origin 隔离，localhost:5176 / 127.0.0.1:5175
+   * 各一份，换地址角标就全亮（2026-12-28 实遇）。现在由服务端统一持有。
+   */
+  readAt: Record<string, number>;
+  /**
    * 各 Bot 排队中的输入（已加入任务 / 下一轮）。
    *
    * 服务端推的是**全量快照** —— 条目何时消失由 pi / 调度器决定，
@@ -127,6 +134,7 @@ export const initialState: AppState = {
   taskVersion: 0,
   dispatchVersion: 0,
   inbox: {},
+  readAt: {},
   pendingQueues: {},
   toast: null,
   uiRequest: null,
@@ -138,7 +146,8 @@ export type Action =
   | { type: "bots/updated"; bot: Bot }
   | { type: "bots/patched"; botId: string; patch: Partial<Bot> }
   | { type: "bots/removed"; botId: string }
-  | { type: "inbox/loaded"; entries: InboxEntry[] }
+  | { type: "inbox/loaded"; entries: InboxEntry[]; readAt: Record<string, number> }
+  | { type: "inbox/readAt"; readAt: Record<string, number> }
   | { type: "bot/selected"; botId: string }
   | { type: "history/loaded"; messages: Message[]; turns: Turn[]; hasMore?: boolean; before?: number | null }
   /** 往前翻页：把更早的一页**并到已有历史前面**（不替换） */
@@ -240,7 +249,11 @@ export function reducer(state: AppState, action: Action): AppState {
     case "inbox/loaded": {
       const inbox: Record<string, InboxEntry> = {};
       for (const entry of action.entries) inbox[entry.botId] = entry;
-      return { ...state, inbox };
+      return { ...state, inbox, readAt: action.readAt };
+    }
+
+    case "inbox/readAt": {
+      return { ...state, readAt: action.readAt };
     }
 
     case "bots/removed": {

@@ -12,44 +12,10 @@ function openConfig(detail: { section?: string; botId?: string }): void {
   window.dispatchEvent(new CustomEvent("amicrew:open-config", { detail }));
 }
 
-/**
- * 已读水位（botId → 最后读到的消息时间戳），存 localStorage。
- *
- * 为什么放客户端而不是 bot.json：这是**这台设备上这个人**看到哪儿了，
- * 不是 Bot 的属性；服务端只需给「每轮终答复的时间线」，减法在这边做。
- */
-const READ_KEY = "amicrew:readAt";
-
-function loadReadAt(): Record<string, number> {
-  try {
-    const raw = window.localStorage.getItem(READ_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-    const out: Record<string, number> = {};
-    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof value === "number" && Number.isFinite(value)) out[key] = value;
-    }
-    return out;
-  } catch {
-    // 存坏了就当没读过 —— 最多多显示几个未读，不能因此崩掉侧栏
-    return {};
-  }
-}
-
-function saveReadAt(next: Record<string, number>): void {
-  try {
-    window.localStorage.setItem(READ_KEY, JSON.stringify(next));
-  } catch {
-    // 隐私模式写不进去：本次会话内仍然生效
-  }
-}
-
 /** 左栏 —— 迁移自原型 .left。 */
 export function Sidebar() {
-  const { state, selectBot } = useApp();
+  const { state, selectBot, markRead } = useApp();
   const [newBotOpen, setNewBotOpen] = useState(false);
-  const [readAt, setReadAt] = useState<Record<string, number>>(loadReadAt);
   /** 一个模型提供商都没接上 —— 「配置」要跳出来提醒。null = 还不知道，不提醒。 */
   const needsModel = state.providerConfigured === false;
 
@@ -58,6 +24,8 @@ export function Sidebar() {
    *
    * 水位取主会话**最后一条消息时间**而不是 Date.now()：后者会把「切走之后
    * 才到的回复」一并算成已读，角标就永远不亮。
+   *
+   * 水位存服务端（原先存 localStorage，换 origin 就各存一份、角标全亮）。
    */
   useEffect(() => {
     const botId = state.currentBotId;
@@ -66,13 +34,9 @@ export function Sidebar() {
     if (at === undefined) return;
     // 页面在后台时不算已读 —— 用户没看着屏幕
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-    setReadAt((prev) => {
-      if ((prev[botId] ?? 0) >= at) return prev;
-      const next = { ...prev, [botId]: at };
-      saveReadAt(next);
-      return next;
-    });
-  }, [state.currentBotId, state.inbox]);
+    if ((state.readAt[botId] ?? 0) >= at) return;
+    void markRead(botId, at);
+  }, [state.currentBotId, state.inbox, state.readAt, markRead]);
 
   /** 仿 IM：谁刚有动静谁靠上（没有消息时间的排在后面，保持原有顺序）。 */
   const ordered = useMemo(() => {
@@ -138,7 +102,7 @@ export function Sidebar() {
           // 角标 = 未读回复 + 待执行待办 + 待批提案
           const entry = state.inbox[bot.id];
           const unread = entry
-            ? entry.replyAts.filter((at) => at > (readAt[bot.id] ?? 0)).length
+            ? entry.replyAts.filter((at) => at > (state.readAt[bot.id] ?? 0)).length
             : 0;
           const tasks = entry?.tasks ?? 0;
           const proposals = entry?.proposals ?? 0;

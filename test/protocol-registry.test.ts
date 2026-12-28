@@ -71,6 +71,8 @@ test("已实现的方法不被 placeholders 列表覆盖", async () => {
     "memory.history",
     "memory.backup",
     "avatar.list",
+    "inbox.summary",
+    "inbox.markRead",
     "websearch.get",
     "websearch.update",
     "websearch.test",

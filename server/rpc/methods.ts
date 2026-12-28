@@ -110,6 +110,7 @@ import {
 } from "../websearch/config.ts";
 import { WebsearchService } from "../websearch/service.ts";
 import { DEFAULT_BASE_URL } from "../websearch/providers.ts";
+import { markRead, readWatermarks } from "../inbox/readWatermarks.ts";
 
 export const PROTOCOL_API_VERSION = PROTOCOL_VERSION;
 
@@ -311,7 +312,7 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
    *   - `lastMessageAt` → 列表排序（仿 IM，谁刚有新消息谁靠上）。只算**对外可见的答复**
    *     （终答复 endedAt + 结果类留言 createdAt）：回合进行中 pi 会把每条 assistant
    *     中间产物写进会话，拿原始 entry 时间排序会让「正在跑」的 Bot 一路窜到最上面。
-   *   - `replyAts`     → 未读数（客户端拿本地已读时间戳一减即得）
+   *   - `replyAts`     → 未读数（拿已读水位一减即得）
    *   - `tasks` / `proposals` → 头像角标
    *
    * 只读**主会话**（`bot.sessionId`）：定时任务的独立会话不在主对话页显示，
@@ -426,7 +427,27 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
       });
     }
 
-    return { bots: out, now: Date.now() };
+    // 已读水位一并带回：前端不用再单独请求一次，刷新页面时一份数据就够。
+    return { bots: out, now: Date.now(), readAt: readWatermarks() };
+  });
+
+  /**
+   * 标记某 Bot 已读到 `at`（水位只增不减）。
+   *
+   * 原先水位存浏览器 localStorage —— 换 origin（localhost:5176 / 127.0.0.1:5175）
+   * 就各存一份，角标会无端全部重新亮起。挪到服务端后所有入口共用一份。
+   */
+  registry.register("inbox.markRead", (params) => {
+    const botId = requireString(params, "botId");
+    const at = optionalNumber(params, "at");
+    if (at === undefined) {
+      throw new ProtocolError("INVALID_ARGUMENT", "Missing or invalid parameter: at", {
+        field: "at",
+      });
+    }
+    // 不校验 bot 是否存在：水位是「看到哪儿了」的客户端事实，
+    // 删掉的 Bot 残留一条水位无害，不该让调用报错。
+    return { readAt: markRead(botId, at) };
   });
 
   // ── 6.10 Bot 编排（派发）─────────────────────────────────────────
