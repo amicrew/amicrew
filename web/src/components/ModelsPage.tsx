@@ -150,7 +150,6 @@ function ModelLimitRow({
       <div className={s.mname}>
         <span className={s.mnameText}>
           <span className={s.mnameLabel}>{model.name}</span>
-          {model.overridden ? <span className={s.tag}>自定义</span> : null}
         </span>
         <span className={s.mid}>{model.id}</span>
       </div>
