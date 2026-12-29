@@ -324,15 +324,30 @@ export async function ensureDefaultModel(): Promise<{ provider: string; modelId:
     const existing = runtime.getModel(curProvider, curModel);
     if (existing && runtime.getProviderAuthStatus(curProvider).configured) return undefined;
   }
-  for (const id of sortProviderIds(runtime.getProviders().map((p) => p.id))) {
-    if (!runtime.getProviderAuthStatus(id).configured) continue;
-    const first = runtime.getModels(id)[0];
-    if (!first) continue;
-    settings["defaultProvider"] = id;
-    settings["defaultModel"] = first.id;
+  // 先挑用户在 AmiCrew 里亲手存过凭证的（stored / runtime）—— 环境变量里那个 key
+  // 往往只是本机残留（别的工具的 ANTHROPIC_API_KEY 之类），按常用序抢在前面会
+  // 选出用户根本没打算用的模型。一轮优先遍历，没命中再退级到全部已配置提供商。
+  const pickFirst = (ids: string[]): { provider: string; modelId: string } | undefined => {
+    for (const id of ids) {
+      if (!runtime.getProviderAuthStatus(id).configured) continue;
+      const first = runtime.getModels(id)[0];
+      if (!first) continue;
+      return { provider: id, modelId: first.id };
+    }
+    return undefined;
+  };
+  const ids = sortProviderIds(runtime.getProviders().map((p) => p.id));
+  const stored = ids.filter((id) => {
+    const source = runtime.getProviderAuthStatus(id).source;
+    return source === "stored" || source === "runtime";
+  });
+  const chosen = pickFirst(stored) ?? pickFirst(ids);
+  if (chosen) {
+    settings["defaultProvider"] = chosen.provider;
+    settings["defaultModel"] = chosen.modelId;
     settings["defaultModelAuto"] = true;
     writeJsonFile(paths.settingsFile, settings);
-    return { provider: id, modelId: first.id };
+    return chosen;
   }
   return undefined;
 }

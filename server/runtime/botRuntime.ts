@@ -1224,6 +1224,9 @@ export class BotRuntime {
     // 全局默认这一层不能少：Bot 没配模型时（全新安装的默认状态）会话里可能还没有
     // 模型，用户刚在「模型」页配好就回对话页发言 —— 不回退到全局默认就只能报错。
     let wantModel = input.modelId ?? this.#bot.modelId ?? globalDefaultModelRef();
+    // 这一层的来源是不是「全局默认」—— 全局默认可能停在某个已失效的模型上
+    // （凭证删了 / 换了厂商），但用户没亲手指定过它，那就重选一个而不是报错。
+    const fromGlobalDefault = !input.modelId && !this.#bot.modelId;
     if (!wantModel) {
       // 三处都没配（刚 `auth import` 或刚接上第一个提供商）→ 自动选第一个可用模型，
       // 不把「模型不可用」这个报错扔给用户。
@@ -1233,14 +1236,24 @@ export class BotRuntime {
     if (wantModel) {
       const current = this.#session.model;
       const sameRef = !!current && `${current.provider}/${current.id}` === wantModel;
-      const resolved = await resolveUsableModel(wantModel);
+      let resolved = await resolveUsableModel(wantModel);
+      if (!resolved && fromGlobalDefault) {
+        // 全局默认解析不出来（凭证没了 / 模型下线）：让 ensureDefaultModel 重选一次，
+        // 选中了就接着用新默认；没选中（确实一个可用的都没有）再走下边的报错。
+        const auto = await ensureDefaultModel();
+        if (auto) {
+          wantModel = `${auto.provider}/${auto.modelId}`;
+          resolved = await resolveUsableModel(wantModel);
+        }
+      }
       if (!resolved) {
         // 切不过去必须报错；同一个模型只是暂时解析不出来（凭证刚被删 / 目录抖动）
         // 就保持现状，别把正在用的模型打成不可用。
         if (!sameRef) {
           throw new ProtocolError(
             "MODEL_UNAVAILABLE",
-            `模型不可用：${wantModel}（未在模型目录中找到，或未配置该 provider 的凭证）`,
+            `模型不可用：${wantModel}（未在模型目录中找到，或未配置该 provider 的凭证）。` +
+              `当前默认模型是 ${globalDefaultModelRef() ?? "（未设置）"}，可在 配置 › 模型 修改`,
             { botId: this.botId, modelId: wantModel },
           );
         }
@@ -1250,7 +1263,8 @@ export class BotRuntime {
         } catch (err) {
           throw new ProtocolError(
             "MODEL_UNAVAILABLE",
-            `切换到模型 ${wantModel} 失败：${err instanceof Error ? err.message : String(err)}`,
+            `切换到模型 ${wantModel} 失败：${err instanceof Error ? err.message : String(err)}。` +
+              `当前默认模型是 ${globalDefaultModelRef() ?? "（未设置）"}，可在 配置 › 模型 修改`,
             { botId: this.botId, modelId: wantModel },
           );
         }
