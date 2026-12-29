@@ -119,11 +119,11 @@ function ModelLimitRow({
     maxTokens !== String(model.maxTokens) ||
     vision !== model.vision;
 
-  async function save(clear: boolean): Promise<void> {
-    const cw = clear ? null : parseLimit(contextWindow);
-    const mt = clear ? null : parseLimit(maxTokens);
+  async function save(): Promise<void> {
+    const cw = parseLimit(contextWindow);
+    const mt = parseLimit(maxTokens);
     if (cw === undefined || mt === undefined) {
-      toast("上下文必须是正整数（token 数）；留空保存 = 恢复缺省", "error");
+      toast("上下文长度必须为正整数（token 数）；留空保存表示恢复缺省值。", "error");
       return;
     }
     setBusy(true);
@@ -133,10 +133,10 @@ function ModelLimitRow({
         modelId: model.id,
         contextWindow: cw,
         maxTokens: mt,
-        // 没动过勾选就不传：否则只改窗口也会顺手写一条 input 覆盖，把目录缺省钉死。
-        vision: clear ? null : vision !== model.vision ? vision : undefined,
+        // 未修改勾选时不传：避免仅调整窗口时写入 input 覆盖，固定目录缺省值。
+        vision: vision !== model.vision ? vision : undefined,
       });
-      toast(clear ? `${model.name} 已恢复缺省` : `已保存 ${model.name} 的规格`);
+      toast(`已保存 ${model.name} 的规格`);
       await onSaved();
     } catch (err) {
       toast(`保存失败：${err instanceof Error ? err.message : String(err)}`, "error");
@@ -150,7 +150,7 @@ function ModelLimitRow({
       <div className={s.mname}>
         <span className={s.mnameText}>
           <span className={s.mnameLabel}>{model.name}</span>
-          {model.overridden ? <span className={s.tag}>已自定义</span> : null}
+          {model.overridden ? <span className={s.tag}>自定义</span> : null}
         </span>
         <span className={s.mid}>{model.id}</span>
       </div>
@@ -178,7 +178,10 @@ function ModelLimitRow({
           onChange={(e) => setMaxTokens(e.target.value)}
         />
       </label>
-      <label className={s.visionField} title="这个模型收不收图片。不确定就勾上，发张图试；模型不支持会直接报错。">
+      <label
+        className={s.visionField}
+        title="该模型是否支持图片输入。内置模型按官方规格自动设置，自定义端点需手动开启；模型不支持时发送图片会返回错误。"
+      >
         <input
           type="checkbox"
           checked={vision}
@@ -192,15 +195,10 @@ function ModelLimitRow({
           className={s.btn}
           type="button"
           disabled={busy || !dirty}
-          onClick={() => void save(false)}
+          onClick={() => void save()}
         >
           保存
         </button>
-        {model.overridden ? (
-          <button className={s.ghost} type="button" disabled={busy} onClick={() => void save(true)}>
-            恢复缺省
-          </button>
-        ) : null}
       </div>
     </div>
   );
@@ -358,7 +356,7 @@ export function ModelsPage() {
                     disabled={busy}
                   />
                 ) : (
-                  <div className={s.hint}>正在读取它需要的配置…</div>
+                  <div className={s.hint}>正在读取所需配置…</div>
                 )}
                 <div className={s.panelActions}>
                   <span className={s.hint}>
@@ -373,10 +371,10 @@ export function ModelsPage() {
             ) : (
               <div className={s.panelBody}>
                 <div className={s.notice}>
-                  {selected.name} 只能订阅登录（{selected.subscription ?? "OAuth"}），网页端还没有入口。
+                  {selected.name} 仅支持订阅登录（{selected.subscription ?? "OAuth"}），当前网页端未提供入口。
                 </div>
                 <div className={s.hint}>
-                  想要的话先在终端里用 pi 登录一次，或者换一个有 API key 的提供商。
+                  请先在终端中通过 pi 完成登录，或改用支持 API key 的提供商。
                 </div>
               </div>
             )}
@@ -553,7 +551,7 @@ export function ModelsPage() {
   return (
     <>
       <h2>模型</h2>
-      <div className={s.sub}>配置模型提供商，所有Bot都能用。</div>
+      <div className={s.sub}>配置模型提供商，配置对所有 Bot 生效。</div>
 
       {/* ── 已连接 ───────────────────────────────────────────── */}
       {configured.length > 0 ? (
@@ -601,7 +599,7 @@ export function ModelsPage() {
                     <div className={s.modelsHead}>
                       <span>{p.name} 的模型</span>
                       <span className={s.hint}>
-                        系统内查不到的按最大输入 1M、最大输出 128K。
+                        未收录的模型按最大输入 1M、最大输出 128K 处理。
                       </span>
                     </div>
                     <div className={s.modelsList}>
@@ -609,7 +607,7 @@ export function ModelsPage() {
                         <ModelLimitRow key={m.id} providerId={p.id} model={m} onSaved={reload} />
                       ))}
                       {(p.models ?? []).length === 0 ? (
-                        <div className={s.hint}>这个提供商下面没有模型。</div>
+                        <div className={s.hint}>该提供商下没有模型。</div>
                       ) : null}
                     </div>
                   </div>
@@ -619,7 +617,7 @@ export function ModelsPage() {
             <div className={s.defaultRow}>
               <label htmlFor="default-model">默认模型</label>
               {state.settings.defaultModelAuto ? (
-                <span className={s.autoTag} title="还没手动选过，系统先挑了第一个可用模型">
+                <span className={s.autoTag} title="尚未手动选择，当前使用系统自动选定的首个可用模型">
                   自动选择
                 </span>
               ) : null}
@@ -669,7 +667,7 @@ export function ModelsPage() {
         <div className={s.empty}>
           <div className={s.emptyTitle}>还没有接入任何模型</div>
           <div className={s.emptyText}>
-            从下面选一个提供商，填入 API key 就能开始对话。没有你用的那家？拉到最下面填自定义端点。
+            从下方选择一个提供商并填入 API key 即可开始对话。若列表中没有所需提供商，请使用页面底部的自定义端点接入。
           </div>
         </div>
       )}
@@ -691,7 +689,7 @@ export function ModelsPage() {
 
         {available.length === 0 ? (
           <div className={s.hint}>
-            {query.trim() ? `没有匹配「${query}」的提供商 —— 用下面的自定义端点接入。` : "pi 支持的提供商都已经接上了。"}
+            {query.trim() ? `未找到匹配「${query}」的提供商，可使用页面底部的自定义端点接入。` : "pi 支持的提供商均已接入。"}
           </div>
         ) : (
           <div className={s.grid}>
@@ -721,7 +719,7 @@ export function ModelsPage() {
       <section className={s.block}>
         <div className={s.blockHead}>
           <h3>自定义端点</h3>
-          <span className={s.headNote}>名单里没有你的提供商时用这个</span>
+          <span className={s.headNote}>列表中没有所需提供商时使用</span>
         </div>
         <div className={s.card}>
           <div className={s.form}>
@@ -742,8 +740,8 @@ export function ModelsPage() {
                 </div>
                 <div className={s.hint}>
                   {api === "openai-completions"
-                    ? "大多数自建 / 中转服务都是这个：请求发到 {Base URL}/chat/completions。"
-                    : "Anthropic 协议：请求发到 {Base URL}/v1/messages，key 走 x-api-key。"}
+                    ? "适用于大多数自建或中转服务，请求地址为 {Base URL}/chat/completions。"
+                    : "Anthropic 协议，请求地址为 {Base URL}/v1/messages，凭证通过 x-api-key 传递。"}
                 </div>
               </div>
             </div>
@@ -757,7 +755,7 @@ export function ModelsPage() {
                   placeholder="My vLLM"
                   onChange={(e) => setCustomName(e.target.value)}
                 />
-                <div className={s.hint}>同时会当成它的标识（provider id），只能用小写字母、数字、点、连字符。</div>
+                <div className={s.hint}>同时作为该端点的标识（provider id），仅支持小写字母、数字、点与连字符。</div>
               </div>
             </div>
             <div className={s.frow}>
@@ -813,7 +811,7 @@ export function ModelsPage() {
                   </button>
                 </div>
                 <div className={s.hint}>
-                  多个用逗号隔开。「获取列表」会去问端点要模型清单，顺便验证 URL 和 key 能不能用。
+                  多个模型以逗号分隔。「获取列表」将向端点请求模型清单，同时验证 Base URL 与 API key 是否可用。
                 </div>
               </div>
             </div>
