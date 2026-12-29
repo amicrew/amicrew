@@ -322,7 +322,14 @@ export async function ensureDefaultModel(): Promise<{ provider: string; modelId:
   const runtime = await getModelRuntime();
   if (curProvider && curModel) {
     const existing = runtime.getModel(curProvider, curModel);
-    if (existing && runtime.getProviderAuthStatus(curProvider).configured) return undefined;
+    const status = runtime.getProviderAuthStatus(curProvider);
+    if (existing && status.configured) {
+      // 自动选中的默认若只是环境变量里的 key（用户没亲手配过），而用户刚亲手存了
+      // 凭证 —— 换成用户存的那家。否则「先发一条消息、再配凭证」时默认会一直停在
+      // 环境变量那家上（QA 复现：OPENAI_API_KEY 抢占后存了自定义端点也不换）。
+      const canRepick = settings["defaultModelAuto"] === true && status.source === "environment";
+      if (!canRepick) return undefined;
+    }
   }
   // 先挑用户在 AmiCrew 里亲手存过凭证的（stored / runtime）—— 环境变量里那个 key
   // 往往只是本机残留（别的工具的 ANTHROPIC_API_KEY 之类），按常用序抢在前面会
@@ -342,6 +349,10 @@ export async function ensureDefaultModel(): Promise<{ provider: string; modelId:
     return source === "stored" || source === "runtime";
   });
   const chosen = pickFirst(stored) ?? pickFirst(ids);
+  if (chosen && chosen.provider === curProvider && chosen.modelId === curModel) {
+    // 重选结果与现有默认相同 —— 不必改写文件（避免每次调用都写盘）。
+    return undefined;
+  }
   if (chosen) {
     settings["defaultProvider"] = chosen.provider;
     settings["defaultModel"] = chosen.modelId;

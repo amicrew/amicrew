@@ -422,7 +422,7 @@ export function ModelsPage() {
     if (!selected || !prompt) return;
     if (draft.trim() === "") {
       // pi 问 API key 时用的是 secret 类型；选认证方式（select）之类的另算，别报错报偏。
-      toast(prompt.type === "secret" ? "API key不能为空" : "这一项不能为空", "error");
+      toast(prompt.type === "secret" ? "API key 不能为空" : "该项不能为空", "error");
       return;
     }
     const next = [...answers, draft];
@@ -489,13 +489,13 @@ export function ModelsPage() {
     try {
       const res = await rpc.modelProbe({ baseUrl, api, apiKey });
       if (res.models.length === 0) {
-        toast("连上了，但这个端点没返回模型", "error");
+        toast("连接成功，但端点未返回模型列表", "error");
         return;
       }
       setModelIds(res.models.join(", "));
-      toast(`连上了，找到 ${res.models.length} 个模型`);
+      toast(`连接成功，获取到 ${res.models.length} 个模型`);
     } catch (err) {
-      toast(`探测失败：${err instanceof Error ? err.message : String(err)}`, "error");
+      toast(`获取模型列表失败：${err instanceof Error ? err.message : String(err)}`, "error");
     } finally {
       setProbing(false);
     }
@@ -512,7 +512,7 @@ export function ModelsPage() {
       .replace(/[^a-z0-9._-]+/g, "-")
       .replace(/^-+|-+$/g, "");
     if (!id) {
-      toast("先填一个名字（会当成它的标识）", "error");
+      toast("请先填写名称（将同时作为该端点的标识）", "error");
       return;
     }
     setAdding(true);
@@ -525,7 +525,7 @@ export function ModelsPage() {
         models,
         ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
       });
-      toast(res.provider.configured ? `已接入 ${res.provider.name}` : `已添加 ${res.provider.name}，还差一个 key`);
+      toast(res.provider.configured ? `已接入 ${res.provider.name}` : `已添加 ${res.provider.name}，尚需填写 API key`);
       setCustomName("");
       setBaseUrl("");
       setApiKey("");

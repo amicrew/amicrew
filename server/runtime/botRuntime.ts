@@ -917,6 +917,8 @@ export class BotRuntime {
     // Bot 配置可能刚改过模型 —— 配置改了立即生效，不用重建 runtime。
     // 放在建消息之前：模型不可用时直接报错，不留下一条没有回合的用户消息。
     await this.#applyOverrides(input);
+    // 模型不收图就别把图片交给 pi —— 它会把图静默换成占位符，用户以为模型看见了。
+    this.#assertImagesSupported(attachments);
 
     // 技能 / MCP 配置变更后重载资源（让系统提示与 MCP 连接是最新的）。
     // 会话空闲（send 是回合的起点），此刻 reload 安全。
@@ -1196,6 +1198,27 @@ export class BotRuntime {
     return { text: parts.join("\n\n"), images };
   }
 
+  /**
+   * 图片附件要求当前模型支持图片输入。
+   *
+   * pi 对 `input` 不含 image 的模型会把图片块静默替换成占位符，回合照常成功 ——
+   * 用户以为模型看见了图，其实没有。这里直接报错，让用户知道并去开启或换模型。
+   */
+  #assertImagesSupported(attachments: Attachment[]): void {
+    if (!attachments.some((a) => a.kind === "image")) return;
+    const model = this.#session.model as
+      | { provider?: string; id?: string; input?: string[] }
+      | undefined;
+    if (!model) return;
+    if (Array.isArray(model.input) && model.input.includes("image")) return;
+    const ref = model.provider && model.id ? `${model.provider}/${model.id}` : "当前模型";
+    throw new ProtocolError(
+      "UNSUPPORTED",
+      `模型 ${ref} 未启用图片输入，图片会被丢弃。请在 配置 › 模型 勾选该模型的「图片」（模型确实支持时），或改用支持图片的模型后重发。`,
+      { botId: this.botId, modelId: ref },
+    );
+  }
+
   /** 把输入组装成 pi 的 content（无图时退化为纯字符串，省一层包装）。 */
   #buildContent(
     text: string,
@@ -1369,6 +1392,7 @@ export class BotRuntime {
     if (!turnId) return false;
 
     const attachments = this.#resolveAttachments(opts?.attachmentRefs);
+    this.#assertImagesSupported(attachments);
     const composed = this.#composeInput(text, attachments);
     await this.#session.steer(composed.text, composed.images.length > 0 ? composed.images : undefined);
 
