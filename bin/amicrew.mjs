@@ -27,6 +27,17 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+// ── Node 版本守卫（模块体最前面）──────────────────────────────────────────
+// npm 只会给一句 EBADENGINE 警告、不拦安装，低版本会一路装完再崩在莫名其妙的地方；
+// 这里先给一句人话再退出。改 package.json 的 engines 时记得同步这里。
+const [NODE_MAJOR, NODE_MINOR] = process.versions.node.split(".").map(Number);
+if (NODE_MAJOR < 22 || (NODE_MAJOR === 22 && NODE_MINOR < 19)) {
+  console.error(
+    `[amicrew] 需要 Node.js 22.19+，当前是 v${process.versions.node}。升级后重跑即可（nvm use 22 / 官网装新版）。`,
+  );
+  process.exit(1);
+}
+
 /** 自己这个包的位置（npx 缓存里的 <pkg>/bin/amicrew.mjs）与版本。 */
 const PKG_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const VERSION = JSON.parse(fs.readFileSync(path.join(PKG_DIR, "package.json"), "utf8")).version;
