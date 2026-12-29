@@ -65,6 +65,8 @@ export type ProviderInfo = {
     contextWindow: number;
     /** 当前生效的最大输出（token）—— 已含 `modelOverrides`。 */
     maxTokens: number;
+    /** 当前生效的「收不收图」（`input` 里含 image）—— 已含 `modelOverrides`。 */
+    vision: boolean;
     /** 我们在 `models.json` 里给它写过 `modelOverrides`（可以「恢复缺省」）。 */
     overridden: boolean;
   }[];
@@ -199,12 +201,14 @@ async function describe(id: string, includeModels: boolean): Promise<ProviderInf
       const overridden =
         !!entry &&
         typeof entry === "object" &&
-        ("contextWindow" in entry || "maxTokens" in entry);
+        ("contextWindow" in entry || "maxTokens" in entry || "input" in entry);
       return {
         id: m.id,
         name: m.name,
         contextWindow: m.contextWindow,
         maxTokens: m.maxTokens,
+        // 自定义端点的模型没写 `input` 时 pi 兜底成 ["text"]，运行时也可能压根没这个字段。
+        vision: Array.isArray(m.input) && m.input.includes("image"),
         overridden,
       };
     });
@@ -524,6 +528,8 @@ export type ModelLimitsInput = {
   /** `undefined` = 不动；`null` = 删掉这一项（回到缺省）；正整数 = 写入。 */
   contextWindow?: number | null;
   maxTokens?: number | null;
+  /** 收不收图：`undefined` = 不动；`null` = 删掉这一项（回到目录缺省）；布尔 = 写死。 */
+  vision?: boolean | null;
 };
 
 function assertLimit(value: number, label: string): void {
@@ -533,7 +539,7 @@ function assertLimit(value: number, label: string): void {
 }
 
 /**
- * 改某个模型的上下文规格（最大输入 / 最大输出）。
+ * 改某个模型的规格（最大输入 / 最大输出 / 收不收图）。
  *
  * 统一写 `models.json` 的 `providers.<id>.modelOverrides.<modelId>` —— pi 把
  * `modelOverrides` 当**最上层**叠加（内置目录、自定义 `models`、扩展之后），所以
@@ -569,6 +575,12 @@ export async function setModelLimits(input: ModelLimitsInput): Promise<ProviderI
       assertLimit(input.maxTokens, "最大输出");
       entry["maxTokens"] = input.maxTokens;
     }
+  }
+  if (input.vision !== undefined) {
+    // 取消勾选必须写死 ["text"]，不能只删覆盖 —— 内置模型的目录缺省本来就可能收图，
+    // 删掉的话勾选框会立刻弹回去。
+    if (input.vision === null) delete entry["input"];
+    else entry["input"] = input.vision ? ["text", "image"] : ["text"];
   }
 
   if (Object.keys(entry).length === 0) delete overrides[input.modelId];

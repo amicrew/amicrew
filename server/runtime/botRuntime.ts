@@ -1211,6 +1211,9 @@ export class BotRuntime {
    * 模型**解析不出来或切不过去必须报错**。早期实现静默保留旧模型，
    * 结果是「切了 deepseek，请求还是打到 MiniMax」，用户只能从 429 的报错正文里
    * 猜自己根本没切成功 —— 这类静默回退比失败更糟。
+   *
+   * 同一个模型**每回合都重新取一次对象**：用户在「模型」页改了规格（窗口 / 最大输出 /
+   * 收不收图）之后，下一个回合就得用新的，不能等切模型或重启。
    */
   async #applyOverrides(input: SendInput): Promise<void> {
     // 优先级：本回合显式传入 > Bot 配置 > 全局默认。
@@ -1225,15 +1228,19 @@ export class BotRuntime {
     }
     if (wantModel) {
       const current = this.#session.model;
-      if (!current || `${current.provider}/${current.id}` !== wantModel) {
-        const resolved = await resolveUsableModel(wantModel);
-        if (!resolved) {
+      const sameRef = !!current && `${current.provider}/${current.id}` === wantModel;
+      const resolved = await resolveUsableModel(wantModel);
+      if (!resolved) {
+        // 切不过去必须报错；同一个模型只是暂时解析不出来（凭证刚被删 / 目录抖动）
+        // 就保持现状，别把正在用的模型打成不可用。
+        if (!sameRef) {
           throw new ProtocolError(
             "MODEL_UNAVAILABLE",
             `模型不可用：${wantModel}（未在模型目录中找到，或未配置该 provider 的凭证）`,
             { botId: this.botId, modelId: wantModel },
           );
         }
+      } else if (!sameRef) {
         try {
           await this.#session.setModel(resolved.model as never);
         } catch (err) {
@@ -1243,6 +1250,11 @@ export class BotRuntime {
             { botId: this.botId, modelId: wantModel },
           );
         }
+      } else {
+        // 同模型：只把运行时里最新的规格同步给会话（`session.model` 就是 `agent.state.model`）。
+        // 不走 setModel —— 它会往 transcript 追加一条「模型变更」并重置思考级别，
+        // 改个规格不该在会话里留痕。
+        this.#session.agent.state.model = resolved.model as never;
       }
     }
 

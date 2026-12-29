@@ -366,6 +366,8 @@ export type ProviderInfo = {
     contextWindow: number;
     /** 当前生效的最大输出（token）。 */
     maxTokens: number;
+    /** 当前生效的「收不收图」。 */
+    vision: boolean;
     /** 改过上下文规格（`models.json` 里有 modelOverrides）。 */
     overridden: boolean;
   }[];
@@ -872,6 +874,8 @@ export const rpc = {
     modelId: string;
     contextWindow?: number | null;
     maxTokens?: number | null;
+    /** 收不收图；`null` = 删掉这一项（回到目录缺省）。 */
+    vision?: boolean | null;
   }) => call<{ provider: ProviderInfo }>("model.limits.set", input),
   /** 全局配置（settings.json）—— 目前只有默认思考强度；返回的是实际生效值（缺省「高」）。 */
   settingsGet: () => call<{ defaultThinkingLevel?: string; defaultModelAuto?: boolean }>("settings.get"),

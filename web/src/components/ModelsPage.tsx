@@ -83,11 +83,14 @@ const THINKING_OPTIONS: { value: string; label: string }[] = [
 type ProviderModel = NonNullable<ProviderInfo["models"]>[number];
 
 /**
- * 一个模型的上下文规格（最大输入 / 最大输出）。
+ * 一个模型的规格（最大输入 / 最大输出 / 收不收图）。
  *
  * 输入框里显示的是**当前生效**的值（pi 目录里的官方规格，或我们写过的覆盖）；
  * 留空保存 = 删掉覆盖、回到缺省。写下去的东西落在 `models.json` 的
  * `providers.<id>.modelOverrides.<modelId>` —— pi 把它当最上层叠加。
+ *
+ * 「图片」勾选框决定这个模型收不收图：内置模型按 pi 目录的缺省打勾，自定义端点
+ * 一律不打勾（pi 不知道中转站背后是什么模型）。勾上保存后**下一个回合**就生效。
  */
 function ModelLimitRow({
   providerId,
@@ -101,16 +104,20 @@ function ModelLimitRow({
   const { toast } = useApp();
   const [contextWindow, setContextWindow] = useState(String(model.contextWindow));
   const [maxTokens, setMaxTokens] = useState(String(model.maxTokens));
+  const [vision, setVision] = useState(model.vision);
   const [busy, setBusy] = useState(false);
 
   // 保存后父组件会重读提供商列表：值变了就把输入框同步过来。
   useEffect(() => {
     setContextWindow(String(model.contextWindow));
     setMaxTokens(String(model.maxTokens));
-  }, [model.contextWindow, model.maxTokens]);
+    setVision(model.vision);
+  }, [model.contextWindow, model.maxTokens, model.vision]);
 
   const dirty =
-    contextWindow !== String(model.contextWindow) || maxTokens !== String(model.maxTokens);
+    contextWindow !== String(model.contextWindow) ||
+    maxTokens !== String(model.maxTokens) ||
+    vision !== model.vision;
 
   async function save(clear: boolean): Promise<void> {
     const cw = clear ? null : parseLimit(contextWindow);
@@ -121,8 +128,15 @@ function ModelLimitRow({
     }
     setBusy(true);
     try {
-      await rpc.modelLimitsSet({ provider: providerId, modelId: model.id, contextWindow: cw, maxTokens: mt });
-      toast(clear ? `${model.name} 已恢复缺省` : `已保存 ${model.name} 的上下文规格`);
+      await rpc.modelLimitsSet({
+        provider: providerId,
+        modelId: model.id,
+        contextWindow: cw,
+        maxTokens: mt,
+        // 没动过勾选就不传：否则只改窗口也会顺手写一条 input 覆盖，把目录缺省钉死。
+        vision: clear ? null : vision !== model.vision ? vision : undefined,
+      });
+      toast(clear ? `${model.name} 已恢复缺省` : `已保存 ${model.name} 的规格`);
       await onSaved();
     } catch (err) {
       toast(`保存失败：${err instanceof Error ? err.message : String(err)}`, "error");
@@ -163,6 +177,15 @@ function ModelLimitRow({
           disabled={busy}
           onChange={(e) => setMaxTokens(e.target.value)}
         />
+      </label>
+      <label className={s.visionField} title="这个模型收不收图片。不确定就勾上，发张图试；模型不支持会直接报错。">
+        <input
+          type="checkbox"
+          checked={vision}
+          disabled={busy}
+          onChange={(e) => setVision(e.target.checked)}
+        />
+        <span>图片</span>
       </label>
       <div className={s.mrowActions}>
         <button

@@ -1026,14 +1026,25 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
       }
       return raw;
     };
+    const readVision = (): boolean | null | undefined => {
+      if (!("vision" in params)) return undefined;
+      const raw = params["vision"];
+      if (raw === null) return null;
+      if (typeof raw !== "boolean") {
+        throw new ProtocolError("INVALID_ARGUMENT", "vision 必须是布尔值或 null", { field: "vision" });
+      }
+      return raw;
+    };
     try {
       const contextWindow = readLimit("contextWindow");
       const maxTokens = readLimit("maxTokens");
+      const vision = readVision();
       const info = await setModelLimits({
         providerId: provider,
         modelId,
         ...(contextWindow !== undefined ? { contextWindow } : {}),
         ...(maxTokens !== undefined ? { maxTokens } : {}),
+        ...(vision !== undefined ? { vision } : {}),
       });
       return { provider: info };
     } catch (err) {
