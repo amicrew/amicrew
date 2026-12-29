@@ -35,6 +35,7 @@ import { TurnRecorder, type TurnContext } from "./eventAdapter.ts";
 import { appendTurn } from "../memory/export.ts";
 import type { MemoryService } from "../memory/service.ts";
 import { createMemoryTool } from "../memory/tool.ts";
+import { createHistoryTool } from "../memory/history.ts";
 import { createWebsearchTool } from "../websearch/tool.ts";
 import type { WebsearchService } from "../websearch/service.ts";
 import { createAvatarTool } from "../avatar/tool.ts";
@@ -495,6 +496,9 @@ export class BotRuntime {
     if (opts.memory) {
       customTools.push(createMemoryTool({ botId: bot.id, service: opts.memory }));
     }
+
+    // 会话原始记录：**每个 bot** 都注册（纯只读，不依赖任何 service —— 只扫 sessions/*.txt）。
+    customTools.push(createHistoryTool({ botId: bot.id }));
 
     // 联网搜索：**每个 bot** 都注册（服务商 / key 在每次调用时现读配置）。
     if (opts.websearch) {

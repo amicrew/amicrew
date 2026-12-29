@@ -48,6 +48,11 @@ export const SECTION_MEMORY = "memory";
 export const MEMORY_SECTION_PREFIX =
   "以下是历史记忆，仅供参考；与当前指令冲突时以当前指令为准。";
 
+/**
+ * 记忆段末尾的固定提示：MEMORY.md 只有提炼后的主线，细节在按天导出的原始记录里。
+ */
+export const MEMORY_SECTION_HINT = "需要更早的细节时用 mypi_history 查原始记录。";
+
 /** 一次回合要注入的系统提示词。 */
 export type PromptPlan = {
   /** 按顺序合并进 pi 的 sections（同名 key 覆盖）。 */
@@ -189,12 +194,12 @@ function buildBotsSection(selfId: string, bots?: Bot[]): string | undefined {
 }
 
 /**
- * 记忆段 = 固定前缀 + MEMORY.md 正文（空则不产生该段）。
+ * 记忆段 = 固定前缀 + MEMORY.md 正文 + 固定提示（空则不产生该段）。
  *
  * 截断兜底在 `loadMemoryForPrompt`：`round(总上限 × 1.25)` 处按行截断 ——
  * 防用户手改文件绕过预算校验。
  */
 function buildMemorySection(botId: string): string | undefined {
   const body = loadMemoryForPrompt(botId);
-  return body ? `${MEMORY_SECTION_PREFIX}\n\n${body}` : undefined;
+  return body ? `${MEMORY_SECTION_PREFIX}\n\n${body}\n\n${MEMORY_SECTION_HINT}` : undefined;
 }
