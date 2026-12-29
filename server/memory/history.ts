@@ -1,5 +1,5 @@
 /**
- * 会话原始记录检索 —— `mypi_history`。
+ * 会话原始记录检索 —— `amicrew_history`。
  *
  * MEMORY.md 只有提炼后的主线（两区 + 预算），细节被压缩掉了；这里给模型一条
  * **只读**的回溯通道：按天导出的 `sessions/YYYY-MM-DD.chat.txt`（每回合的 prompt 与答复）
@@ -338,7 +338,7 @@ const HISTORY_TOOL_PARAMS = {
 
 export function createHistoryTool(opts: { botId: string }): ToolDefinition {
   return {
-    name: "mypi_history",
+    name: "amicrew_history",
     label: "会话原始记录",
     description:
       "检索本 Bot 过去所有会话的原始记录（只读）。MEMORY.md 只有提炼后的主线，" +
@@ -346,7 +346,7 @@ export function createHistoryTool(opts: { botId: string }): ToolDefinition {
       "search 按日期倒序全文匹配，返回文件 + 行号 + 命中行上下文；" +
       "read 按行窗口读某天原文（默认 200 行）；list 列出最近有记录的日期、类型与行数。" +
       "单次输出上限 8KB，命中过多时只显示前 limit 条并回报总数。",
-    promptSnippet: "mypi_history：查会话原始记录（search / read / list，只读）",
+    promptSnippet: "amicrew_history：查会话原始记录（search / read / list，只读）",
     parameters: HISTORY_TOOL_PARAMS as never,
     async execute(_toolCallId: string, params: unknown) {
       const args = (params ?? {}) as Record<string, unknown>;

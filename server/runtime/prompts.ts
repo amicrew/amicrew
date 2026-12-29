@@ -51,7 +51,7 @@ export const MEMORY_SECTION_PREFIX =
 /**
  * 记忆段末尾的固定提示：MEMORY.md 只有提炼后的主线，细节在按天导出的原始记录里。
  */
-export const MEMORY_SECTION_HINT = "需要更早的细节时用 mypi_history 查原始记录。";
+export const MEMORY_SECTION_HINT = "需要更早的细节时用 amicrew_history 查原始记录。";
 
 /** 一次回合要注入的系统提示词。 */
 export type PromptPlan = {
