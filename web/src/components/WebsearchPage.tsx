@@ -15,19 +15,26 @@ import { useApp } from "../state/store";
 import s from "./config.module.css";
 
 const BRAND: Record<string, { label: string; color: string; mono: string; blurb: string }> = {
+  exa: {
+    label: "Exa",
+    color: "#1F40ED",
+    mono: "Ex",
+    blurb: "语义检索：用自然语言描述需求。不填 API Key 也可使用官方免费通道（并发受限）。",
+  },
   deepseek: {
     label: "DeepSeek Search",
     color: "#4D6BFE",
     mono: "DS",
     blurb: "关键词搜索，中文友好。",
   },
-  exa: {
-    label: "Exa",
-    color: "#1F40ED",
-    mono: "Ex",
-    blurb: "语义检索：用自然语言描述需求。",
-  },
 };
+
+/** 不填 API Key 也能用的服务商（走官方免费通道）。 */
+const FREE_CHANNEL_PROVIDERS = new Set(["exa"]);
+
+function isUsable(p: WebsearchProviderView): boolean {
+  return p.enabled && (p.hasKey || FREE_CHANNEL_PROVIDERS.has(p.id));
+}
 
 type Draft = { apiKey: string; baseUrl: string; maxResults: string };
 
@@ -43,12 +50,13 @@ function isDirty(p: WebsearchProviderView, d?: Draft): boolean {
 
 function statusText(p: WebsearchProviderView): string {
   if (!p.enabled) return "未启用";
-  return p.hasKey ? "已配置" : "缺密钥";
+  if (p.hasKey) return "已配置";
+  return FREE_CHANNEL_PROVIDERS.has(p.id) ? "免费通道" : "缺密钥";
 }
 
 function dotClass(p: WebsearchProviderView) {
   if (!p.enabled) return s.dotOff;
-  return p.hasKey ? s.dotOn : s.dotWarn;
+  return isUsable(p) ? s.dotOn : s.dotWarn;
 }
 
 export function WebsearchPage() {
@@ -298,7 +306,11 @@ function ProviderDetail({
               onChange={(e) => patchDraft({ apiKey: e.target.value })}
             />
             <div className={s.hint}>
-              {p.hasKey ? "已保存密钥（不会回显）。" : "尚未配置密钥。"}
+              {p.hasKey
+                ? "已保存密钥（不会回显）。"
+                : FREE_CHANNEL_PROVIDERS.has(p.id)
+                  ? "留空 = 使用官方免费通道（并发受限）。可到 dashboard.exa.ai/mcp-key 申请免费 API Key 填入，额度更高。"
+                  : "尚未配置密钥。"}
               {p.hasKey ? (
                 <>
                   {" "}

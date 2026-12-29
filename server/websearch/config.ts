@@ -21,7 +21,8 @@
 import { paths, readJsonFile, writeJsonFile } from "../paths.ts";
 
 export type WebsearchProviderId = "deepseek" | "exa";
-export const WEBSEARCH_PROVIDERS: readonly WebsearchProviderId[] = ["deepseek", "exa"];
+/** 顺序即「自动」时的优先级：exa 在前（免费通道无需 Key，开箱即用）。 */
+export const WEBSEARCH_PROVIDERS: readonly WebsearchProviderId[] = ["exa", "deepseek"];
 
 export type WebsearchProviderConfig = {
   enabled: boolean;
@@ -41,13 +42,22 @@ export type WebsearchConfig = {
 export const DEFAULT_MAX_RESULTS = 5;
 export const MAX_RESULTS_RANGE = { min: 1, max: 20 } as const;
 
+/**
+ * exa 默认启用：不填 API Key 也能用官方免费通道（`mcp.exa.ai`，并发受限）。
+ * deepseek 必须自己填 Key，所以默认不启用。
+ */
 export const DEFAULT_CONFIG: WebsearchConfig = {
   defaultProvider: "",
   providers: {
     deepseek: { enabled: false, apiKey: "", baseUrl: "", maxResults: DEFAULT_MAX_RESULTS },
-    exa: { enabled: false, apiKey: "", baseUrl: "", maxResults: DEFAULT_MAX_RESULTS },
+    exa: { enabled: true, apiKey: "", baseUrl: "", maxResults: DEFAULT_MAX_RESULTS },
   },
 };
+
+/** 该服务商是否**必须**填 API Key 才能用（exa 有免费通道，可以不填）。 */
+export function requiresApiKey(id: WebsearchProviderId): boolean {
+  return id !== "exa";
+}
 
 export function isWebsearchProviderId(v: unknown): v is WebsearchProviderId {
   return typeof v === "string" && (WEBSEARCH_PROVIDERS as readonly string[]).includes(v);
@@ -93,10 +103,11 @@ export function loadWebsearchConfig(): WebsearchConfig {
   return normalizeWebsearchConfig(raw && typeof raw === "object" ? raw : {});
 }
 
-/** 某服务商是否可用（启用 + 有 key）。 */
+/** 某服务商是否可用（启用，且要么不需要 Key、要么填了 Key）。 */
 export function isProviderUsable(cfg: WebsearchConfig, id: WebsearchProviderId): boolean {
   const p = cfg.providers[id];
-  return p.enabled && p.apiKey.trim() !== "";
+  if (!p.enabled) return false;
+  return requiresApiKey(id) ? p.apiKey.trim() !== "" : true;
 }
 
 /** 是否至少有一家可用（决定注册不注册 `amicrew_websearch` 工具）。 */

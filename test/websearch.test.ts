@@ -49,15 +49,17 @@ function stubFetch(body: unknown, status = 200): {
 
 // ── 配置 ────────────────────────────────────────────────────────────────
 
-test("配置：默认两家都未启用，写入后能读回", async () => {
+test("配置：默认 exa 启用（免费通道开箱即用），deepseek 未启用", async () => {
   await withTempHome(async () => {
     const initial = loadWebsearchConfig();
     assert.equal(initial.defaultProvider, "");
-    for (const id of WEBSEARCH_PROVIDERS) {
-      assert.equal(initial.providers[id].enabled, false);
-      assert.equal(initial.providers[id].apiKey, "");
-    }
-    assert.equal(isAnyProviderUsable(initial), false);
+    assert.equal(initial.providers.exa.enabled, true, "exa 默认启用");
+    assert.equal(initial.providers.exa.apiKey, "");
+    assert.equal(initial.providers.deepseek.enabled, false);
+    assert.equal(initial.providers.deepseek.apiKey, "");
+    assert.equal(isProviderUsable(initial, "exa"), true, "exa 不填 key 也能用（免费通道）");
+    assert.equal(isProviderUsable(initial, "deepseek"), false);
+    assert.equal(isAnyProviderUsable(initial), true, "默认就有可用服务商");
 
     const next = saveWebsearchConfig({
       defaultProvider: "deepseek",
@@ -67,8 +69,12 @@ test("配置：默认两家都未启用，写入后能读回", async () => {
     assert.equal(next.providers.deepseek.apiKey, "sk-ds-123");
     assert.equal(next.providers.deepseek.maxResults, 3);
     assert.equal(isProviderUsable(next, "deepseek"), true);
-    assert.equal(isProviderUsable(next, "exa"), false);
+    assert.equal(isProviderUsable(next, "exa"), true);
     assert.equal(isAnyProviderUsable(next), true);
+
+    // 关掉 exa 后，它就不再可用
+    const off = saveWebsearchConfig({ providers: { exa: { enabled: false } } });
+    assert.equal(isProviderUsable(off, "exa"), false);
 
     const again = loadWebsearchConfig();
     assert.equal(again.providers.deepseek.apiKey, "sk-ds-123");
@@ -99,6 +105,112 @@ test("配置：apiKey 空串=保留原值，null=清空；非法值不落盘", a
       /http/,
     );
     assert.equal(loadWebsearchConfig().providers.deepseek.maxResults, 8);
+  });
+});
+
+// ── Exa 免费通道（无 key）───────────────────────────────────────────────
+
+/** 构造一个 SSE 响应（mcp.exa.ai 的真实返回形状）。 */
+function sseResponse(payload: unknown, status = 200): Response {
+  return new Response(`event: message\ndata: ${JSON.stringify(payload)}\n\n`, {
+    status,
+    headers: { "Content-Type": "text/event-stream" },
+  });
+}
+
+test("Exa 免费通道：无 key 走 mcp.exa.ai，解析 Title/URL/Highlights 文本块", async () => {
+  await withTempHome(async () => {
+    // 默认配置（exa 启用、无 key）
+    const text =
+      "Title: Node.js\nURL: https://nodejs.org/en/blog\nPublished: 2026-12-23T00:00:00.000Z\nAuthor: ADH\nHighlights:\nNode.js 发布说明…\n\n---\n\n" +
+      "Title: GitHub\nURL: https://github.com/nodejs/node\nPublished: N/A\nAuthor: N/A\nHighlights:\n仓库主页";
+    const calls: { url: string; body: any }[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      calls.push({ url, body: JSON.parse(String(init?.body)) });
+      return sseResponse({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text }] } });
+    }) as typeof fetch;
+    try {
+      const out = await new WebsearchService().search("node release", { count: 2 });
+      assert.equal(out.provider, "exa");
+      assert.equal(out.results.length, 2);
+      assert.equal(out.results[0]!.title, "Node.js");
+      assert.equal(out.results[0]!.url, "https://nodejs.org/en/blog");
+      assert.equal(out.results[0]!.date, "2026-12-23T00:00:00.000Z");
+      assert.match(out.results[0]!.snippet, /发布说明/);
+      assert.equal(out.results[1]!.date, undefined, "Published: N/A 不算日期");
+      assert.match(calls[0]!.url, /mcp\.exa\.ai\/mcp\?tools=web_search_exa/);
+      assert.equal(calls[0]!.body.method, "tools/call");
+      assert.equal(calls[0]!.body.params.name, "web_search_exa");
+      assert.deepEqual(calls[0]!.body.params.arguments, { query: "node release", numResults: 2 });
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+});
+
+test("Exa 免费通道：fetch 走 web_fetch_exa，解析标题与正文", async () => {
+  await withTempHome(async () => {
+    const text = "# amicrew\nURL: https://www.npmjs.com/package/amicrew\nPublished: 2026-12-28\n\n# amicrew\n\n正文内容";
+    const calls: string[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      calls.push(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
+      return sseResponse({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text }] } });
+    }) as typeof fetch;
+    try {
+      const out = await new WebsearchService().fetch("https://www.npmjs.com/package/amicrew");
+      assert.equal(out.provider, "exa");
+      assert.equal(out.title, "amicrew");
+      assert.match(out.content, /正文内容/);
+      assert.doesNotMatch(out.content, /^Published:/, "元信息行不进正文");
+      assert.match(calls[0]!, /mcp\.exa\.ai\/mcp\?tools=web_fetch_exa/);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+});
+
+test("Exa 免费通道：限流（429 与 200+rateLimited）都给可操作提示", async () => {
+  await withTempHome(async () => {
+    const original = globalThis.fetch;
+    try {
+      // 形态一：HTTP 429
+      globalThis.fetch = (async () => new Response("Too Many Requests", { status: 429 })) as typeof fetch;
+      await assert.rejects(
+        () => new WebsearchService().search("q"),
+        (err: unknown) =>
+          err instanceof WebsearchError && err.status === 429 && /dashboard\.exa\.ai\/mcp-key/.test(err.message),
+      );
+
+      // 形态二：HTTP 200 但 _meta 标了限流
+      globalThis.fetch = (async () =>
+        sseResponse({
+          jsonrpc: "2.0",
+          id: 1,
+          result: { content: [{ type: "text", text: "You've hit Exa's free MCP rate limit." }], _meta: { "ai.exa/rateLimited": true } },
+        })) as typeof fetch;
+      await assert.rejects(
+        () => new WebsearchService().search("q"),
+        (err: unknown) => err instanceof WebsearchError && err.status === 429 && /免费通道/.test(err.message),
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+});
+
+test("Exa 有 key 时仍走 REST（不走免费通道）", async () => {
+  await withTempHome(async () => {
+    saveWebsearchConfig({ providers: { exa: { enabled: true, apiKey: "exa-key" } } });
+    const stub = stubFetch({ results: [{ title: "R", url: "https://r.example", text: "x" }] });
+    try {
+      await new WebsearchService().search("q");
+      assert.equal(stub.calls[0]!.url, "https://api.exa.ai/search");
+    } finally {
+      stub.restore();
+    }
   });
 });
 
@@ -139,7 +251,7 @@ test("DeepSeek search：请求形状与字段归一", async () => {
 
 test("DeepSeek search withContent：带 need_content 且正文被截断保护", async () => {
   await withTempHome(async () => {
-    saveWebsearchConfig({ providers: { deepseek: { enabled: true, apiKey: "sk-ds" } } });
+    saveWebsearchConfig({ providers: { deepseek: { enabled: true, apiKey: "sk-ds" }, exa: { enabled: false } } });
     const longContent = "字".repeat(20_000);
     const stub = stubFetch({
       results: [{ title: "T", url: "https://a.example", snippet: "s", summary: "s", content: longContent }],
@@ -215,7 +327,8 @@ test("fetch：deepseek 走 /v1/tools/fetch，exa 走 /contents", async () => {
 
 test("选服务商：显式指定一家 / 未配置报错 / 默认失败回退另一家", async () => {
   await withTempHome(async () => {
-    // 一家都没配 → 报错指路
+    // 一家都没配（先关掉默认启用的 exa）→ 报错指路
+    saveWebsearchConfig({ providers: { exa: { enabled: false } } });
     await assert.rejects(() => new WebsearchService().search("q"), /没有可用的搜索服务商/);
 
     // 只配了 exa，显式指定 deepseek → 报错（不去试 exa）
@@ -257,7 +370,7 @@ test("选服务商：显式指定一家 / 未配置报错 / 默认失败回退�
 
 test("HTTP 错误文案带状态与上游 message", async () => {
   await withTempHome(async () => {
-    saveWebsearchConfig({ providers: { deepseek: { enabled: true, apiKey: "k1" } } });
+    saveWebsearchConfig({ providers: { deepseek: { enabled: true, apiKey: "k1" }, exa: { enabled: false } } });
     const stub = stubFetch({ error: { message: "Authentication Fails" } }, 401);
     try {
       await assert.rejects(
@@ -282,7 +395,8 @@ test("工具：search / fetch 返回 JSON 文本；缺参数与未配置如实�
     const svc = new WebsearchService();
     const tool = createWebsearchTool({ service: svc });
 
-    // 未配置 → isError + 指路
+    // 未配置（先关掉默认启用的 exa）→ isError + 指路
+    saveWebsearchConfig({ providers: { exa: { enabled: false } } });
     const noCfg = (await callTool(tool, { action: "search", query: "x" })) as {
       isError?: boolean;
       content: { text: string }[];
@@ -395,7 +509,8 @@ test("装配：pool 建的运行时里 amicrew_websearch 真的接通了", async
     const tool = rt.toolDefinition("amicrew_websearch");
     assert.ok(tool, "每个 bot 都该注册 amicrew_websearch");
 
-    // 未配置服务商时调用工具 → 如实报错并指路（不是崩溃）
+    // 关掉所有服务商后调用工具 → 如实报错并指路（不是崩溃）
+    saveWebsearchConfig({ providers: { exa: { enabled: false }, deepseek: { enabled: false } } });
     const res = (await callTool(createWebsearchTool({ service: new WebsearchService() }), {
       action: "search",
       query: "x",

@@ -11,6 +11,7 @@ import {
   WEBSEARCH_PROVIDERS,
   isProviderUsable,
   loadWebsearchConfig,
+  requiresApiKey,
   type WebsearchConfig,
   type WebsearchProviderId,
 } from "./config.ts";
@@ -55,14 +56,18 @@ export class WebsearchService {
       }
       const id = requested as WebsearchProviderId;
       if (!isProviderUsable(cfg, id)) {
-        throw new WebsearchError(`服务商「${id}」未启用或未配置 API Key（到 配置 › 联网搜索 里设置）`);
+        throw new WebsearchError(
+          requiresApiKey(id)
+            ? `服务商「${id}」未启用或未配置 API Key（到 配置 › 联网搜索 里设置）`
+            : `服务商「${id}」未启用（到 配置 › 联网搜索 里开启）`,
+        );
       }
       return [id];
     }
     const usable = WEBSEARCH_PROVIDERS.filter((id) => isProviderUsable(cfg, id));
     if (usable.length === 0) {
       throw new WebsearchError(
-        "没有可用的搜索服务商：到 配置 › 联网搜索 里启用 deepseek 或 exa 并填 API Key",
+        "没有可用的搜索服务商：到 配置 › 联网搜索 里启用 exa 或 deepseek",
       );
     }
     const def = cfg.defaultProvider;

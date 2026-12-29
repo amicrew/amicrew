@@ -41,5 +41,11 @@ Bot 级白名单 `bot.mcpIds` 只管「从全局继承哪些」：空数组 = �
 ## 联网搜索
 
 工具 `amicrew_websearch`（所有 Bot）：`action=search`（查询，可 `withContent`）/ `action=fetch`（读网页正文）。
-两家的适配器在 `server/websearch/providers.ts`（`deepseek` 关键词 / `exa` 语义），配置 `~/.amicrew/websearch.json`；
+两家的适配器在 `server/websearch/providers.ts`（`exa` 语义 / `deepseek` 关键词），配置 `~/.amicrew/websearch.json`；
 不填服务商用默认，默认失败自动回退另一家（结果带 `fallbackReason`）。
+
+**Exa 免费通道**：不填 API Key 也能用 —— 走官方免 key 的 MCP 端点 `https://mcp.exa.ai/mcp`
+（`web_search_exa` / `web_fetch_exa`），所以 `exa` 默认启用、且排在自动选择的第一位，开箱即用。
+免费通道**并发受限**（约 3 并发）：超限时返回 HTTP 429，或 HTTP 200 但 `_meta["ai.exa/rateLimited"]=true`，
+两种都会转成带注册指引的提示（去 https://dashboard.exa.ai/mcp-key 申请免费 key 填到配置里可提高额度）。
+填了 API Key 就走 REST（`api.exa.ai`），不走免费通道。

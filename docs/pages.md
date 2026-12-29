@@ -55,7 +55,7 @@ Bot 页：基础 / 提示词 / 记忆 / 技能 / MCP / 渠道 / 待办 / 定时�
 | 派发记录 | `DispatchPanel.tsx` | 只读。列表（时间 · 发起→目标 · 状态 · 耗时 · 指令/结论）按时间倒序、每页 10 条 + 分页条；顶栏可按 Bot 筛选 + 刷新。点一行右侧滑出详情抽屉：发起/目标/开始/结束/耗时/回合/会话 + 指令全文 + 结论 + 错误（Esc 或 ✕ 关闭）。指令/结论列表里 100 字截断 |
 | 模型（全局） | `ModelsPage.tsx` | 三段：**已连接**（凭证来源 / 模型数 / 设为默认 / 删除凭证；自定义端点可整条移除）、**添加提供商**（搜索 + 卡片网格，选中后右侧内联接入面板，按该提供商需要的步骤动态提问，密钥输入框保存后不回显）、**自定义端点**（协议选 OpenAI 或 Anthropic 兼容 + 名称 / Base URL / Key / 模型 ID，「获取列表」调 `model.probe` 拉模型）。只能订阅登录（OAuth）的提供商在卡片上如实标注，网页不提供登录入口 |
 | 系统提示词（全局） | `ConfigOverlay.tsx` | 只编辑 `~/.amicrew/GLOBAL.md` 正文（没有注入方式开关，见下方「系统提示词怎么拼」） |
-| 联网搜索（全局） | `WebsearchPage.tsx` | `websearch.json`：默认服务商 + DeepSeek / Exa 各自的启停 / API Key / Base URL / 默认返回条数；「测试」用已保存配置搜一次。key 不回显，留空保存 = 保留原 key |
+| 联网搜索（全局） | `WebsearchPage.tsx` | `websearch.json`：默认服务商 + Exa / DeepSeek 各自的启停 / API Key / Base URL / 默认返回条数；「测试」用已保存配置搜一次。key 不回显，留空保存 = 保留原 key。Exa 不填 Key 也可用（官方免费通道，并发受限，列表里显示「免费通道」） |
 | 消息塑形（全局） | `ShapingPage.tsx` | `settings.json` 的 `shaping` 段：开关、预算 / 保留比例 / 摘要长度（都带「约多少字」换算；预算与摘要长度单位 token，保留比例在页面上按**百分比**读写、落盘仍是 `(0,1)` 的比例）、摘要模型与思考强度、摘要提示词。「恢复默认」只把**摘要提示词**换回服务端 `defaults` 里的那一份；`summaryTimeoutMs` 不在页面上，只能改文件。改完下个请求生效 |
 | 记忆 | `MemoryPage.tsx` | 该 Bot 的 `MEMORY.md`（等宽编辑 + 两区实时字数）、预算（总上限 / 长期占比）、提取状态、变更历史（`memory-backup/` 只读）。**Bot 级，无 Bot 选择器**；保存与 `amicrew_memory` 同一条写入路径（超预算拒绝并标红） |
 
