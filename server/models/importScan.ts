@@ -6,14 +6,14 @@
  *     Qwen Code / ZCode 的配置文件，不写盘、不联网、不回传任何密钥；
  *   - `applyLocalSources()`：按勾选来源把 API key 与自定义端点**复制**进来（源文件不动）。
  *
- * 落盘规则（与「模型」页手工添加完全一致）：
- *   - pi：复用 `importCredentials`（只带 auth.json / models.json / models-store.json，
- *     **不带 pi 的 settings.json**，避免 pi 的 packages / theme 混进 AmiCrew）；
+ * 落盘规则（与「模型」页手工添加完全一致，所有来源走同一套 targets 合并写入）：
  *   - 内置提供商 key：`loginWithApiKey`（pi 自己的登录流程写 auth.json，0600）；
+ *     按 provider 合并 —— 已存在的跳过不覆盖，没存在的照常导入，不整文件复制。
  *   - 自定义端点：`addCustomProvider` 写 `models.json`（不含 key），再 `loginWithApiKey`
  *     把 key 写进 `auth.json` —— 密钥绝不写进 models.json。
  *
- * 一律不导入 OAuth / 订阅登录（`.credentials.json`、Codex `tokens.*`、Qwen `oauth_creds.json`）：
+ * 一律不导入 OAuth / 订阅登录（pi `auth.json` 的 `type: "oauth"`、CC `.credentials.json`、
+ * Codex `tokens.*`、Qwen `oauth_creds.json`、ZCode `access.type !== "api-key"`）：
  * refresh token 会轮换，复制一份过来两边会互相踢下线。这类来源只给行内引导（不可勾选）。
  */
 import fs from "node:fs";
@@ -21,8 +21,8 @@ import os from "node:os";
 import path from "node:path";
 import { getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 import { paths, readJsonFile } from "../paths.ts";
-import { importCredentials } from "./credentials.ts";
 import {
+  CUSTOM_APIS,
   MAX_CUSTOM_MODELS,
   addCustomProvider,
   ensureDefaultModel,
@@ -77,9 +77,6 @@ type Detection = {
   source: ImportScanSource;
   targets: PlannedTarget[];
   preSkipped: string[];
-  /** pi 专用：走整文件 `importCredentials` 后按文件结果归类。 */
-  piAuthLabels?: string[];
-  piCustomLabels?: string[];
 };
 
 type Ctx = {
@@ -216,15 +213,14 @@ function builtinLabel(providerId: string): string {
 // ── 1. pi ────────────────────────────────────────────────────────────────
 
 async function detectPi(ctx: Ctx): Promise<Detection | undefined> {
-  const dir = path.join(ctx.homeDir, ".pi", "agent");
-  if (!fs.existsSync(dir)) return undefined;
-  const authFile = path.join(dir, "auth.json");
-  const modelsFile = path.join(dir, "models.json");
+  const authFile = path.join(ctx.homeDir, ".pi", "agent", "auth.json");
+  const modelsFile = path.join(ctx.homeDir, ".pi", "agent", "models.json");
   const authRead = readJsonStrict(authFile);
   if (authRead.kind === "bad") return badJsonSource(ctx, "pi", "pi", authFile, authRead.message);
   const modelsRead = readJsonStrict(modelsFile);
   if (modelsRead.kind === "bad")
     return badJsonSource(ctx, "pi", "pi", modelsFile, modelsRead.message);
+  if (authRead.kind === "missing" && modelsRead.kind === "missing") return undefined;
 
   const authMap = authRead.kind === "ok" && isRecord(authRead.value) ? authRead.value : {};
   const modelsProviders =
@@ -234,59 +230,142 @@ async function detectPi(ctx: Ctx): Promise<Detection | undefined> {
       ? (modelsRead.value["providers"] as Record<string, unknown>)
       : {};
 
-  const customIds = Object.keys(modelsProviders).filter((k) => !builtinIds().has(k));
-  const customSet = new Set(customIds);
-  const authIds = Object.entries(authMap)
-    .filter(([, v]) => isRecord(v) && (nonEmpty(v["key"]) || v["type"] === "oauth"))
-    .map(([k]) => k);
+  const isOauth = (v: unknown): boolean =>
+    isRecord(v) && (v["type"] === "oauth" || (!nonEmpty(v["key"]) && !!nonEmpty(v["refresh"])));
+  const apiKeyOf = (id: string): string | undefined => {
+    const v = authMap[id];
+    return isRecord(v) && !isOauth(v) ? nonEmpty(v["key"]) : undefined;
+  };
 
   const items: ImportScanItem[] = [];
-  for (const id of authIds) {
-    if (customSet.has(id)) continue;
-    items.push({ label: builtinLabel(id), detail: "内置提供商" });
-  }
+  const targets: PlannedTarget[] = [];
+  const preSkipped: string[] = [];
+  const notes: string[] = [];
+  const oauthLabels: string[] = [];
+
+  // 自定义端点（models.json 里的非内置提供商）：key 优先取 auth.json，其次 models.json 的 apiKey。
+  const customIds = Object.keys(modelsProviders).filter((k) => !builtinIds().has(k));
+  const customSet = new Set(customIds);
   for (const id of customIds) {
     const cfg = isRecord(modelsProviders[id]) ? (modelsProviders[id] as Record<string, unknown>) : {};
-    const count = Array.isArray(cfg["models"]) ? cfg["models"].length : 0;
-    items.push({ label: id, detail: count > 0 ? `自定义端点 · ${count} 个模型` : "自定义端点" });
+    const rawBase = nonEmpty(cfg["baseUrl"]);
+    const modelObjs = (Array.isArray(cfg["models"]) ? cfg["models"] : []).filter(isRecord);
+    const modelIds = [
+      ...new Set(modelObjs.map((m) => nonEmpty(m["id"])).filter((x): x is string => !!x)),
+    ].slice(0, MAX_CUSTOM_MODELS);
+    if (!rawBase || !isHttpUrl(rawBase) || modelIds.length === 0) {
+      preSkipped.push(`${id}（自定义端点缺少有效 baseUrl 或模型 id）`);
+      continue;
+    }
+
+    let apiKey = apiKeyOf(id);
+    if (!apiKey) {
+      const rawKey = nonEmpty(cfg["apiKey"]);
+      if (rawKey) {
+        const envMatch = /^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/.exec(rawKey);
+        if (envMatch) {
+          apiKey = nonEmpty(ctx.env[envMatch[1]!]);
+          if (!apiKey) preSkipped.push(`${id}（环境变量 ${envMatch[1]} 未设置，仅导入端点）`);
+        } else {
+          apiKey = rawKey;
+        }
+      }
+    }
+
+    const cfgApi = nonEmpty(cfg["api"]);
+    const modelApi = modelObjs
+      .map((m) => nonEmpty(m["api"]))
+      .find((a) => !!a && (CUSTOM_APIS as readonly string[]).includes(a));
+    const api: CustomApi = (CUSTOM_APIS as readonly string[]).includes(cfgApi ?? "")
+      ? (cfgApi as CustomApi)
+      : ((modelApi as CustomApi | undefined) ?? "openai-completions");
+    const baseUrl = rawBase.replace(/\/+$/, "");
+
+    const modelSpecs: Record<string, ModelSpecPatch> = {};
+    for (const m of modelObjs) {
+      const mid = nonEmpty(m["id"]);
+      if (!mid || !modelIds.includes(mid)) continue;
+      const cw = posNum(m["contextWindow"]);
+      const mt = posNum(m["maxTokens"]);
+      const input = Array.isArray(m["input"])
+        ? m["input"].filter((x): x is "text" | "image" => x === "text" || x === "image")
+        : [];
+      if (cw || mt || input.length > 0) {
+        modelSpecs[mid] = {
+          ...(cw ? { contextWindow: cw } : {}),
+          ...(mt ? { maxTokens: mt } : {}),
+          ...(input.length > 0 ? { input } : {}),
+        };
+      }
+    }
+
+    targets.push({
+      kind: "custom",
+      id: endpointIdFromBaseUrl(baseUrl),
+      name: id,
+      baseUrl,
+      api,
+      ...(apiKey ? { apiKey } : {}),
+      modelIds,
+      ...(Object.keys(modelSpecs).length > 0 ? { modelSpecs } : {}),
+      label: id,
+    });
+    items.push({
+      label: id,
+      detail: `自定义端点 · ${modelIds.length} 个模型${apiKey ? "" : "（未带 key）"}`,
+    });
   }
-  if (items.length === 0) return undefined;
+
+  // auth.json 里其余条目：只导 API key；type === "oauth" 一律不导。
+  const orphanKeys: string[] = [];
+  for (const [id, v] of Object.entries(authMap)) {
+    if (customSet.has(id)) continue; // 自定义端点已连同 key 处理
+    if (isOauth(v)) {
+      oauthLabels.push(builtinLabel(id));
+      continue;
+    }
+    const key = apiKeyOf(id);
+    if (!key) continue;
+    if (!builtinIds().has(id)) {
+      orphanKeys.push(id);
+      continue;
+    }
+    const label = builtinLabel(id);
+    targets.push({ kind: "builtin", providerId: id, apiKey: key, label });
+    items.push({ label, detail: "API key（内置提供商）" });
+  }
+
+  if (oauthLabels.length > 0) {
+    notes.push(
+      `订阅 OAuth（${[...new Set(oauthLabels)].join("、")}）未导入，避免两边互踢；可在「添加提供商」中手动订阅登录`,
+    );
+  }
+  if (orphanKeys.length > 0) {
+    notes.push(`${orphanKeys.join("、")} 在 models.json 中无对应端点定义，已跳过`);
+  }
+  if (targets.length === 0 && preSkipped.length > 0) {
+    notes.push(`未导入：${preSkipped.join("；")}`);
+  }
+
+  const base = { id: "pi", name: "pi", path: ctx.homeShort(authFile).replace(/auth\.json$/, "") };
+  if (targets.length === 0) {
+    if (notes.length === 0) return undefined;
+    return {
+      source: { ...base, importable: false, items: [], note: notes.join("；") },
+      targets: [],
+      preSkipped: [],
+    };
+  }
 
   return {
     source: {
-      id: "pi",
-      name: "pi",
-      path: ctx.homeShort(authFile).replace(/auth\.json$/, ""),
+      ...base,
       importable: true,
       items,
+      ...(notes.length > 0 ? { note: notes.join("；") } : {}),
     },
-    targets: [],
-    preSkipped: [],
-    piAuthLabels: authIds.map((id) => builtinLabel(id)),
-    piCustomLabels: customIds,
-  };
-}
-
-async function runPi(
-  ctx: Ctx,
-  d: Detection,
-): Promise<{ imported: string[]; skipped: string[] }> {
-  const res = importCredentials(path.join(ctx.homeDir, ".pi", "agent"), {
-    files: ["auth.json", "models.json", "models-store.json"],
-  });
-  const imported: string[] = [];
-  const skipped: string[] = [];
-  const collect = (labels: string[], file: string) => {
-    if (labels.length === 0) return;
-    if (res.imported.includes(file)) imported.push(...labels);
-    else skipped.push(...labels.map((l) => `${l}（已存在）`));
-  };
-  collect(d.piAuthLabels ?? [], "auth.json");
-  collect(d.piCustomLabels ?? [], "models.json");
-  const importedSet = new Set(imported);
-  return {
-    imported: [...importedSet],
-    skipped: skipped.filter((s) => !importedSet.has(s.replace(/（已存在）$/, ""))),
+    targets,
+    preSkipped,
   };
 }
 
@@ -718,8 +797,9 @@ function detectZCode(ctx: Ctx): Detection | undefined {
   const skipped: string[] = [];
   const usedLabels = new Set<string>();
 
-  type Group = { baseUrl: string; apiKey: string; api: CustomApi; modelIds: string[]; name: string };
+  type Group = { baseUrl: string; apiKey: string; api: CustomApi; modelIds: string[] };
   const groups = new Map<string, Group>();
+  let oauthRules = 0;
 
   if (v2Read.kind === "ok" && isRecord(v2Read.value)) {
     const root = v2Read.value;
@@ -735,7 +815,11 @@ function detectZCode(ctx: Ctx): Detection | undefined {
       if (!isRecord(rule)) continue;
       const cfg = isRecord(rule["config"]) ? rule["config"] : rule;
       const access = isRecord(cfg["access"]) ? cfg["access"] : undefined;
-      if (!access || access["type"] !== "api-key") continue; // 只导 API key，不碰登录凭据
+      if (!access) continue;
+      if (access["type"] !== "api-key") {
+        oauthRules += 1; // 只导 API key；OAuth 规则记下数量，在列表里说明
+        continue;
+      }
       const apiKey = nonEmpty(access["apiKey"]);
       const api = isRecord(cfg["api"]) ? cfg["api"] : {};
       const rawBase = nonEmpty(api["baseUrl"]) ?? nonEmpty(cfg["baseUrl"]);
@@ -749,13 +833,12 @@ function detectZCode(ctx: Ctx): Detection | undefined {
           : rawBase.replace(/\/+$/, "");
       const modelIds = extractModelIds(cfg, api);
       const host = urlHost(baseUrl);
-      const customName = nonEmpty(cfg["name"]) ?? nonEmpty(rule["name"]) ?? nonEmpty(rule["id"]);
       if (modelIds.length === 0) {
         skipped.push(`${host}（未配置模型）`);
         continue;
       }
       const gk = `${baseUrl}\n${apiType}\n${apiKey}`;
-      const g = groups.get(gk) ?? { baseUrl, apiKey, api: apiType, modelIds: [], name: customName ?? host };
+      const g = groups.get(gk) ?? { baseUrl, apiKey, api: apiType, modelIds: [] };
       for (const id of modelIds) {
         if (!g.modelIds.includes(id) && g.modelIds.length < MAX_CUSTOM_MODELS) g.modelIds.push(id);
       }
@@ -777,7 +860,7 @@ function detectZCode(ctx: Ctx): Detection | undefined {
       if (nonEmpty(lr["apiKey"]) && (nonEmpty(lr["baseUrl"]) || nonEmpty(lr["baseURL"]))) {
         candidates.push(["zcode", lr]);
       }
-      for (const [name, p] of candidates) {
+      for (const [, p] of candidates) {
         const apiKey = nonEmpty(p["apiKey"]);
         const rawBase = nonEmpty(p["baseUrl"]) ?? nonEmpty(p["baseURL"]);
         if (!apiKey || !rawBase || !isHttpUrl(rawBase)) continue;
@@ -789,20 +872,22 @@ function detectZCode(ctx: Ctx): Detection | undefined {
           apiKey,
           api: "openai-completions",
           modelIds: ids,
-          name,
         });
       }
     }
   }
 
   for (const g of groups.values()) {
-    let label = g.name;
-    if (usedLabels.has(label)) label = `${g.name}（${urlHost(g.baseUrl)}）`;
+    const host = urlHost(g.baseUrl);
+    let label = host;
+    if (usedLabels.has(label)) {
+      label = `${host}（${g.api === "anthropic-messages" ? "Anthropic" : "[OI]"}）`;
+    }
     usedLabels.add(label);
     targets.push({
       kind: "custom",
       id: endpointIdFromBaseUrl(g.baseUrl),
-      name: g.name,
+      name: host,
       baseUrl: g.baseUrl,
       api: g.api,
       apiKey: g.apiKey,
@@ -812,8 +897,15 @@ function detectZCode(ctx: Ctx): Detection | undefined {
   }
 
   const mainFile = v2Read.kind === "ok" ? v2File : legacyFile;
+  const oauthNote = oauthRules > 0 ? `${oauthRules} 条 OAuth 规则未导入（仅支持 API key）` : "";
   if (targets.length === 0) {
-    if (skipped.length > 0) {
+    const reason = [
+      skipped.length > 0 ? `可导入的规则中没有可用模型：${skipped.join("；")}` : "",
+      oauthNote,
+    ]
+      .filter(Boolean)
+      .join("；");
+    if (reason) {
       return {
         source: {
           id: "zcode",
@@ -821,7 +913,7 @@ function detectZCode(ctx: Ctx): Detection | undefined {
           path: ctx.homeShort(mainFile),
           importable: false,
           items: [],
-          note: `可导入的 providerRules 中没有可用模型：${skipped.join("；")}`,
+          note: reason,
         },
         targets: [],
         preSkipped: [],
@@ -830,6 +922,10 @@ function detectZCode(ctx: Ctx): Detection | undefined {
     return undefined;
   }
 
+  const notes = [
+    ...(skipped.length > 0 ? [`部分规则跳过：${skipped.join("；")}`] : []),
+    ...(oauthNote ? [oauthNote] : []),
+  ];
   return {
     source: {
       id: "zcode",
@@ -840,7 +936,7 @@ function detectZCode(ctx: Ctx): Detection | undefined {
         label: t.label,
         detail: `${t.kind === "custom" && t.api === "anthropic-messages" ? "Anthropic" : "OpenAI"} 兼容 · ${t.kind === "custom" ? t.modelIds.length : 0} 个模型`,
       })),
-      ...(skipped.length > 0 ? { note: `部分规则跳过：${skipped.join("；")}` } : {}),
+      ...(notes.length > 0 ? { note: notes.join("；") } : {}),
     },
     targets,
     preSkipped: skipped,
@@ -853,11 +949,10 @@ type Detector = {
   id: string;
   name: string;
   detect: (ctx: Ctx) => Detection | undefined | Promise<Detection | undefined>;
-  pi?: boolean;
 };
 
 const DETECTORS: Detector[] = [
-  { id: "pi", name: "pi", detect: detectPi, pi: true },
+  { id: "pi", name: "pi", detect: detectPi },
   { id: "claude-code", name: "[CC]", detect: detectClaudeCode },
   { id: "codex", name: "Codex CLI", detect: detectCodex },
   { id: "codebuddy", name: "CodeBuddy CLI", detect: detectCodeBuddy },
@@ -970,16 +1065,6 @@ export async function applyLocalSources(input: {
     const imported: string[] = [];
     const skipped: string[] = [];
 
-    if (d.pi) {
-      try {
-        const r = await runPi(ctx, det);
-        imported.push(...r.imported);
-        skipped.push(...r.skipped);
-      } catch (err) {
-        skipped.push(err instanceof Error ? err.message : String(err));
-      }
-    }
-
     for (const t of det.targets) {
       if (t.kind === "builtin") {
         if (usedBuiltin.has(t.providerId)) {
@@ -1000,10 +1085,6 @@ export async function applyLocalSources(input: {
         continue;
       }
 
-      // 每次现读一次 models.json：pi 来源走整文件复制，可能刚写入了新端点。
-      const fresh = existingCustomEntries();
-      for (const id of fresh.ids) usedIds.add(id);
-      for (const u of fresh.baseUrls) usedBaseUrls.add(u);
       const baseKey = t.baseUrl.replace(/\/+$/, "").toLowerCase();
       if (usedIds.has(t.id) || usedBaseUrls.has(baseKey)) {
         skipped.push(`${t.label}（已存在）`);

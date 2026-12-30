@@ -328,6 +328,11 @@
 }
 
 /* ── 首次安装：检测到本机已有模型配置 ─────────────────── */
+.importCardBox {
+  background: var(--warn-soft);
+  border-color: var(--warn-line);
+}
+
 .importCard {
   padding: 14px 18px 14px;
 }
@@ -348,7 +353,7 @@
 
 .importList {
   margin-top: 10px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--warn-line);
 }
 
 .importRow {
@@ -356,7 +361,7 @@
   align-items: flex-start;
   gap: 10px;
   padding: 9px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--warn-line);
   cursor: pointer;
 }
 

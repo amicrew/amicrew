@@ -333,21 +333,35 @@ test("ZCode：只导 access.type === 'api-key'，区分两种协议", async () =
   });
 });
 
-test("pi：复用 importCredentials 只带模型文件，不把 pi 的 settings.json（packages/theme）带进 AmiCrew", async () => {
+test("pi：按 provider 合并写入，key 只进 auth.json，不带 pi 的 settings.json（packages/theme）", async () => {
   await withImportHome(async ({ home, srcHome }) => {
     writeJson(path.join(home, "settings.json"), { defaultThinkingLevel: "medium" });
-    writeJson(path.join(home, "auth.json"), {}); // 空壳，应被覆盖
-    writeJson(path.join(home, "models.json"), { providers: {} }); // 空壳
 
     writeJson(path.join(srcHome, ".pi", "agent", "auth.json"), {
       deepseek: { type: "api_key", key: "sk-pi-deepseek" },
+      myendpoint: { type: "api_key", key: "sk-pi-ep1" },
     });
     writeJson(path.join(srcHome, ".pi", "agent", "models.json"), {
       providers: {
         myendpoint: {
           baseUrl: "https://pi-ep.example.com/v1",
+          models: [
+            { id: "", name: "空占位模型", api: "anthropic-messages" },
+            {
+              id: "m-1",
+              name: "m-1",
+              api: "anthropic-messages",
+              contextWindow: 64000,
+              maxTokens: 8192,
+              input: ["text", "image"],
+            },
+          ],
+        },
+        ep2: {
+          baseUrl: "https://pi-ep2.example.com/v1/",
           api: "openai-completions",
-          models: [{ id: "m-1", name: "m-1", contextWindow: 64000, maxTokens: 8192 }],
+          apiKey: "sk-pi-ep2",
+          models: [{ id: "m-2" }],
         },
       },
     });
@@ -362,6 +376,7 @@ test("pi：复用 importCredentials 只带模型文件，不把 pi 的 settings.
     const r = results[0]!;
     assert.ok(r.imported.includes("DeepSeek"));
     assert.ok(r.imported.includes("myendpoint"));
+    assert.ok(r.imported.includes("ep2"));
 
     const settings = readJson(path.join(home, "settings.json"));
     assert.equal(settings["packages"], undefined, "pi 的 packages 绝不能混进 AmiCrew");
@@ -369,9 +384,163 @@ test("pi：复用 importCredentials 只带模型文件，不把 pi 的 settings.
     assert.equal(settings["defaultThinkingLevel"], "medium");
     assert.ok(readDefaultModel(), "导入后应自动选定默认模型");
 
-    const auth = readJson(path.join(home, "auth.json"));
-    assert.ok(auth["deepseek"]);
-    assert.ok(customProviders(home)["myendpoint"]);
+    const auth = readJson(path.join(home, "auth.json")) as Record<string, { key?: string }>;
+    assert.equal(auth["deepseek"]?.key, "sk-pi-deepseek");
+    assert.equal(auth["pi-ep.example.com"]?.key, "sk-pi-ep1");
+    assert.equal(auth["pi-ep2.example.com"]?.key, "sk-pi-ep2", "models.json 里的 apiKey 也应转存进 auth.json");
+
+    const provs = customProviders(home);
+    const ep1 = provs["pi-ep.example.com"];
+    assert.ok(ep1);
+    assert.equal(ep1["api"], "anthropic-messages", "provider 级无 api 时取模型级 api");
+    const epModels = ep1["models"] as Array<Record<string, unknown>>;
+    assert.equal(epModels.length, 1, "id 为空的占位模型应被过滤");
+    assert.equal(epModels[0]!["id"], "m-1");
+    assert.equal(epModels[0]!["contextWindow"], 64000);
+    assert.equal(epModels[0]!["maxTokens"], 8192);
+    assert.deepEqual(epModels[0]!["input"], ["text", "image"]);
+
+    const modelsText = fs.readFileSync(path.join(home, "models.json"), "utf8");
+    assert.ok(!modelsText.includes("sk-"), "models.json 里绝不能出现 key");
+  });
+});
+
+test("pi：OAuth 凭据一律不导入（混合时 note 提示；仅 OAuth 时 pi 行不可导入但出现在列表）", async () => {
+  await withImportHome(async ({ home, srcHome }) => {
+    writeJson(path.join(srcHome, ".pi", "agent", "auth.json"), {
+      anthropic: {
+        type: "oauth",
+        access: "pi-anth-access",
+        refresh: "pi-anth-refresh",
+        expires: 1900000000000,
+      },
+      deepseek: { type: "api_key", key: "sk-pi-ds" },
+    });
+
+    const sources = await scanLocalSources({ homeDir: srcHome, env: {} });
+    const pi = sources.find((s) => s.id === "pi")!;
+    assert.equal(pi.importable, true);
+    assert.ok(!pi.items.some((i) => i.label === "Anthropic"), "OAuth 提供商不应显示为可导入的内置项");
+    assert.ok(pi.items.some((i) => i.label === "DeepSeek"));
+    assert.ok(pi.note?.includes("Anthropic") && pi.note?.includes("OAuth"));
+
+    await applyLocalSources({ sourceIds: ["pi"], homeDir: srcHome, env: {} });
+    const authText = fs.readFileSync(path.join(home, "auth.json"), "utf8");
+    assert.ok(authText.includes("sk-pi-ds"));
+    assert.ok(!authText.includes("pi-anth-access") && !authText.includes("pi-anth-refresh"));
+    assert.equal(readJson(path.join(home, "auth.json"))["anthropic"], undefined);
+  });
+
+  await withImportHome(async ({ home, srcHome }) => {
+    writeJson(path.join(srcHome, ".pi", "agent", "auth.json"), {
+      anthropic: { type: "oauth", access: "a", refresh: "r", expires: 1900000000000 },
+    });
+    const sources = await scanLocalSources({ homeDir: srcHome, env: {} });
+    const pi = sources.find((s) => s.id === "pi")!;
+    assert.ok(pi, "只有 OAuth 的 pi 也要作为已检测到的 agent 出现在列表里");
+    assert.equal(pi.importable, false);
+    assert.ok(pi.note?.includes("OAuth"));
+  });
+});
+
+test("pi 与 Codex 提供同一内置提供商时后者记已存在，不覆盖前者的 key", async () => {
+  await withImportHome(async ({ home, srcHome }) => {
+    writeJson(path.join(srcHome, ".pi", "agent", "auth.json"), {
+      openai: { type: "api_key", key: "sk-from-pi-openai" },
+      deepseek: { type: "api_key", key: "sk-from-pi-ds" },
+    });
+    writeJson(path.join(srcHome, ".codex", "auth.json"), {
+      OPENAI_API_KEY: "sk-from-codex",
+    });
+
+    const { results } = await applyLocalSources({
+      sourceIds: ["pi", "codex"],
+      homeDir: srcHome,
+      env: {},
+    });
+    const pi = results.find((r) => r.id === "pi")!;
+    const codex = results.find((r) => r.id === "codex")!;
+    assert.ok(pi.imported.includes("\u004fpenAI"), JSON.stringify(pi));
+    assert.deepEqual(codex.imported, [], JSON.stringify(codex));
+    assert.ok(codex.skipped.some((s) => s.includes("已存在")));
+
+    const auth = readJson(path.join(home, "auth.json")) as Record<string, { key?: string }>;
+    assert.equal(auth["openai"]?.key, "sk-from-pi-openai", "pi 的 openai key 不应被 codex 覆盖");
+  });
+});
+
+
+test("部分内置 provider 已存在时只跳过已存在的，其余新 provider 照常导入", async () => {
+  await withImportHome(async ({ home, srcHome }) => {
+    // 先初始化一次运行时，让已存在的 deepseek 凭证进入运行时存储快照。
+    const { loginWithApiKey } = await import("../server/models/providers.ts");
+    await loginWithApiKey("deepseek", ["sk-existing-ds"]);
+
+    writeJson(path.join(srcHome, ".pi", "agent", "auth.json"), {
+      deepseek: { type: "api_key", key: "sk-pi-new-ds" },
+      openai: { type: "api_key", key: "sk-pi-new-openai" },
+      anthropic: { type: "api_key", key: "sk-pi-new-anth" },
+    });
+
+    const { results } = await applyLocalSources({ sourceIds: ["pi"], homeDir: srcHome, env: {} });
+    const r = results[0]!;
+    assert.ok(r.imported.includes("\u004fpenAI"), JSON.stringify(r));
+    assert.ok(r.imported.includes("Anthropic"), JSON.stringify(r));
+    assert.ok(!r.imported.includes("DeepSeek"));
+    assert.ok(r.skipped.some((s) => s === "DeepSeek（已存在）"));
+    assert.ok(!r.skipped.some((s) => s.startsWith("\u004fpenAI") || s.startsWith("Anthropic")));
+
+    const auth = readJson(path.join(home, "auth.json")) as Record<string, { key?: string }>;
+    assert.equal(auth["deepseek"]?.key, "sk-existing-ds", "已存在的 key 不能被覆盖");
+    assert.equal(auth["openai"]?.key, "sk-pi-new-openai", "未存在的 key 必须照常写入");
+    assert.equal(auth["anthropic"]?.key, "sk-pi-new-anth", "未存在的 key 必须照常写入");
+  });
+});
+
+test("ZCode：仅 OAuth 规则时也作为已检测 agent 出现在 scan 结果中；端点 name 与 host 一致", async () => {
+  await withImportHome(async ({ srcHome }) => {
+    writeJson(path.join(srcHome, ".zcode", "v2", "provider_config.json"), {
+      config: {
+        providerConfigRules: {
+          providerRules: [
+            {
+              id: "zcode-anthropic",
+              config: {
+                access: { type: "oauth", token: "z-oauth-token" },
+                api: { baseUrl: "https://z-oauth.example.com/v1" },
+                personalModelIds: ["zm"],
+              },
+            },
+          ],
+        },
+      },
+    });
+    const sources = await scanLocalSources({ homeDir: srcHome, env: {} });
+    const z = sources.find((s) => s.id === "zcode")!;
+    assert.ok(z, "只有 OAuth 规则的 ZCode 也要出现在列表中");
+    assert.equal(z.importable, false);
+    assert.ok(z.note?.includes("OAuth"));
+  });
+
+  await withImportHome(async ({ home, srcHome }) => {
+    writeJson(path.join(srcHome, ".zcode", "v2", "provider_config.json"), {
+      config: {
+        providerConfigRules: {
+          providerRules: [
+            {
+              id: "zcode-openai",
+              config: {
+                access: { type: "api-key", apiKey: "sk-z" },
+                api: { baseUrl: "https://z-named.example.com/v1", type: "openai-chat-completions" },
+                personalModelIds: ["zm1"],
+              },
+            },
+          ],
+        },
+      },
+    });
+    await applyLocalSources({ sourceIds: ["zcode"], homeDir: srcHome, env: {} });
+    assert.equal(customProviders(home)["z-named.example.com"]?.["name"], "z-named.example.com");
   });
 });
 

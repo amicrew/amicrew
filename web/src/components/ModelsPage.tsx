@@ -513,11 +513,14 @@ export function ModelsPage() {
     };
   }, [loading, importDismissed, configured.length]);
 
+  // 检测到哪个 agent 就在列表里出现哪个 agent：即便全是订阅 OAuth（不可导入），
+  // 也把引导行显示出来，只有干净机器（一个来源都没检测到）才不显示卡片。
+  const hasImportableSource = (importSources ?? []).some((s) => s.importable);
   const showImportCard =
     !loading &&
     !importDismissed &&
     configured.length === 0 &&
-    (importSources?.some((s) => s.importable) ?? false);
+    (importSources?.length ?? 0) > 0;
 
   const importCheckedCount = useMemo(
     () => (importSources ?? []).filter((s) => s.importable && importChecked[s.id]).length,
@@ -531,28 +534,33 @@ export function ModelsPage() {
     setImporting(true);
     try {
       const { results } = await rpc.modelImportApply(sourceIds);
-      const importedSources = results.filter((r) => r.imported.length > 0);
-      const importedLabels = results.flatMap((r) => r.imported);
+      const importedLabels = [...new Set(results.flatMap((r) => r.imported))];
+      const importedFrom = results.filter((r) => r.imported.length > 0).map((r) => r.name);
       const skipped = results.flatMap((r) => r.skipped);
+      const existCount = skipped.filter((x) => x.endsWith("（已存在）")).length;
       const skippedOther = skipped.filter((x) => !x.endsWith("（已存在）"));
 
+      // 口径统一：「N 项」数导入项，括号里列出导入来源；已存在与其它跳过原因分开说清。
       const parts: string[] = [];
-      if (importedSources.length > 0) {
+      if (importedLabels.length > 0) {
         const names =
-          importedLabels.slice(0, 5).join("、") +
-          (importedLabels.length > 5 ? ` 等 ${importedLabels.length} 项` : "");
-        parts.push(`已导入 ${importedSources.length} 个来源：${names || importedSources.map((r) => r.name).join("、")}`);
+          importedLabels.slice(0, 5).join("、") + (importedLabels.length > 5 ? " 等" : "");
+        parts.push(`已导入 ${importedLabels.length} 项（${importedFrom.join("、")}）：${names}`);
       } else {
-        parts.push("未导入新的模型凭证");
+        parts.push("没有导入新的模型凭证");
       }
-      if (skipped.length > 0) {
-        const reason = skippedOther.length > 0 ? skippedOther[0]! : "";
-        parts.push(`跳过 ${skipped.length} 项${reason ? `（${reason.slice(0, 40)}）` : "（已存在）"}`);
+      if (existCount > 0) parts.push(`跳过 ${existCount} 项（已存在）`);
+      if (skippedOther.length > 0) {
+        const detail = skippedOther
+          .slice(0, 2)
+          .map((x) => x.slice(0, 50))
+          .join("；");
+        parts.push(`未导入 ${skippedOther.length} 项（${detail}${skippedOther.length > 2 ? " 等" : ""}）`);
       }
 
       await reload();
       setImportDismissed(true);
-      toast(parts.join("；"), importedSources.length === 0 && skipped.length > 0 ? "error" : "info");
+      toast(parts.join("；"), importedLabels.length === 0 && skipped.length > 0 ? "error" : "info");
     } catch (err) {
       toast(`导入失败：${err instanceof Error ? err.message : String(err)}`, "error");
     } finally {
@@ -965,7 +973,7 @@ export function ModelsPage() {
       {/* ── 检测到本机已有模型配置（首次安装引导）───────────────── */}
       {showImportCard && importSources ? (
         <section className={s.block}>
-          <div className={s.card} style={{ borderColor: "var(--accent-line)" }}>
+          <div className={`${s.card} ${s.importCardBox}`}>
             <div className={s.importCard}>
               <div className={s.importTitle}>检测到本机已有模型配置</div>
               <div className={s.importSub}>
@@ -1080,7 +1088,9 @@ export function ModelsPage() {
               <span className={s.defaultLabel} style={{ marginRight: 12 }}>
                 默认模型
               </span>
-              尚未接入，导入后自动选定
+              {hasImportableSource
+                ? "尚未接入，导入后自动选定"
+                : "尚未接入模型。请按上方提示手动订阅登录，或在下方填写 API key。"}
             </div>
           ) : (
             <div className={s.defaultEmpty}>
