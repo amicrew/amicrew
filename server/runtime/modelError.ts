@@ -36,6 +36,15 @@ export type ModelErrorKind =
   /** 其它错误。 */
   | "other";
 
+/**
+ * provider 原文的保留上限（分类用 + 展示用同一个口径）。
+ *
+ * 别调小：参数超限这类错误，提供商的真实上限（如 `max_tokens 上限为 8192`）
+ * 往往写在原始文本的中后段，`400 {...}` 这类前缀已经占掉一大截，
+ * 截到 200 字会把关键数字切掉，用户就不知道该改多少。
+ */
+const RAW_LIMIT = 500;
+
 export type ModelErrorInfo = {
   kind: ModelErrorKind;
   /** provider HTTP 状态码（能解析出来时）。 */
@@ -153,7 +162,7 @@ export function classifyModelError(message: unknown): ModelErrorInfo | undefined
     typeof (message as { errorMessage?: unknown }).errorMessage === "string"
       ? ((message as { errorMessage: string }).errorMessage)
       : "",
-    500,
+    RAW_LIMIT,
   );
   const status = parseProviderStatus(raw);
   const kind = detectKind(raw, status, message as AssistantMessage);
@@ -187,7 +196,7 @@ export function modelErrorCode(info: ModelErrorInfo): ErrorCode {
 export function formatModelErrorMessage(info: ModelErrorInfo): string {
   const raw = info.raw.trim();
   if (!raw) return info.summary;
-  return `${info.summary}：${truncate(raw, 200)}`;
+  return `${info.summary}：${truncate(raw, RAW_LIMIT)}`;
 }
 
 /**

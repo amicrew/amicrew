@@ -98,6 +98,26 @@ test("分类：中文瞬时限流不算配额耗尽", () => {
   assert.equal(info?.retryable, true);
 });
 
+test("展示文案保留到 500 字：参数超限的真实上限不被切掉", () => {
+  // 真实形态：`400 {...}` 前缀占掉一大截，上限数字藏在 JSON 中后段。
+  const body = JSON.stringify({
+    error: {
+      message: "Invalid request: max_tokens is too large",
+      type: "invalid_request_error",
+      param: "max_tokens",
+      note: "x".repeat(120),
+      limit: "max_tokens 上限为 8192，请调小后重试",
+    },
+  });
+  const info = classifyModelError({ role: "assistant", stopReason: "error", errorMessage: `400 ${body}` });
+  assert.ok(info);
+  const shown = formatModelErrorMessage(info);
+  assert.ok(body.length > 200, "样本本身要超过旧的 200 字上限才有意义");
+  assert.match(shown, /上限为 8192/);
+  // 仍受 500 字上限约束（summary + 冒号 + 原文）
+  assert.ok(shown.length <= 500 + 20);
+});
+
 test("非错误消息不算模型错误", () => {
   assert.equal(classifyModelError({ role: "assistant", stopReason: "stop" }), undefined);
   assert.equal(classifyModelError({ role: "assistant", stopReason: "aborted" }), undefined);
