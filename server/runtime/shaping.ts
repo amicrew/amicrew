@@ -77,7 +77,7 @@ export const DEFAULT_SUMMARY_PROMPT = [
 ].join("\n");
 
 /** 摘要正文前面的固定提示行（代码固定，不进配置）。 */
-export const SUMMARY_GUIDE = "（以下是已压缩的历史对话：原始消息已移除，只保留要点。）";
+export const SUMMARY_GUIDE = "（以下是今日已压缩的历史对话：原始消息已移除，只保留要点。）";
 
 export const DEFAULT_CONFIG: ShapingConfig = {
   enabled: true,
