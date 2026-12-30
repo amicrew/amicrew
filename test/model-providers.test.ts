@@ -19,7 +19,7 @@ import { BotRegistry } from "../server/bots/registry.ts";
 import { EventBus } from "../server/events/bus.ts";
 import { SessionIndex } from "../server/storage/index.ts";
 import { getModelRuntime, resetModelRuntime } from "../server/runtime/modelRuntime.ts";
-import type { ProviderInfo } from "../server/models/providers.ts";
+import { setEnabledModels, type ProviderInfo } from "../server/models/providers.ts";
 
 type Registry = ReturnType<typeof createRegistry>;
 
@@ -519,12 +519,15 @@ test("model.enable.set：内置提供商允许手动添加目录外的模型 id�
 
     // models.json 只写目录外的手动条目，目录内模型不重复写进去；key 不在 models.json
     const catalogJson = readJson(path.join(home, "models.json")) as {
-      providers: Record<string, { models?: { id: string }[] }>;
+      providers: Record<string, { models?: { id: string; api?: string; baseUrl?: string }[] }>;
     };
     assert.deepEqual(
       catalogJson.providers["anthropic"]?.models?.map((m) => m.id),
       ["claude-next-unreleased"],
     );
+    // 手动条目显式带上 api 与 baseUrl（按 pi 继承规则写入，条目本身自包含）
+    assert.equal(catalogJson.providers["anthropic"]?.models?.[0]?.api, "anthropic-messages");
+    assert.equal(catalogJson.providers["anthropic"]?.models?.[0]?.baseUrl, "https://api.anthropic.com");
     assert.ok(!fs.readFileSync(path.join(home, "models.json"), "utf8").includes('"k"'));
 
     // pi 运行时能继承该提供商的 api 与 baseUrl（真能调通，不是纸面条目）
@@ -575,6 +578,63 @@ test("model.enable.set：内置提供商允许手动添加目录外的模型 id�
       models: { id: string; provider: string }[];
     };
     assert.ok(allAfter.models.some((m) => m.id === "claude-next-unreleased"));
+  });
+});
+
+test("非对话提供商（typesafe）不进目录、不能接入，手动加模型报错且零落盘", async () => {
+  await withProviderHome(async (home, registry) => {
+    const { providers } = (await registry.call("model.providers", {}, ctx())) as {
+      providers: ProviderInfo[];
+    };
+    assert.ok(!providers.some((p) => p.id === "typesafe"), "纯分类器提供商 typesafe 不应出现在模型页列表");
+    assert.ok(
+      providers.filter((p) => p.builtin).every((p) => p.modelCount > 0),
+      "列出的内置提供商都应至少有 1 个对话模型",
+    );
+
+    // 直接调登录也拒绝、不写 auth.json
+    await assert.rejects(
+      registry.call("auth.login", { provider: "typesafe", answers: ["sk-fake"] }, ctx()),
+      /非对话模型/,
+    );
+
+    // 直接调 setEnabledModels 手动加 id：写盘前报错，models.json / settings.json 不留残骸
+    await assert.rejects(setEnabledModels("typesafe", ["ts-manual-1"]), /没有可继承的接口协议或地址/);
+    const modelsJson = readJson(path.join(home, "models.json")) as
+      | { providers?: Record<string, unknown> }
+      | undefined;
+    assert.equal(modelsJson?.providers?.["typesafe"], undefined, "失败时不应在 models.json 写入 typesafe 条目");
+    const settingsJson = readJson(path.join(home, "settings.json")) as
+      | { modelEnabled?: Record<string, string[]> }
+      | undefined;
+    assert.equal(settingsJson?.modelEnabled?.["typesafe"], undefined, "失败时不应写 modelEnabled");
+    const authJson = readJson(path.join(home, "auth.json")) as Record<string, unknown> | undefined;
+    assert.equal(authJson?.["typesafe"], undefined, "不应写入 typesafe 凭证");
+  });
+});
+
+test("model.enable.set：多协议内置提供商的手动模型继承规则与 pi 一致（优先 openai-completions）", async () => {
+  await withProviderHome(async (home, registry) => {
+    await registry.call("auth.login", { provider: "openrouter", answers: ["k"] }, ctx());
+    await setEnabledModels("openrouter", ["vendor/unreleased-custom"]);
+    const catalogJson = readJson(path.join(home, "models.json")) as {
+      providers: Record<string, { models?: { id: string; api?: string; baseUrl?: string }[] }>;
+    };
+    const entry = catalogJson.providers["openrouter"]?.models?.find(
+      (m) => m.id === "vendor/unreleased-custom",
+    );
+    assert.ok(entry, "手动模型写入 models.json");
+    assert.equal(
+      entry.api,
+      "openai-completions",
+      "目录首个模型虽是 anthropic-messages，仍与 pi findModelDefaults 一致优先继承 openai-completions",
+    );
+    assert.ok(entry.baseUrl && entry.baseUrl.length > 0, "显式带 baseUrl");
+    const runtimeModel = (await getModelRuntime()).getProvider("openrouter")?.getModels()
+      .find((m) => m.id === "vendor/unreleased-custom");
+    assert.ok(runtimeModel, "运行时能正常加载手动模型");
+    assert.equal(runtimeModel.api, "openai-completions");
+    assert.equal(runtimeModel.baseUrl, entry.baseUrl);
   });
 });
 

@@ -1,7 +1,7 @@
 /**
  * 「添加提供商」合并变体 + 常用 / 更多两档（`web/src/lib/providerCards.ts` 纯逻辑）。
  *
- * 覆盖：44 个内置 id 合并成 33 张卡（常用 12 顺序、更多 21 字母序）、套餐切换项完整名称、
+ * 覆盖：43 个含对话模型的内置 id 合并成 32 张卡（常用 12 顺序、更多 20 字母序）、套餐切换项完整名称、
  * 面板内变体切换定位（含 Qwen 两维、小米按量 / Token Plan 条件区域组）、已配置成员禁用/隐藏、搜索命中。
  */
 import { test } from "node:test";
@@ -21,9 +21,10 @@ const ALL_BUILTIN_IDS = [
   "cerebras", "cloudflare-ai-gateway", "cloudflare-workers-ai", "fireworks", "github-copilot",
   "google-vertex", "huggingface", "kimi-coding", "meta", "minimax", "moonshotai", "nvidia",
   "openai-codex", "opencode", "opencode-go", "qwen-token-plan", "qwen-token-plan-individual",
-  "qwen-token-plan-individual-cn", "radius", "together", "typesafe", "vercel-ai-gateway", "xiaomi",
+  "qwen-token-plan-individual-cn", "radius", "together", "vercel-ai-gateway", "xiaomi",
   "xiaomi-token-plan-ams", "xiaomi-token-plan-cn", "xiaomi-token-plan-sgp", "zai-coding-cn",
   "google-ai-ultra",
+  // 注：typesafe 是纯分类器提供商（0 个对话模型），后端 listProviders 不下发，不在卡片输入里。
 ];
 
 const NAMES: Record<string, string> = {
@@ -45,12 +46,12 @@ function fakeProviders(configuredIds: string[] = []): CardProvider[] {
   }));
 }
 
-test("44 个内置提供商合并成 33 张卡：常用 12 顺序正确、更多 21 按字母序", () => {
+test("43 个含对话模型的内置提供商合并成 32 张卡：常用 12 顺序正确、更多 20 按字母序", () => {
   const cards = buildProviderCards(fakeProviders());
   const { common, more, total } = selectProviderCards(cards, "");
-  assert.equal(total, 33);
+  assert.equal(total, 32);
   assert.equal(common.length, 12);
-  assert.equal(more.length, 21);
+  assert.equal(more.length, 20);
   assert.deepEqual(
     common.map((c) => c.key),
     ["deepseek", "kimi", "glm", "minimax", "qwen-plan", "xiaomi", "anthropic", "openai", "google", "openrouter", "xai", "opencode"],
@@ -71,6 +72,12 @@ test("44 个内置提供商合并成 33 张卡：常用 12 顺序正确、更多
 
   const glm = common.find((c) => c.key === "glm")!;
   assert.equal(glm.subtitle, "按量 / Coding 套餐");
+
+  // OpenCode 卡片副标题与面板单选项都带 Zen 说明
+  const opencode = common.find((c) => c.key === "opencode")!;
+  assert.equal(opencode.subtitle, "标准（Zen） / Go");
+  assert.ok(opencode.groups[0]?.options.some((o) => o.label === "标准（Zen）"));
+  assert.equal(opencode.groups[0]?.options.some((o) => o.label === "标准"), false);
 });
 
 test("套餐切换项显示完整名称", () => {
@@ -124,7 +131,7 @@ test("已配置成员不再作为默认可选变体；全部变体已配置时�
     buildProviderCards(fakeProviders(["moonshotai-cn", "moonshotai", "kimi-coding"])),
     "",
   );
-  assert.equal(fullSel.total, 32);
+  assert.equal(fullSel.total, 31);
   assert.ok(!fullSel.common.some((c) => c.key === "kimi"));
   assert.equal(fullSel.common.length, 11);
 });

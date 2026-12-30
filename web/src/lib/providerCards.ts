@@ -197,13 +197,13 @@ const MERGED_SPECS: MergedSpec[] = [
   {
     key: "opencode",
     title: "OpenCode",
-    subtitle: "标准 / Go",
+    subtitle: "标准（Zen） / Go",
     groups: [
       {
         key: "v",
         label: "版本",
         options: [
-          { value: "opencode", label: "标准" },
+          { value: "opencode", label: "标准（Zen）" },
           { value: "opencode-go", label: "Go" },
         ],
       },

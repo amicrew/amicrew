@@ -89,6 +89,24 @@ function builtinIdSet(): Set<string> {
   return builtinIds;
 }
 
+/** 静态目录里至少有一个对话模型的内置提供商（排除 typesafe 这类纯分类器提供商）。 */
+let chatBuiltinIds: Set<string> | undefined;
+function chatBuiltinIdSet(): Set<string> {
+  if (!chatBuiltinIds) {
+    chatBuiltinIds = new Set(
+      getBuiltinProviders().filter((id) => {
+        try {
+          const list = getAllBuiltinModels(id as Parameters<typeof getAllBuiltinModels>[0]) as unknown[];
+          return list.some((m) => asRecord(m)?.["type"] === "chat");
+        } catch {
+          return true; // 静态目录取不到时先保留，不因单个提供商异常误藏入口
+        }
+      }),
+    );
+  }
+  return chatBuiltinIds;
+}
+
 /** `models.json` 里用户自己写的提供商 id。 */
 function customProviderIds(): Set<string> {
   const catalog = readModelsJson();
@@ -393,7 +411,11 @@ export async function listProviders(): Promise<{ providers: ProviderInfo[] }> {
 
   const providers: ProviderInfo[] = [];
   const enabledMap = readEnabledModels();
+  const customIds = customProviderIds();
+  const chatBuiltins = chatBuiltinIdSet();
   for (const id of sorted) {
+    // 纯分类器等非对话提供商（如 typesafe，0 个对话模型）不进对话模型页。
+    if (!customIds.has(id) && !chatBuiltins.has(id)) continue;
     const info = await describe(id, true, enabledMap);
     if (info) providers.push(info);
   }
@@ -427,6 +449,9 @@ export async function loginWithApiKey(
   const runtime = await getModelRuntime();
   const provider = runtime.getProvider(providerId);
   if (!provider) throw new Error(`未知提供商：${providerId}`);
+  if (!customProviderIds().has(providerId) && !chatBuiltinIdSet().has(providerId)) {
+    throw new Error(`${provider.name} 只提供非对话模型（如分类模型），不能作为对话模型接入`);
+  }
   if (!provider.auth.apiKey?.login) {
     throw new Error(
       provider.auth.oauth
@@ -672,7 +697,8 @@ export type BackfillResult = { changed: boolean; filled: string[] };
  *   - 内置提供商：勾选清单记到 `settings.json` 的 `modelEnabled`（全选时删掉这一项
  *     回到缺省）；另外允许手动添加 pi 目录里还没有的新模型 id —— 这些目录外的 id
  *     写进 `models.json` 的 `models` 数组（pi 会叠加到内置目录之后，api / baseUrl
- *     自动继承该提供商现有模型），取消勾选时从该数组移除。`modelOverrides` 保留不动。
+ *     按 pi 的继承规则显式写进条目，保证独立可加载；找不到可继承的 api 或 baseUrl 时
+ *     在写盘前报错、不落任何配置），取消勾选时从该数组移除。`modelOverrides` 保留不动。
  *   - 自定义端点：直接改写 `models.json` 的 `models` 数组（只保留选中的）。
  *     保留原有条目（含手写的 contextWindow / maxTokens / cost），新选的按目录回填。
  *     自定义端点允许选目录里没有的 id（中转站 `/models` 常常不全，弹窗也允许手动加）
@@ -723,11 +749,17 @@ export async function setEnabledModels(
   } else {
     // 内置提供商：区分静态目录内的模型与手动补充的模型。
     const staticCatalogIds = new Set<string>();
+    const staticChatModels: { id: string; api?: string; baseUrl?: string }[] = [];
     try {
       for (const m of getAllBuiltinModels(providerId as Parameters<typeof getAllBuiltinModels>[0])) {
         const rec = asRecord(m);
         if (rec && rec["type"] === "chat" && typeof rec["id"] === "string") {
           staticCatalogIds.add(rec["id"]);
+          staticChatModels.push({
+            id: rec["id"],
+            ...(typeof rec["api"] === "string" ? { api: rec["api"] } : {}),
+            ...(typeof rec["baseUrl"] === "string" ? { baseUrl: rec["baseUrl"] } : {}),
+          });
         }
       }
     } catch {
@@ -751,7 +783,40 @@ export async function setEnabledModels(
       staticCatalogIds.has(id) || (known.has(id) && !prevManualIds.has(id));
 
     const manualPicked = picked.filter((id) => !isCatalogModel(id));
-    const nextManual = manualPicked.map((id) => byId.get(id) ?? buildModelEntry(id));
+
+    // 与 pi 的 findModelDefaults 同一继承顺序：同 id → 同配置 api → openai-completions → 首个对话模型。
+    const providerCfgApi = typeof prevConfig["api"] === "string" ? prevConfig["api"] : undefined;
+    const providerCfgBaseUrl =
+      typeof prevConfig["baseUrl"] === "string" ? prevConfig["baseUrl"] : undefined;
+    const inheritPool: { id: string; api?: string; baseUrl?: string }[] =
+      all.length > 0
+        ? all.map((m) => ({ id: m.id, api: m.api, baseUrl: m.baseUrl }))
+        : staticChatModels;
+    const defaultsFor = (id: string) =>
+      inheritPool.find((m) => m.id === id) ??
+      (providerCfgApi ? inheritPool.find((m) => m.api === providerCfgApi) : undefined) ??
+      inheritPool.find((m) => m.api === "openai-completions") ??
+      inheritPool[0];
+
+    const invalidManual: string[] = [];
+    const nextManual = manualPicked.map((id) => {
+      const existing = byId.get(id);
+      if (existing) return existing;
+      const def = defaultsFor(id);
+      const api = def?.api ?? providerCfgApi;
+      const baseUrl = providerCfgBaseUrl ?? def?.baseUrl ?? provider.baseUrl;
+      if (!api || !baseUrl) {
+        invalidManual.push(id);
+        return { ...buildModelEntry(id), ...(api ? { api } : {}), ...(baseUrl ? { baseUrl } : {}) };
+      }
+      return { ...buildModelEntry(id), api, baseUrl };
+    });
+    if (invalidManual.length > 0) {
+      // 写盘前拦截：避免出现「提示保存成功但运行时加载失败、残留 modelEnabled」的脏配置。
+      throw new Error(
+        `无法为「${provider.name}」添加模型 ${invalidManual.join("、")}：该提供商没有可继承的接口协议或地址，请改用自定义端点并填写接口地址与协议。`,
+      );
+    }
     const config = { ...prevConfig };
     if (nextManual.length > 0) config["models"] = nextManual;
     else delete config["models"];
