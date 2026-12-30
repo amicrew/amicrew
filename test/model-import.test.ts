@@ -130,15 +130,13 @@ test("[CC]：BASE_URL + AUTH_TOKEN + model → Anthropic 自定义端点，key �
   });
 });
 
-test("[CC]：仅订阅登录（.credentials.json）不可勾选并给引导；仅有 ANTHROPIC_API_KEY 存内置 anthropic", async () => {
+test("[CC]：仅订阅登录（.credentials.json）不出现在导入来源；仅有 ANTHROPIC_API_KEY 存内置 anthropic", async () => {
   await withImportHome(async ({ home, srcHome }) => {
     writeJson(path.join(srcHome, ".claude", ".credentials.json"), {
       claudeAiOauth: { accessToken: "oauth-at", refreshToken: "oauth-rt" },
     });
     const onlyOauth = await scanLocalSources({ homeDir: srcHome, env: {} });
-    assert.equal(onlyOauth.length, 1);
-    assert.equal(onlyOauth[0]!.importable, false);
-    assert.ok(onlyOauth[0]!.note?.includes("订阅登录"));
+    assert.equal(onlyOauth.length, 0, "纯订阅登录不应出现在导入来源里");
 
     const r1 = await applyLocalSources({ sourceIds: ["claude-code"], homeDir: srcHome, env: {} });
     assert.equal(r1.results[0]!.imported.length, 0);
@@ -166,9 +164,7 @@ test("Codex CLI：OPENAI_API_KEY 可导入；ChatGPT tokens 订阅登录不可�
       tokens: { access_token: "at-secret", refresh_token: "rt-secret" },
     });
     const s1 = await scanLocalSources({ homeDir: srcHome, env: {} });
-    assert.equal(s1.length, 1);
-    assert.equal(s1[0]!.importable, false);
-    assert.ok(s1[0]!.note?.includes("订阅"));
+    assert.equal(s1.length, 0, "ChatGPT 订阅 tokens 不应出现在导入来源里");
 
     writeJson(path.join(srcHome, ".codex", "auth.json"), {
       OPENAI_API_KEY: "sk-codex-api-key",
@@ -405,7 +401,7 @@ test("pi：按 provider 合并写入，key 只进 auth.json，不带 pi 的 sett
   });
 });
 
-test("pi：OAuth 凭据一律不导入（混合时 note 提示；仅 OAuth 时 pi 行不可导入但出现在列表）", async () => {
+test("pi：OAuth 凭据一律不导入也不显示（混合时只列 API key；仅 OAuth 时不出现 pi 行）", async () => {
   await withImportHome(async ({ home, srcHome }) => {
     writeJson(path.join(srcHome, ".pi", "agent", "auth.json"), {
       anthropic: {
@@ -422,7 +418,7 @@ test("pi：OAuth 凭据一律不导入（混合时 note 提示；仅 OAuth 时 p
     assert.equal(pi.importable, true);
     assert.ok(!pi.items.some((i) => i.label === "Anthropic"), "OAuth 提供商不应显示为可导入的内置项");
     assert.ok(pi.items.some((i) => i.label === "DeepSeek"));
-    assert.ok(pi.note?.includes("Anthropic") && pi.note?.includes("OAuth"));
+    assert.ok(!pi.note?.includes("OAuth") && !pi.note?.includes("Anthropic"), "note 里也不显示订阅信息");
 
     await applyLocalSources({ sourceIds: ["pi"], homeDir: srcHome, env: {} });
     const authText = fs.readFileSync(path.join(home, "auth.json"), "utf8");
@@ -436,10 +432,7 @@ test("pi：OAuth 凭据一律不导入（混合时 note 提示；仅 OAuth 时 p
       anthropic: { type: "oauth", access: "a", refresh: "r", expires: 1900000000000 },
     });
     const sources = await scanLocalSources({ homeDir: srcHome, env: {} });
-    const pi = sources.find((s) => s.id === "pi")!;
-    assert.ok(pi, "只有 OAuth 的 pi 也要作为已检测到的 agent 出现在列表里");
-    assert.equal(pi.importable, false);
-    assert.ok(pi.note?.includes("OAuth"));
+    assert.equal(sources.find((s) => s.id === "pi"), undefined, "只有 OAuth 的 pi 不出现在导入框");
   });
 });
 
@@ -497,7 +490,7 @@ test("部分内置 provider 已存在时只跳过已存在的，其余新 provid
   });
 });
 
-test("ZCode：仅 OAuth 规则时也作为已检测 agent 出现在 scan 结果中；端点 name 与 host 一致", async () => {
+test("ZCode：仅 OAuth 规则不出现在 scan 结果中；端点 name 与 host 一致", async () => {
   await withImportHome(async ({ srcHome }) => {
     writeJson(path.join(srcHome, ".zcode", "v2", "provider_config.json"), {
       config: {
@@ -516,10 +509,7 @@ test("ZCode：仅 OAuth 规则时也作为已检测 agent 出现在 scan 结果�
       },
     });
     const sources = await scanLocalSources({ homeDir: srcHome, env: {} });
-    const z = sources.find((s) => s.id === "zcode")!;
-    assert.ok(z, "只有 OAuth 规则的 ZCode 也要出现在列表中");
-    assert.equal(z.importable, false);
-    assert.ok(z.note?.includes("OAuth"));
+    assert.equal(sources.find((s) => s.id === "zcode"), undefined, "只有 OAuth 规则的 ZCode 不出现在导入框");
   });
 
   await withImportHome(async ({ home, srcHome }) => {
@@ -570,7 +560,7 @@ test("跨来源去重与跳过：同一端点被 pi 和 CodeBuddy 同时提供�
     const cb = results.find((r) => r.id === "codebuddy")!;
     assert.equal(cb.imported.length, 0);
     assert.equal(cb.skipped.length, 1);
-    assert.ok(cb.skipped[0]!.includes("已存在"));
+    assert.ok(cb.skipped[0]!.includes("baseUrl"), "baseUrl 去重原因要写清楚，不只说「已存在」");
     assert.equal(Object.keys(customProviders(home)).length, 1, "同一端点只导入一次");
   });
 });
@@ -631,5 +621,55 @@ test("RPC model.import.apply 校验 sourceIds；重复导入记为已存在（�
     } finally {
       resetModelRuntime();
     }
+  });
+});
+
+test("Qwen：仅有 oauth_creds.json 订阅登录时不出现在 scan 结果中", async () => {
+  await withImportHome(async ({ srcHome }) => {
+    writeJson(path.join(srcHome, ".qwen", "oauth_creds.json"), {
+      access_token: "qwen-only-oauth-at",
+      refresh_token: "qwen-only-oauth-rt",
+    });
+    const sources = await scanLocalSources({ homeDir: srcHome, env: {} });
+    assert.equal(sources.length, 0);
+  });
+});
+
+test("ZCode 两条同 baseUrl 规则：scan 都列出，导入时第二条说明 baseUrl 重复跳过（不写成「已存在」）", async () => {
+  await withImportHome(async ({ srcHome }) => {
+    writeJson(path.join(srcHome, ".zcode", "v2", "provider_config.json"), {
+      config: {
+        providerConfigRules: {
+          providerRules: [
+            {
+              id: "r-openai",
+              config: {
+                access: { type: "api-key", apiKey: "sk-z-1" },
+                api: { baseUrl: "https://same.example.com/v1", type: "openai-chat-completions" },
+                personalModelIds: ["m-openai"],
+              },
+            },
+            {
+              id: "r-anth",
+              config: {
+                access: { type: "api-key", apiKey: "sk-z-1" },
+                api: { baseUrl: "https://same.example.com", type: "anthropic-messages" },
+                personalModelIds: ["m-anth"],
+              },
+            },
+          ],
+        },
+      },
+    });
+    const sources = await scanLocalSources({ homeDir: srcHome, env: {} });
+    assert.equal(sources.length, 1);
+    assert.equal(sources[0]!.items.length, 2);
+
+    const { results } = await applyLocalSources({ sourceIds: ["zcode"], homeDir: srcHome, env: {} });
+    assert.equal(results[0]!.imported.length, 1);
+    assert.equal(results[0]!.skipped.length, 1);
+    assert.ok(results[0]!.skipped[0]!.includes("baseUrl"));
+    assert.ok(results[0]!.skipped[0]!.includes("跳过"));
+    assert.ok(!results[0]!.skipped[0]!.endsWith("（已存在）"));
   });
 });

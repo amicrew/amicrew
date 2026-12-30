@@ -621,27 +621,61 @@
   box-shadow: var(--ring);
 }
 
+.subGroup {
+  margin-bottom: 12px;
+}
+
+.subGroup:last-child {
+  margin-bottom: 0;
+}
+
+.subGroupHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--fg2);
+}
+
+.moreHead {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  margin-bottom: 8px;
+  border: none;
+  background: transparent;
+  color: var(--fg2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.moreHead:hover {
+  color: var(--accent-fg);
+}
+
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(208px, 1fr));
   gap: 8px;
 }
 
 .tile {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas:
-    "mono name"
-    "mono meta";
-  column-gap: 10px;
-  row-gap: 1px;
+  display: flex;
   align-items: center;
+  gap: 10px;
+  width: 100%;
   text-align: left;
   padding: 10px 12px;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   box-shadow: var(--sh1);
+  cursor: pointer;
 }
 
 .tile:hover {
@@ -654,21 +688,28 @@
   background: var(--accent-soft);
 }
 
-.tile .mono {
-  grid-area: mono;
+.tileText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .tileName {
-  grid-area: name;
   font-size: 12.5px;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.35;
+  color: var(--fg);
+}
+
+.tileSub {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--accent-fg);
 }
 
 .tileMeta {
-  grid-area: meta;
   font-size: 11.5px;
   color: var(--fg3);
   white-space: nowrap;
@@ -723,6 +764,41 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.variantBox {
+  padding: 8px 16px 10px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.variantRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.variantLabel {
+  width: 32px;
+  flex: none;
+  padding-top: 7px;
+  font-size: 12px;
+  color: var(--fg3);
+}
+
+.variantOptions {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 16px;
+}
+
+.radioDisabled {
+  color: var(--fg4);
+  cursor: not-allowed;
 }
 
 .panelActions {

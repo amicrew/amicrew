@@ -12,9 +12,9 @@
  *   - 自定义端点：`addCustomProvider` 写 `models.json`（不含 key），再 `loginWithApiKey`
  *     把 key 写进 `auth.json` —— 密钥绝不写进 models.json。
  *
- * 一律不导入 OAuth / 订阅登录（pi `auth.json` 的 `type: "oauth"`、CC `.credentials.json`、
- * Codex `tokens.*`、Qwen `oauth_creds.json`、ZCode `access.type !== "api-key"`）：
- * refresh token 会轮换，复制一份过来两边会互相踢下线。这类来源只给行内引导（不可勾选）。
+ * 只检测本地 API key 配置：订阅 / OAuth 一律不导入，也不在导入框里显示
+ * （pi `auth.json` 的 `type: "oauth"`、CC `.credentials.json`、Codex `tokens.*`、
+ * Qwen `oauth_creds.json`、ZCode `access.type !== "api-key"` 都会被忽略，不产出导入来源）。
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -241,7 +241,6 @@ async function detectPi(ctx: Ctx): Promise<Detection | undefined> {
   const targets: PlannedTarget[] = [];
   const preSkipped: string[] = [];
   const notes: string[] = [];
-  const oauthLabels: string[] = [];
 
   // 自定义端点（models.json 里的非内置提供商）：key 优先取 auth.json，其次 models.json 的 apiKey。
   const customIds = Object.keys(modelsProviders).filter((k) => !builtinIds().has(k));
@@ -320,10 +319,7 @@ async function detectPi(ctx: Ctx): Promise<Detection | undefined> {
   const orphanKeys: string[] = [];
   for (const [id, v] of Object.entries(authMap)) {
     if (customSet.has(id)) continue; // 自定义端点已连同 key 处理
-    if (isOauth(v)) {
-      oauthLabels.push(builtinLabel(id));
-      continue;
-    }
+    if (isOauth(v)) continue; // 订阅 OAuth 不显示也不导入
     const key = apiKeyOf(id);
     if (!key) continue;
     if (!builtinIds().has(id)) {
@@ -335,21 +331,14 @@ async function detectPi(ctx: Ctx): Promise<Detection | undefined> {
     items.push({ label, detail: "API key（内置提供商）" });
   }
 
-  if (oauthLabels.length > 0) {
-    notes.push(
-      `订阅 OAuth（${[...new Set(oauthLabels)].join("、")}）未导入，避免两边互踢；可在「添加提供商」中手动订阅登录`,
-    );
-  }
   if (orphanKeys.length > 0) {
     notes.push(`${orphanKeys.join("、")} 在 models.json 中无对应端点定义，已跳过`);
-  }
-  if (targets.length === 0 && preSkipped.length > 0) {
-    notes.push(`未导入：${preSkipped.join("；")}`);
   }
 
   const base = { id: "pi", name: "pi", path: ctx.homeShort(authFile).replace(/auth\.json$/, "") };
   if (targets.length === 0) {
-    if (notes.length === 0) return undefined;
+    if (preSkipped.length > 0) notes.push(`未导入：${preSkipped.join("；")}`);
+    if (notes.length === 0) return undefined; // 纯订阅 OAuth / 空配置不显示
     return {
       source: { ...base, importable: false, items: [], note: notes.join("；") },
       targets: [],
@@ -373,18 +362,12 @@ async function detectPi(ctx: Ctx): Promise<Detection | undefined> {
 
 function detectClaudeCode(ctx: Ctx): Detection | undefined {
   const file = path.join(ctx.homeDir, ".claude", "settings.json");
-  const credFile = path.join(ctx.homeDir, ".claude", ".credentials.json");
-  const hasOAuth = fs.existsSync(credFile);
-  const subNote =
-    "检测到订阅登录，请在「添加提供商」中选择 Anthropic 后使用订阅方式登录。";
   const baseSource = { id: "claude-code", name: "[CC]", path: ctx.homeShort(file) };
 
   const read = readJsonStrict(file);
   if (read.kind === "bad") return badJsonSource(ctx, baseSource.id, baseSource.name, file, read.message);
-  if (read.kind === "missing" || !isRecord(read.value)) {
-    if (!hasOAuth) return undefined;
-    return { source: { ...baseSource, importable: false, items: [], note: subNote }, targets: [], preSkipped: [] };
-  }
+  // 订阅登录（.credentials.json）不显示在导入框，只认 settings.json 里的 API key 配置。
+  if (read.kind === "missing" || !isRecord(read.value)) return undefined;
 
   const data = read.value;
   const env = isRecord(data["env"]) ? (data["env"] as Record<string, unknown>) : {};
@@ -441,9 +424,6 @@ function detectClaudeCode(ctx: Ctx): Detection | undefined {
     };
   }
 
-  if (hasOAuth) {
-    return { source: { ...baseSource, importable: false, items: [], note: subNote }, targets: [], preSkipped: [] };
-  }
   return undefined;
 }
 
@@ -458,9 +438,6 @@ function detectCodex(ctx: Ctx): Detection | undefined {
   const data = isRecord(read.value) ? read.value : {};
   const base = { id: "codex", name: "Codex CLI", path: ctx.homeShort(file) };
   const apiKey = nonEmpty(data["OPENAI_API_KEY"]);
-  const tokens = isRecord(data["tokens"]) ? data["tokens"] : {};
-  const hasTokens = !!(nonEmpty(tokens["access_token"]) || nonEmpty(tokens["refresh_token"]));
-
   if (apiKey) {
     return {
       source: { ...base, importable: true, items: [{ label: "OpenAI", detail: "API key" }] },
@@ -468,19 +445,7 @@ function detectCodex(ctx: Ctx): Detection | undefined {
       preSkipped: [],
     };
   }
-  if (hasTokens) {
-    return {
-      source: {
-        ...base,
-        importable: false,
-        items: [],
-        note: "检测到 ChatGPT 订阅登录，请在「添加提供商」中选择 OpenAI 后使用订阅方式登录。",
-      },
-      targets: [],
-      preSkipped: [],
-    };
-  }
-  return undefined;
+  return undefined; // ChatGPT 订阅 tokens 不显示在导入框
 }
 
 // ── 4. CodeBuddy CLI ─────────────────────────────────────────────────────
@@ -601,26 +566,11 @@ const QWEN_MAAS_URL = "https://maas.qianwenaiapi.com/compatible-mode/v1";
 
 function detectQwenCode(ctx: Ctx): Detection | undefined {
   const file = path.join(ctx.homeDir, ".qwen", "settings.json");
-  const oauthFile = path.join(ctx.homeDir, ".qwen", "oauth_creds.json");
-  const hasOAuth = fs.existsSync(oauthFile);
   const base = { id: "qwen-code", name: "Qwen Code", path: ctx.homeShort(file) };
   const read = readJsonStrict(file);
   if (read.kind === "bad") return badJsonSource(ctx, base.id, base.name, file, read.message);
-  if (read.kind === "missing") {
-    if (hasOAuth) {
-      return {
-        source: {
-          ...base,
-          importable: false,
-          items: [],
-          note: "检测到 Qwen OAuth 订阅登录，未导入 OAuth 凭证（仅支持导入 API key）。",
-        },
-        targets: [],
-        preSkipped: [],
-      };
-    }
-    return undefined;
-  }
+  // oauth_creds.json 订阅登录不显示，只看 settings.json 的 API key 配置。
+  if (read.kind === "missing") return undefined;
   const data = isRecord(read.value) ? read.value : {};
   const settingsEnv: Env = {};
   if (isRecord(data["env"])) {
@@ -737,18 +687,6 @@ function detectQwenCode(ctx: Ctx): Detection | undefined {
         preSkipped: [],
       };
     }
-    if (hasOAuth) {
-      return {
-        source: {
-          ...base,
-          importable: false,
-          items: [],
-          note: "检测到 Qwen OAuth 订阅登录，未导入 OAuth 凭证（仅支持导入 API key）。",
-        },
-        targets: [],
-        preSkipped: [],
-      };
-    }
     return undefined;
   }
 
@@ -799,7 +737,6 @@ function detectZCode(ctx: Ctx): Detection | undefined {
 
   type Group = { baseUrl: string; apiKey: string; api: CustomApi; modelIds: string[] };
   const groups = new Map<string, Group>();
-  let oauthRules = 0;
 
   if (v2Read.kind === "ok" && isRecord(v2Read.value)) {
     const root = v2Read.value;
@@ -816,10 +753,7 @@ function detectZCode(ctx: Ctx): Detection | undefined {
       const cfg = isRecord(rule["config"]) ? rule["config"] : rule;
       const access = isRecord(cfg["access"]) ? cfg["access"] : undefined;
       if (!access) continue;
-      if (access["type"] !== "api-key") {
-        oauthRules += 1; // 只导 API key；OAuth 规则记下数量，在列表里说明
-        continue;
-      }
+      if (access["type"] !== "api-key") continue; // OAuth 规则不显示也不导入
       const apiKey = nonEmpty(access["apiKey"]);
       const api = isRecord(cfg["api"]) ? cfg["api"] : {};
       const rawBase = nonEmpty(api["baseUrl"]) ?? nonEmpty(cfg["baseUrl"]);
@@ -897,35 +831,23 @@ function detectZCode(ctx: Ctx): Detection | undefined {
   }
 
   const mainFile = v2Read.kind === "ok" ? v2File : legacyFile;
-  const oauthNote = oauthRules > 0 ? `${oauthRules} 条 OAuth 规则未导入（仅支持 API key）` : "";
   if (targets.length === 0) {
-    const reason = [
-      skipped.length > 0 ? `可导入的规则中没有可用模型：${skipped.join("；")}` : "",
-      oauthNote,
-    ]
-      .filter(Boolean)
-      .join("；");
-    if (reason) {
-      return {
-        source: {
-          id: "zcode",
-          name: "ZCode",
-          path: ctx.homeShort(mainFile),
-          importable: false,
-          items: [],
-          note: reason,
-        },
-        targets: [],
-        preSkipped: [],
-      };
-    }
-    return undefined;
+    if (skipped.length === 0) return undefined; // 纯 OAuth 规则或无规则不显示
+    return {
+      source: {
+        id: "zcode",
+        name: "ZCode",
+        path: ctx.homeShort(mainFile),
+        importable: false,
+        items: [],
+        note: `可导入的规则中没有可用模型：${skipped.join("；")}`,
+      },
+      targets: [],
+      preSkipped: [],
+    };
   }
 
-  const notes = [
-    ...(skipped.length > 0 ? [`部分规则跳过：${skipped.join("；")}`] : []),
-    ...(oauthNote ? [oauthNote] : []),
-  ];
+  const notes = skipped.length > 0 ? [`部分规则跳过：${skipped.join("；")}`] : [];
   return {
     source: {
       id: "zcode",
@@ -969,7 +891,7 @@ function makeCtx(homeDir?: string, env?: Env): Ctx {
   };
 }
 
-/** 纯只读扫描：不存在的来源不返回；存在但只能订阅登录 / 文件损坏的返回 `importable: false` + 行内说明。 */
+/** 纯只读扫描：只返回本地 API key 来源（不存在的、纯订阅 OAuth 的不返回；API key 配置损坏的返回 `importable: false` + 行内说明）。 */
 export async function scanLocalSources(opts?: {
   homeDir?: string;
   env?: Env;
@@ -1087,7 +1009,7 @@ export async function applyLocalSources(input: {
 
       const baseKey = t.baseUrl.replace(/\/+$/, "").toLowerCase();
       if (usedIds.has(t.id) || usedBaseUrls.has(baseKey)) {
-        skipped.push(`${t.label}（已存在）`);
+        skipped.push(`${t.label}（baseUrl 与已有或本次已导入端点相同，已跳过）`);
         continue;
       }
       try {

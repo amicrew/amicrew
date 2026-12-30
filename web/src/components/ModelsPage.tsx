@@ -27,6 +27,15 @@ import {
   type ProviderInfo,
   type ProviderPrompt,
 } from "../lib/rpc";
+import {
+  buildProviderCards,
+  findCardByProvider,
+  initialVariant,
+  optionTarget,
+  selectProviderCards,
+  visibleGroups,
+  type ProviderCard,
+} from "../lib/providerCards";
 import { Icon } from "./Icon";
 import { ModelPickerDialog, type PickerModel } from "./ModelPickerDialog";
 import { useApp } from "../state/store";
@@ -60,15 +69,16 @@ function monogram(name: string): string {
   return (hit?.[0] ?? "·").toUpperCase();
 }
 
-/** 导入卡行摘要：单项显示「label · detail」，多项列出前几个名称。 */
+/** 导入卡行摘要：单项显示「label · detail」，多项全列名称（未带 key 的直接标出来，完整 detail 见悬停）。 */
 function importSummary(s: ImportScanSource): string {
   if (s.items.length === 0) return "";
   if (s.items.length === 1) {
     const it = s.items[0]!;
     return it.detail ? `${it.label} · ${it.detail}` : it.label;
   }
-  const labels = s.items.slice(0, 4).map((i) => i.label).join("、");
-  return s.items.length > 4 ? `${labels} 等 ${s.items.length} 项` : labels;
+  return s.items
+    .map((i) => (i.detail.includes("未带 key") ? `${i.label}（未带 key）` : i.label))
+    .join("、");
 }
 
 function importDetailTitle(s: ImportScanSource): string {
@@ -444,6 +454,10 @@ export function ModelsPage() {
   const [importing, setImporting] = useState(false);
   const importScanTriedRef = useRef(false);
 
+  // ── 添加提供商：常用 / 更多折叠、合并卡内变体切换 ──────────
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [variantDims, setVariantDims] = useState<Record<string, string>>({});
+
   // ── 已连接的提供商：点一下展开它下面的已选模型 ──────────────
   const [expandedId, setExpandedId] = useState<string>();
   // 展开区里已选模型的筛选词（一次选了 400 个模型时靠它定位）
@@ -513,9 +527,7 @@ export function ModelsPage() {
     };
   }, [loading, importDismissed, configured.length]);
 
-  // 检测到哪个 agent 就在列表里出现哪个 agent：即便全是订阅 OAuth（不可导入），
-  // 也把引导行显示出来，只有干净机器（一个来源都没检测到）才不显示卡片。
-  const hasImportableSource = (importSources ?? []).some((s) => s.importable);
+  // 只列本地 API key 来源（订阅 OAuth 不返回、不显示）；干净机器或只有订阅的机器不显示卡片。
   const showImportCard =
     !loading &&
     !importDismissed &&
@@ -551,11 +563,7 @@ export function ModelsPage() {
       }
       if (existCount > 0) parts.push(`跳过 ${existCount} 项（已存在）`);
       if (skippedOther.length > 0) {
-        const detail = skippedOther
-          .slice(0, 2)
-          .map((x) => x.slice(0, 50))
-          .join("；");
-        parts.push(`未导入 ${skippedOther.length} 项（${detail}${skippedOther.length > 2 ? " 等" : ""}）`);
+        parts.push(`未导入 ${skippedOther.length} 项（${skippedOther.join("；")}）`);
       }
 
       await reload();
@@ -567,16 +575,14 @@ export function ModelsPage() {
       setImporting(false);
     }
   }
-  const available = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return providers.filter((p) => {
-      if (p.configured) return false;
-      if (!q) return true;
-      return p.name.toLowerCase().includes(q) || p.id.toLowerCase().includes(q);
-    });
-  }, [providers, query]);
+  const allCards = useMemo(() => buildProviderCards(providers), [providers]);
+  const { common: commonCards, more: moreCards, searchResults, total: cardCount } = useMemo(
+    () => selectProviderCards(allCards, query),
+    [allCards, query],
+  );
 
   const selected = providers.find((p) => p.id === selectedId);
+  const selectedCard = findCardByProvider(allCards, selectedId);
   const defaultModel = state.models.find((m) => m.isDefault);
 
   /** 展开区里按筛选词过滤已选模型（没输入就是全部）。 */
@@ -594,10 +600,10 @@ export function ModelsPage() {
     <div className={`${s.panel} ${s.panelWide}`} ref={panelRef}>
       <div className={s.panelHead}>
         <span className={s.mono} data-on="1">
-          {monogram(selected.name)}
+          {monogram(selectedCard?.title ?? selected.name)}
         </span>
         <span className={s.panelTitle}>
-          接入 {selected.name}
+          接入 {selectedCard?.title ?? selected.name}
           {answers.length > 0 ? <span className={s.step}>第 {answers.length + 1} 步</span> : null}
         </span>
         <div className={s.sp} />
@@ -605,6 +611,42 @@ export function ModelsPage() {
           取消
         </button>
       </div>
+
+      {selectedCard?.merged ? (
+        <div className={s.variantBox}>
+          {visibleGroups(selectedCard, variantDims).map((g) => (
+            <div key={g.key} className={s.variantRow}>
+              <span className={s.variantLabel}>{g.label}</span>
+              <div className={s.variantOptions}>
+                {g.options.map((o) => {
+                  const target = optionTarget(selectedCard, variantDims, g.key, o.value);
+                  const isConfigured = target.variant
+                    ? !!providers.find((x) => x.id === target.variant!.providerId)?.configured
+                    : false;
+                  const disabled = busy || !target.variant || isConfigured;
+                  return (
+                    <label
+                      key={o.value}
+                      className={disabled && isConfigured ? `${s.radio} ${s.radioDisabled}` : s.radio}
+                    >
+                      <input
+                        type="radio"
+                        name={`variant-${g.key}`}
+                        checked={variantDims[g.key] === o.value}
+                        disabled={disabled}
+                        onChange={() => {
+                          if (target.variant) switchVariant(target.dims, target.variant.providerId);
+                        }}
+                      />
+                      <span>{isConfigured ? `${o.label}（已连接）` : o.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       {selected.keyName ? (
         <form
@@ -651,6 +693,28 @@ export function ModelsPage() {
     </div>
   ) : null;
 
+  /** 点击卡片：合并卡先落到默认未接入变体，再打开接入面板。 */
+  function openCard(card: ProviderCard<ProviderInfo>): void {
+    if (card.merged) {
+      const init = initialVariant(card);
+      setVariantDims(init.dims);
+      void open(init.provider);
+    } else {
+      const p = card.availableProviders[0];
+      if (!p) return;
+      setVariantDims(card.defaultDims);
+      void open(p);
+    }
+  }
+
+  /** 面板内切换变体：重置已答问题，按新变体的 provider id 重新问 pi。 */
+  function switchVariant(nextDims: Record<string, string>, providerId: string): void {
+    setVariantDims(nextDims);
+    if (providerId === selectedId) return;
+    const target = providers.find((x) => x.id === providerId);
+    if (target) void open(target);
+  }
+
   /** 打开某个提供商的接入面板 —— 先问 pi 它要什么。 */
   async function open(provider: ProviderInfo): Promise<void> {
     setSelectedId(provider.id);
@@ -686,6 +750,39 @@ export function ModelsPage() {
     setPrompt(undefined);
     setDraft("");
     setNotices([]);
+  }
+
+  /** 一组卡片网格：面板插在选中卡片所在网格里（跨整行，紧跟选中卡那行之后）。 */
+  function renderGrid(cards: ProviderCard<ProviderInfo>[]) {
+    const showPanel = !!selected && cards.some((c) => c.key === selectedCard?.key);
+    return (
+      <div className={s.grid}>
+        {cards.map((card) => {
+          const isOn = !!selected && selectedCard?.key === card.key;
+          const onlySub = card.availableProviders.every((p) => !p.keyName);
+          return (
+            <Fragment key={card.key}>
+              <button
+                className={isOn ? `${s.tile} ${s.tileOn}` : s.tile}
+                type="button"
+                onClick={() => openCard(card)}
+              >
+                <span className={s.mono}>{monogram(card.title)}</span>
+                <span className={s.tileText}>
+                  <span className={s.tileName}>{card.title}</span>
+                  {card.subtitle ? <span className={s.tileSub}>{card.subtitle}</span> : null}
+                  <span className={s.tileMeta}>
+                    {card.modelCount} 个模型
+                    {onlySub ? " · 仅订阅登录" : ""}
+                  </span>
+                </span>
+              </button>
+              {isOn && showPanel ? panel : null}
+            </Fragment>
+          );
+        })}
+      </div>
+    );
   }
 
   /** 提交当前这个字段；pi 还要别的就接着问。 */
@@ -1088,9 +1185,7 @@ export function ModelsPage() {
               <span className={s.defaultLabel} style={{ marginRight: 12 }}>
                 默认模型
               </span>
-              {hasImportableSource
-                ? "尚未接入，导入后自动选定"
-                : "尚未接入模型。请按上方提示手动订阅登录，或在下方填写 API key。"}
+              尚未接入，导入后自动选定
             </div>
           ) : (
             <div className={s.defaultEmpty}>
@@ -1205,11 +1300,11 @@ export function ModelsPage() {
         </section>
       ) : null}
 
-      {/* ── 添加提供商 ─────────────────────────────────────────── */}
+      {/* ── 添加提供商（合并区域 / 套餐变体 + 常用 / 更多两档）────────────── */}
       <section className={s.block}>
         <div className={s.blockHead}>
           <h3>添加提供商</h3>
-          <span className={s.count}>{available.length}</span>
+          <span className={s.count}>{cardCount}</span>
           <div className={s.sp} />
           <input
             className={s.search}
@@ -1220,30 +1315,49 @@ export function ModelsPage() {
           />
         </div>
 
-        {available.length === 0 ? (
-          <div className={s.hint}>
-            {query.trim() ? `未找到匹配「${query}」的提供商，可使用页面底部的自定义端点接入。` : "pi 支持的提供商均已接入。"}
-          </div>
+        {cardCount === 0 ? (
+          <div className={s.hint}>pi 支持的提供商均已接入。</div>
+        ) : query.trim() ? (
+          searchResults.length > 0 ? (
+            renderGrid(searchResults)
+          ) : (
+            <div className={s.hint}>
+              {`未找到匹配「${query.trim()}」的提供商，可使用页面底部的自定义端点接入。`}
+            </div>
+          )
         ) : (
-          <div className={s.grid}>
-            {available.map((p) => (
-              <Fragment key={p.id}>
+          <>
+            {commonCards.length > 0 ? (
+              <div className={s.subGroup}>
+                <div className={s.subGroupHead}>
+                  <span>常用</span>
+                  <span className={s.count}>{commonCards.length}</span>
+                </div>
+                {renderGrid(commonCards)}
+              </div>
+            ) : null}
+
+            {moreCards.length > 0 ? (
+              <div className={s.subGroup}>
                 <button
-                  className={p.id === selectedId ? `${s.tile} ${s.tileOn}` : s.tile}
                   type="button"
-                  onClick={() => void open(p)}
+                  className={s.moreHead}
+                  aria-expanded={moreOpen}
+                  onClick={() => setMoreOpen((v) => !v)}
                 >
-                  <span className={s.mono}>{monogram(p.name)}</span>
-                  <span className={s.tileName}>{p.name}</span>
-                  <span className={s.tileMeta}>
-                    {p.modelCount} 个模型
-                    {p.keyName ? null : " · 仅订阅登录"}
-                  </span>
+                  <Icon
+                    name={moreOpen ? "chevronDown" : "chevronRight"}
+                    size={13}
+                    stroke={2.4}
+                    className={s.chev}
+                  />
+                  <span>更多提供商</span>
+                  <span className={s.count}>{moreCards.length}</span>
                 </button>
-                {selected?.id === p.id ? panel : null}
-              </Fragment>
-            ))}
-          </div>
+                {moreOpen ? renderGrid(moreCards) : null}
+              </div>
+            ) : null}
+          </>
         )}
       </section>
 
