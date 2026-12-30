@@ -342,6 +342,9 @@ export type ProviderPrompt = {
   options?: { id: string; label: string; description?: string }[];
 };
 
+/** `model.probe` 返回的一个模型（规格取自 pi 内置目录）。 */
+export type ProbeModel = { id: string; contextWindow: number; maxTokens: number };
+
 /** 一个模型提供商（内置或 `models.json` 里的自定义端点）。 */
 export type ProviderInfo = {
   id: string;
@@ -353,6 +356,8 @@ export type ProviderInfo = {
   /** 支持订阅登录（OAuth）时的名字 —— 网页端暂未接入。 */
   subscription?: string;
   modelCount: number;
+  /** 已选（启用）的模型数。 */
+  enabledCount: number;
   sampleModels: string[];
   configured: boolean;
   source?: string;
@@ -370,6 +375,8 @@ export type ProviderInfo = {
     vision: boolean;
     /** 改过上下文规格（`models.json` 里有 modelOverrides）。 */
     overridden: boolean;
+    /** 是否已选中（启用）。缺省全选；取消勾选后不参与可选模型。 */
+    enabled: boolean;
   }[];
 };
 
@@ -861,9 +868,27 @@ export const rpc = {
   }) => call<{ provider: ProviderInfo; needsInput?: ProviderPrompt[] }>("model.provider.add", input),
   providerRemove: (provider: string) =>
     call<{ ok: boolean }>("model.provider.remove", { provider }),
-  /** 探测端点的模型列表 —— 兼作连通性测试。 */
-  modelProbe: (input: { baseUrl: string; api: CustomApi; apiKey: string }) =>
-    call<{ models: string[] }>("model.probe", input),
+  /**
+   * 探测自定义端点的模型列表 —— 兼作连通性测试。
+   *
+   * 表单未提交时传 `{ baseUrl, api, apiKey }`；已连接的端点重新打开模型选择
+   * 弹窗时只传 `{ provider }`（走已存凭证，密钥不回显）。
+   */
+  modelProbe: (
+    input: { provider: string } | { baseUrl: string; api: CustomApi; apiKey: string },
+  ) => call<{ models: ProbeModel[] }>("model.probe", input),
+  /**
+   * 重选某个提供商已启用的模型。
+   *
+   * 内置提供商记在 settings.json（pi 的目录删不掉模型）；自定义端点直接改写
+   * models.json 的 models 数组。取消勾选的恰好是当前默认模型时，返回值里的
+   * `defaultChangedTo` 是新选中的默认模型。
+   */
+  modelEnableSet: (provider: string, modelIds: string[]) =>
+    call<{ provider: ProviderInfo; defaultChangedTo?: string }>("model.enable.set", {
+      provider,
+      modelIds,
+    }),
   /**
    * 改某个模型的上下文规格（最大输入 / 最大输出），写 `models.json` 的 modelOverrides。
    *

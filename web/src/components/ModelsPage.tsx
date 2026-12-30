@@ -1,10 +1,11 @@
 /**
  * 全局配置 › 模型 —— 接入模型提供商。
  *
- * 这一页要回答三个问题，顺序就是页面从上到下的顺序：
- *   1. 我现在接了什么？（已连接）
- *   2. 我想接的提供商在不在 pi 支持的名单里？（添加提供商）
- *   3. 都不在怎么办？（自定义端点：OpenAI 兼容 / Anthropic 兼容）
+ * 页面从上到下按「用得频率」排：
+ *   1. 默认模型（每次对话都触及）；
+ *   2. 已连接（我现在接了什么，每个提供商选了哪几个模型）；
+ *   3. 添加提供商（想接的提供商在不在 pi 的支持名单里）；
+ *   4. 自定义端点（都不在怎么办）。
  *
  * 两条设计约束：
  *   - **密钥永不回显**。存进去之后前端拿不到、也不显示，只显示「已配置 ·
@@ -12,10 +13,14 @@
  *   - **提问的是 pi，不是我们**。每个提供商要填什么（key、账号 id、选哪种
  *     认证方式）都由 pi 的登录流程决定，服务端把问题原样交回来（`needs_input`），
  *     这里照着渲染 —— 所以 Bedrock / Vertex 这种多步的也不用写特例。
+ *
+ * 「选哪些模型可用」全页收敛到一个弹窗（`ModelPickerDialog`）：展开区只列**已选**
+ * 的模型（3–5 条），全量清单在弹窗里。
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { rpc, type CustomApi, type ProviderInfo, type ProviderPrompt } from "../lib/rpc";
+import { rpc, type CustomApi, type ProbeModel, type ProviderInfo, type ProviderPrompt } from "../lib/rpc";
 import { Icon } from "./Icon";
+import { ModelPickerDialog, type PickerModel } from "./ModelPickerDialog";
 import { useApp } from "../state/store";
 import s from "./models.module.css";
 
@@ -83,23 +88,24 @@ const THINKING_OPTIONS: { value: string; label: string }[] = [
 type ProviderModel = NonNullable<ProviderInfo["models"]>[number];
 
 /**
- * 一个模型的规格（最大输入 / 最大输出 / 收不收图）。
+ * 一个已选模型的规格行：最大输入 / 最大输出 / 收不收图。
+ *
+ * **修改即保存**（失焦或切换勾选时提交），没有保存按钮；提交失败回滚原值并提示原因。
  *
  * 输入框里显示的是**当前生效**的值（pi 目录里的官方规格，或我们写过的覆盖）；
- * 留空保存 = 删掉覆盖、回到缺省。写下去的东西落在 `models.json` 的
+ * 留空 = 删掉覆盖、回到缺省。写下去的东西落在 `models.json` 的
  * `providers.<id>.modelOverrides.<modelId>` —— pi 把它当最上层叠加。
- *
- * 「图片」勾选框决定这个模型收不收图：内置模型按 pi 目录的缺省打勾，自定义端点
- * 一律不打勾（pi 不知道中转站背后是什么模型）。勾上保存后**下一个回合**就生效。
  */
 function ModelLimitRow({
   providerId,
   model,
   onSaved,
+  onRemove,
 }: {
   providerId: string;
   model: ProviderModel;
   onSaved: () => Promise<void>;
+  onRemove: () => void;
 }) {
   const { toast } = useApp();
   const [contextWindow, setContextWindow] = useState(String(model.contextWindow));
@@ -114,35 +120,53 @@ function ModelLimitRow({
     setVision(model.vision);
   }, [model.contextWindow, model.maxTokens, model.vision]);
 
-  const dirty =
-    contextWindow !== String(model.contextWindow) ||
-    maxTokens !== String(model.maxTokens) ||
-    vision !== model.vision;
+  const rollback = (): void => {
+    setContextWindow(String(model.contextWindow));
+    setMaxTokens(String(model.maxTokens));
+    setVision(model.vision);
+  };
 
-  async function save(): Promise<void> {
-    const cw = parseLimit(contextWindow);
-    const mt = parseLimit(maxTokens);
-    if (cw === undefined || mt === undefined) {
-      toast("上下文长度必须为正整数（token 数）；留空保存表示恢复缺省值。", "error");
-      return;
-    }
+  async function save(patch: {
+    contextWindow?: number | null;
+    maxTokens?: number | null;
+    vision?: boolean;
+  }): Promise<void> {
     setBusy(true);
     try {
-      await rpc.modelLimitsSet({
-        provider: providerId,
-        modelId: model.id,
-        contextWindow: cw,
-        maxTokens: mt,
-        // 未修改勾选时不传：避免仅调整窗口时写入 input 覆盖，固定目录缺省值。
-        vision: vision !== model.vision ? vision : undefined,
-      });
-      toast(`已保存 ${model.name} 的规格`);
+      await rpc.modelLimitsSet({ provider: providerId, modelId: model.id, ...patch });
       await onSaved();
     } catch (err) {
+      rollback();
       toast(`保存失败：${err instanceof Error ? err.message : String(err)}`, "error");
     } finally {
       setBusy(false);
     }
+  }
+
+  /** 数字框失焦：变了才提交（空 = 回到缺省）。 */
+  function commitLimits(): void {
+    if (busy) return;
+    const cwRaw = contextWindow.trim() === "" ? null : parseLimit(contextWindow);
+    const mtRaw = maxTokens.trim() === "" ? null : parseLimit(maxTokens);
+    if (cwRaw === undefined || mtRaw === undefined) {
+      rollback();
+      toast("上下文长度必须为正整数（token 数）；留空表示恢复缺省值。", "error");
+      return;
+    }
+    const cwChanged = cwRaw !== model.contextWindow;
+    const mtChanged = mtRaw !== model.maxTokens;
+    if (!cwChanged && !mtChanged) return;
+    // 只提交变了的那一项：另一项传 undefined = 不动（不写多余的覆盖）。
+    void save({
+      ...(cwChanged ? { contextWindow: cwRaw } : {}),
+      ...(mtChanged ? { maxTokens: mtRaw } : {}),
+    });
+  }
+
+  function toggleVision(next: boolean): void {
+    setVision(next);
+    if (busy) return;
+    void save({ vision: next });
   }
 
   return (
@@ -163,6 +187,10 @@ function ModelLimitRow({
           spellCheck={false}
           disabled={busy}
           onChange={(e) => setContextWindow(e.target.value)}
+          onBlur={commitLimits}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          }}
         />
       </label>
       <label className={s.limitField}>
@@ -175,6 +203,10 @@ function ModelLimitRow({
           spellCheck={false}
           disabled={busy}
           onChange={(e) => setMaxTokens(e.target.value)}
+          onBlur={commitLimits}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          }}
         />
       </label>
       <label
@@ -185,20 +217,13 @@ function ModelLimitRow({
           type="checkbox"
           checked={vision}
           disabled={busy}
-          onChange={(e) => setVision(e.target.checked)}
+          onChange={(e) => toggleVision(e.target.checked)}
         />
         <span>图片</span>
       </label>
-      <div className={s.mrowActions}>
-        <button
-          className={s.btn}
-          type="button"
-          disabled={busy || !dirty}
-          onClick={() => void save()}
-        >
-          保存
-        </button>
-      </div>
+      <button className={s.ghost} type="button" onClick={onRemove}>
+        移除
+      </button>
     </div>
   );
 }
@@ -270,12 +295,22 @@ export function ModelsPage() {
   const [customName, setCustomName] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
-  const [modelIds, setModelIds] = useState("");
+  const [chosenModels, setChosenModels] = useState<string[]>([]);
+  const [probedModels, setProbedModels] = useState<ProbeModel[]>([]);
+  const [manualModel, setManualModel] = useState("");
+  const [probeError, setProbeError] = useState("");
   const [probing, setProbing] = useState(false);
   const [adding, setAdding] = useState(false);
 
-  // ── 已连接的提供商：点一下展开它下面的模型 ──────────────────
+  // ── 已连接的提供商：点一下展开它下面的已选模型 ──────────────
   const [expandedId, setExpandedId] = useState<string>();
+
+  // ── 模型选择弹窗（已连接 / 自定义端点共用）──────────────────
+  const [picker, setPicker] = useState<
+    | { kind: "connected"; providerId: string; loading: boolean; error: string; probed?: ProbeModel[] }
+    | { kind: "custom"; models: ProbeModel[] }
+    | undefined
+  >();
 
   const reload = useCallback(async () => {
     try {
@@ -315,69 +350,64 @@ export function ModelsPage() {
 
   /** 接入面板 —— 渲染在选中卡片所在那一行的下面（占满整行）。 */
   const panel = selected ? (
-          <div className={`${s.panel} ${s.panelWide}`} ref={panelRef}>
-            <div className={s.panelHead}>
-              <span className={s.mono} data-on="1">
-                {monogram(selected.name)}
-              </span>
-              <span className={s.panelTitle}>
-                接入 {selected.name}
-                {answers.length > 0 ? <span className={s.step}>第 {answers.length + 1} 步</span> : null}
-              </span>
-              <div className={s.sp} />
-              <button className={s.ghost} type="button" onClick={close}>
-                取消
-              </button>
-            </div>
+    <div className={`${s.panel} ${s.panelWide}`} ref={panelRef}>
+      <div className={s.panelHead}>
+        <span className={s.mono} data-on="1">
+          {monogram(selected.name)}
+        </span>
+        <span className={s.panelTitle}>
+          接入 {selected.name}
+          {answers.length > 0 ? <span className={s.step}>第 {answers.length + 1} 步</span> : null}
+        </span>
+        <div className={s.sp} />
+        <button className={s.ghost} type="button" onClick={close}>
+          取消
+        </button>
+      </div>
 
-            {selected.keyName ? (
-              <form
-                className={s.panelBody}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void submitPrompt();
-                }}
-              >
-                {notices.map((n) => (
-                  <div key={n} className={s.notice}>
-                    {n}
-                  </div>
-                ))}
-                <label className={s.fieldLabel}>
-                  {prompt?.message ?? selected.keyName}
-                  <span className={s.fieldHint}>{selected.keyName}</span>
-                </label>
-                {prompt ? (
-                  <PromptField
-                    prompt={prompt}
-                    value={draft}
-                    onChange={setDraft}
-                    disabled={busy}
-                  />
-                ) : (
-                  <div className={s.hint}>正在读取所需配置…</div>
-                )}
-                <div className={s.panelActions}>
-                  <span className={s.hint}>
-                    示例模型：{selected.sampleModels.slice(0, 2).join("、") || "—"}
-                  </span>
-                  <div className={s.sp} />
-                  <button className={s.primary} type="submit" disabled={busy || !prompt}>
-                    {busy ? "保存中…" : "保存"}
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <div className={s.panelBody}>
-                <div className={s.notice}>
-                  {selected.name} 仅支持订阅登录（{selected.subscription ?? "OAuth"}），当前网页端未提供入口。
-                </div>
-                <div className={s.hint}>
-                  请先在终端中通过 pi 完成登录，或改用支持 API key 的提供商。
-                </div>
-              </div>
-            )}
+      {selected.keyName ? (
+        <form
+          className={s.panelBody}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitPrompt();
+          }}
+        >
+          {notices.map((n) => (
+            <div key={n} className={s.notice}>
+              {n}
+            </div>
+          ))}
+          <label className={s.fieldLabel}>
+            {prompt?.message ?? selected.keyName}
+            <span className={s.fieldHint}>{selected.keyName}</span>
+          </label>
+          {prompt ? (
+            <PromptField prompt={prompt} value={draft} onChange={setDraft} disabled={busy} />
+          ) : (
+            <div className={s.hint}>正在读取所需配置…</div>
+          )}
+          <div className={s.panelActions}>
+            <span className={s.hint}>
+              示例模型：{selected.sampleModels.slice(0, 2).join("、") || "—"}
+            </span>
+            <div className={s.sp} />
+            <button className={s.primary} type="submit" disabled={busy || !prompt}>
+              {busy ? "保存中…" : "保存"}
+            </button>
           </div>
+        </form>
+      ) : (
+        <div className={s.panelBody}>
+          <div className={s.notice}>
+            {selected.name} 仅支持订阅登录（{selected.subscription ?? "OAuth"}），当前网页端未提供入口。
+          </div>
+          <div className={s.hint}>
+            请先在终端中通过 pi 完成登录，或改用支持 API key 的提供商。
+          </div>
+        </div>
+      )}
+    </div>
   ) : null;
 
   /** 打开某个提供商的接入面板 —— 先问 pi 它要什么。 */
@@ -483,29 +513,62 @@ export function ModelsPage() {
     }
   }
 
-  /** 探测自定义端点的模型列表（顺带验证 URL + key）。 */
+  /** 重选某个提供商已启用的模型（弹窗点「确认」后调用，直接落盘）。 */
+  async function applyEnabled(providerId: string, modelIds: string[]): Promise<void> {
+    setPicker(undefined);
+    try {
+      const res = await rpc.modelEnableSet(providerId, modelIds);
+      if (res.defaultChangedTo) toast(`默认模型已切换为 ${res.defaultChangedTo}`);
+      else toast("已保存所选模型");
+      await reload();
+    } catch (err) {
+      toast(`保存失败：${err instanceof Error ? err.message : String(err)}`, "error");
+    }
+  }
+
+  /** 移除一个已选模型（至少保留 1 个）。 */
+  async function removeModel(p: ProviderInfo, modelId: string): Promise<void> {
+    const rest = (p.models ?? []).filter((m) => m.enabled && m.id !== modelId).map((m) => m.id);
+    if (rest.length === 0) {
+      toast("至少保留 1 个模型；如需清空请使用「移除」提供商。", "error");
+      return;
+    }
+    await applyEnabled(p.id, rest);
+  }
+
+  /** 探测自定义端点的模型列表（顺带验证 URL + key），成功则打开模型选择弹窗。 */
   async function probe(): Promise<void> {
     setProbing(true);
+    setProbeError("");
     try {
       const res = await rpc.modelProbe({ baseUrl, api, apiKey });
+      setProbedModels(res.models);
       if (res.models.length === 0) {
-        toast("连接成功，但端点未返回模型列表", "error");
+        setProbeError("连接成功，但端点未返回模型列表；可在弹窗中手动输入模型 id。");
+        setPicker({ kind: "custom", models: [] });
         return;
       }
-      setModelIds(res.models.join(", "));
-      toast(`连接成功，获取到 ${res.models.length} 个模型`);
+      setPicker({ kind: "custom", models: res.models });
     } catch (err) {
-      toast(`获取模型列表失败：${err instanceof Error ? err.message : String(err)}`, "error");
+      // 探测失败不打开弹窗：错误信息直接显示在按钮下方（toast 容易错过）
+      const msg = `获取模型列表失败：${err instanceof Error ? err.message : String(err)}`;
+      setProbeError(msg);
+      toast(msg, "error");
     } finally {
       setProbing(false);
     }
   }
 
+  /** 表单里的「手动输入 model-id」：加进已选清单（不在探测列表里也能加）。 */
+  function addManualModel(): void {
+    const id = manualModel.trim();
+    if (!id) return;
+    setChosenModels((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    setManualModel("");
+  }
+
   async function addCustom(): Promise<void> {
-    const models = modelIds
-      .split(/[\n,;]+/)
-      .map((m) => m.trim())
-      .filter(Boolean);
+    const models = chosenModels;
     const id = customName
       .trim()
       .toLowerCase()
@@ -529,13 +592,113 @@ export function ModelsPage() {
       setCustomName("");
       setBaseUrl("");
       setApiKey("");
-      setModelIds("");
+      setChosenModels([]);
+      setProbedModels([]);
+      setManualModel("");
+      setProbeError("");
       await reload();
     } catch (err) {
       toast(`添加失败：${err instanceof Error ? err.message : String(err)}`, "error");
     } finally {
       setAdding(false);
     }
+  }
+
+  /**
+   * 打开「已连接」提供商的模型选择弹窗。
+   *
+   * 内置提供商的全量清单 `provider.models` 已带；自定义端点的 `models` 只存已选条目，
+   * 全量清单得现探（`model.probe` 只传 provider，走已存凭证）。
+   */
+  function openPickerForProvider(p: ProviderInfo): void {
+    if (p.builtin) {
+      setPicker({ kind: "connected", providerId: p.id, loading: false, error: "" });
+      return;
+    }
+    void probeConnected(p.id);
+  }
+
+  /** 现探已连接自定义端点的模型清单（失败仍开弹窗，里面给错误 + 重试）。 */
+  async function probeConnected(providerId: string): Promise<void> {
+    setPicker({ kind: "connected", providerId, loading: true, error: "" });
+    try {
+      const res = await rpc.modelProbe({ provider: providerId });
+      setPicker({ kind: "connected", providerId, loading: false, error: "", probed: res.models });
+    } catch (err) {
+      setPicker({
+        kind: "connected",
+        providerId,
+        loading: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  /** 弹窗里要渲染的模型清单与初始选中。 */
+  function pickerProps():
+    | {
+        subtitle: string;
+        models: PickerModel[];
+        initialSelected: string[];
+        allowManualAdd: boolean;
+        loading: boolean;
+        error: string;
+        onRetry?: () => void;
+      }
+    | undefined {
+    if (!picker) return undefined;
+    if (picker.kind === "custom") {
+      return {
+        subtitle: "自定义端点 · 已获取模型列表",
+        models: picker.models.map((m) => ({
+          id: m.id,
+          name: m.id,
+          contextWindow: m.contextWindow,
+          maxTokens: m.maxTokens,
+          vision: false,
+        })),
+        initialSelected: chosenModels.length > 0 ? chosenModels : picker.models.map((m) => m.id),
+        allowManualAdd: true,
+        loading: false,
+        error: "",
+      };
+    }
+    const p = providers.find((x) => x.id === picker.providerId);
+    if (!p) return undefined;
+    const selectedIds = (p.models ?? []).filter((m) => m.enabled).map((m) => m.id);
+    const base = (p.models ?? []).map((m) => ({
+      id: m.id,
+      name: m.name,
+      contextWindow: m.contextWindow,
+      maxTokens: m.maxTokens,
+      vision: m.vision,
+    }));
+    // 已连接的自定义端点：清单来自现探；已选但没探到的模型补回去（否则勾选会丢）。
+    let models = base;
+    if (picker.probed) {
+      const seen = new Set(picker.probed.map((m) => m.id));
+      const fromProbe: PickerModel[] = picker.probed.map((m) => {
+        const old = base.find((b) => b.id === m.id);
+        return {
+          id: m.id,
+          name: old?.name ?? m.id,
+          contextWindow: old?.contextWindow ?? m.contextWindow,
+          maxTokens: old?.maxTokens ?? m.maxTokens,
+          vision: old?.vision ?? false,
+        };
+      });
+      const kept = base.filter((b) => !seen.has(b.id) && selectedIds.includes(b.id));
+      models = [...fromProbe, ...kept];
+    }
+    return {
+      subtitle: `${p.name} · ${p.id} · ${sourceText(p)}`,
+      models,
+      initialSelected: selectedIds,
+      allowManualAdd: !p.builtin,
+      loading: picker.loading,
+      error: picker.error,
+      ...(p.builtin ? {} : { onRetry: () => void probeConnected(p.id) }),
+    };
   }
 
   if (loading) {
@@ -547,82 +710,32 @@ export function ModelsPage() {
     );
   }
 
+  const pv = pickerProps();
+
   return (
     <>
       <h2>模型</h2>
-      <div className={s.sub}>配置模型提供商，配置对所有 Bot 生效。</div>
+      <div className={s.sub}>为全部 Bot 配置模型；单个 Bot 可在「Bot 配置 › 基础」中单独覆盖。</div>
 
-      {/* ── 已连接 ───────────────────────────────────────────── */}
-      {configured.length > 0 ? (
-        <section className={s.block}>
-          <div className={s.blockHead}>
-            <h3>已连接</h3>
-            <span className={s.count}>{configured.length}</span>
-          </div>
-          <div className={s.card}>
-            {configured.map((p) => (
-              <div key={p.id}>
-                <div className={s.row}>
-                  <button
-                    className={s.rowToggle}
-                    type="button"
-                    aria-expanded={expandedId === p.id}
-                    onClick={() => setExpandedId(expandedId === p.id ? undefined : p.id)}
-                  >
-                    <span className={s.mono} data-on="1">
-                      {monogram(p.name)}
-                    </span>
-                    <span className={s.rowMain}>
-                      <span className={s.rowName}>
-                        {p.name}
-                        {p.builtin ? null : <span className={s.tag}>自定义</span>}
-                        {p.credentialType === "oauth" ? <span className={s.tag}>订阅</span> : null}
-                      </span>
-                      <span className={s.rowMeta}>
-                        <code>{p.id}</code> · {sourceText(p)} · {p.modelCount} 个模型
-                      </span>
-                    </span>
-                    <Icon
-                      name={expandedId === p.id ? "chevronDown" : "chevronRight"}
-                      size={18}
-                      stroke={2.2}
-                      className={s.chev}
-                    />
-                  </button>
-                  <button className={s.ghost} type="button" onClick={() => void remove(p)}>
-                    移除
-                  </button>
-                </div>
-                {expandedId === p.id ? (
-                  <div className={s.models}>
-                    <div className={s.modelsHead}>
-                      <span>{p.name} 的模型</span>
-                      <span className={s.hint}>
-                        未收录的模型按最大输入 1M、最大输出 128K 处理。
-                      </span>
-                    </div>
-                    <div className={s.modelsList}>
-                      {(p.models ?? []).map((m) => (
-                        <ModelLimitRow key={m.id} providerId={p.id} model={m} onSaved={reload} />
-                      ))}
-                      {(p.models ?? []).length === 0 ? (
-                        <div className={s.hint}>该提供商下没有模型。</div>
-                      ) : null}
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            ))}
-            <div className={s.defaultRow}>
-              <label htmlFor="default-model">默认模型</label>
+      {/* ── 默认模型（置顶）──────────────────────────────────── */}
+      <section className={s.block}>
+        <div className={s.card} style={{ borderColor: "var(--accent-line)" }}>
+          {configured.length > 0 ? (
+            <div className={s.defaultRowTop}>
+              <label htmlFor="default-model" className={s.defaultLabel}>
+                默认模型
+              </label>
               {state.settings.defaultModelAuto ? (
-                <span className={s.autoTag} title="尚未手动选择，当前使用系统自动选定的首个可用模型">
+                <span
+                  className={s.autoTag}
+                  title="尚未手动选择，当前使用系统自动选定的首个可用模型"
+                >
                   自动选择
                 </span>
               ) : null}
               <select
                 id="default-model"
-                className={s.select}
+                className={`${s.select} ${s.selectWide}`}
                 value={defaultModel ? `${defaultModel.provider}/${defaultModel.id}` : ""}
                 onChange={(e) => void setDefault(e.target.value)}
               >
@@ -631,15 +744,19 @@ export function ModelsPage() {
                 </option>
                 {configured.map((p) => (
                   <optgroup key={p.id} label={p.name}>
-                    {(p.models ?? []).map((m) => (
-                      <option key={m.id} value={`${p.id}/${m.id}`}>
-                        {m.name}
-                      </option>
-                    ))}
+                    {(p.models ?? [])
+                      .filter((m) => m.enabled)
+                      .map((m) => (
+                        <option key={m.id} value={`${p.id}/${m.id}`}>
+                          {m.name}
+                        </option>
+                      ))}
                   </optgroup>
                 ))}
               </select>
-              <label htmlFor="default-thinking">思考强度</label>
+              <label htmlFor="default-thinking" className={s.defaultLabel}>
+                思考强度
+              </label>
               <select
                 id="default-thinking"
                 className={`${s.select} ${s.selectNarrow}`}
@@ -659,17 +776,94 @@ export function ModelsPage() {
                   </option>
                 ) : null}
               </select>
+              <div className={s.hint}>
+                全部 Bot 默认使用此模型；单个 Bot 可在「Bot 配置 › 基础」中更换。
+              </div>
             </div>
+          ) : (
+            <div className={s.defaultEmpty}>
+              尚未接入模型。请在下方选择提供商并填写 API key，系统将自动选定默认模型。
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* ── 已连接 ───────────────────────────────────────────── */}
+      {configured.length > 0 ? (
+        <section className={s.block}>
+          <div className={s.blockHead}>
+            <h3>已连接</h3>
+            <span className={s.count}>{configured.length}</span>
+          </div>
+          <div className={s.card}>
+            {configured.map((p) => {
+              const enabledModels = (p.models ?? []).filter((m) => m.enabled);
+              return (
+                <div key={p.id}>
+                  <div className={s.row}>
+                    <button
+                      className={s.rowToggle}
+                      type="button"
+                      aria-expanded={expandedId === p.id}
+                      onClick={() => setExpandedId(expandedId === p.id ? undefined : p.id)}
+                    >
+                      <Icon
+                        name={expandedId === p.id ? "chevronDown" : "chevronRight"}
+                        size={14}
+                        stroke={2.4}
+                        className={s.chev}
+                      />
+                      <span className={s.mono} data-on="1">
+                        {monogram(p.name)}
+                      </span>
+                      <span className={s.rowMain}>
+                        <span className={s.rowName}>
+                          {p.name}
+                          {p.builtin ? null : <span className={s.tag}>自定义</span>}
+                          {p.credentialType === "oauth" ? <span className={s.tag}>订阅</span> : null}
+                        </span>
+                        <span className={s.rowMeta}>已选 {p.enabledCount} 个模型</span>
+                      </span>
+                    </button>
+                    <button className={s.ghost} type="button" onClick={() => void remove(p)}>
+                      移除
+                    </button>
+                  </div>
+                  {expandedId === p.id ? (
+                    <div className={s.models}>
+                      <div className={s.modelsHead}>
+                        <span>已选模型</span>
+                        <div className={s.sp} />
+                        <button
+                          className={s.btn}
+                          type="button"
+                          onClick={() => openPickerForProvider(p)}
+                        >
+                          选择模型…
+                        </button>
+                      </div>
+                      <div className={s.modelsList}>
+                        {enabledModels.map((m) => (
+                          <ModelLimitRow
+                            key={m.id}
+                            providerId={p.id}
+                            model={m}
+                            onSaved={reload}
+                            onRemove={() => void removeModel(p, m.id)}
+                          />
+                        ))}
+                        {enabledModels.length === 0 ? (
+                          <div className={s.hint}>该提供商下没有已选模型。</div>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
           </div>
         </section>
-      ) : (
-        <div className={s.empty}>
-          <div className={s.emptyTitle}>还没有接入任何模型</div>
-          <div className={s.emptyText}>
-            从下方选择一个提供商并填入 API key 即可开始对话。若列表中没有所需提供商，请使用页面底部的自定义端点接入。
-          </div>
-        </div>
-      )}
+      ) : null}
 
       {/* ── 添加提供商 ─────────────────────────────────────────── */}
       <section className={s.block}>
@@ -711,7 +905,6 @@ export function ModelsPage() {
             ))}
           </div>
         )}
-
       </section>
 
       {/* ── 自定义端点 ─────────────────────────────────────────── */}
@@ -728,11 +921,7 @@ export function ModelsPage() {
                 <div className={s.kindRow}>
                   {(Object.keys(API_LABEL) as CustomApi[]).map((key) => (
                     <label key={key} className={s.radio}>
-                      <input
-                        type="radio"
-                        checked={api === key}
-                        onChange={() => setApi(key)}
-                      />
+                      <input type="radio" checked={api === key} onChange={() => setApi(key)} />
                       <span>{API_LABEL[key]}</span>
                     </label>
                   ))}
@@ -745,7 +934,7 @@ export function ModelsPage() {
               </div>
             </div>
             <div className={s.frow}>
-              <label>名字</label>
+              <label>名称</label>
               <div className={s.fld}>
                 <input
                   className={s.input}
@@ -792,25 +981,56 @@ export function ModelsPage() {
               <label>模型</label>
               <div className={s.fld}>
                 <div className={s.inlineRow}>
-                  <input
-                    className={s.input}
-                    type="text"
-                    value={modelIds}
-                    placeholder="gpt-4o, gpt-4o-mini"
-                    spellCheck={false}
-                    onChange={(e) => setModelIds(e.target.value)}
-                  />
                   <button
                     className={s.btn}
                     type="button"
                     disabled={probing || !baseUrl.trim() || !apiKey.trim()}
                     onClick={() => void probe()}
                   >
-                    {probing ? "探测中…" : "获取列表"}
+                    {probing ? "获取中…" : "获取模型列表"}
+                  </button>
+                  <span className={s.hint}>
+                    {chosenModels.length > 0 ? `已选 ${chosenModels.length} 个模型` : "尚未选择模型"}
+                  </span>
+                  {chosenModels.length > 0 ? (
+                    <button
+                      className={s.btn}
+                      type="button"
+                      onClick={() => {
+                        if (probedModels.length > 0) setPicker({ kind: "custom", models: probedModels });
+                        else void probe();
+                      }}
+                    >
+                      重新选择…
+                    </button>
+                  ) : null}
+                </div>
+                <div className={s.inlineRow}>
+                  <input
+                    className={s.input}
+                    type="text"
+                    value={manualModel}
+                    placeholder="手动输入 model-id"
+                    spellCheck={false}
+                    onChange={(e) => setManualModel(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter") return;
+                      e.preventDefault();
+                      addManualModel();
+                    }}
+                  />
+                  <button
+                    className={s.btn}
+                    type="button"
+                    disabled={!manualModel.trim()}
+                    onClick={() => addManualModel()}
+                  >
+                    加入
                   </button>
                 </div>
+                {probeError ? <div className={s.errorText}>{probeError}</div> : null}
                 <div className={s.hint}>
-                  多个模型以逗号分隔。「获取列表」将向端点请求模型清单，同时验证 Base URL 与 API key 是否可用。
+                  「获取模型列表」将向端点请求模型清单，同时验证 Base URL 与 API key 是否可用；部分端点不提供该接口，可直接手动输入模型 id。
                 </div>
               </div>
             </div>
@@ -818,7 +1038,7 @@ export function ModelsPage() {
               <button
                 className={s.primary}
                 type="button"
-                disabled={adding || !baseUrl.trim() || !modelIds.trim()}
+                disabled={adding || !baseUrl.trim() || chosenModels.length === 0}
                 onClick={() => void addCustom()}
               >
                 {adding ? "添加中…" : "添加"}
@@ -827,6 +1047,29 @@ export function ModelsPage() {
           </div>
         </div>
       </section>
+
+      {/* ── 模型选择弹窗 ─────────────────────────────────────── */}
+      {picker && pv ? (
+        <ModelPickerDialog
+          key={picker.kind === "custom" ? "custom" : picker.providerId}
+          subtitle={pv.subtitle}
+          models={pv.models}
+          initialSelected={pv.initialSelected}
+          allowManualAdd={pv.allowManualAdd}
+          loading={pv.loading}
+          error={pv.error}
+          onRetry={pv.onRetry}
+          onConfirm={(ids) => {
+            if (picker.kind === "custom") {
+              setChosenModels(ids);
+              setPicker(undefined);
+              return;
+            }
+            void applyEnabled(picker.providerId, ids);
+          }}
+          onClose={() => setPicker(undefined)}
+        />
+      ) : null}
     </>
   );
 }

@@ -345,3 +345,122 @@ test("已有可用默认模型时，再登录别的提供商不覆盖它", async
     assert.equal(settings["defaultModel"], "claude-haiku-4-5");
   });
 });
+
+test("model.enable.set：内置提供商写 settings.json 的 modelEnabled，model.list 跟着过滤", async () => {
+  await withProviderHome(async (home, registry) => {
+    await registry.call("auth.login", { provider: "anthropic", answers: ["k"] }, ctx());
+    const all = (await registry.call("model.list", {}, ctx())) as {
+      models: { id: string; provider: string }[];
+    };
+    const anthropicIds = all.models.filter((m) => m.provider === "anthropic").map((m) => m.id);
+    assert.ok(anthropicIds.length > 1, "anthropic 应当有多个模型");
+
+    const picked = anthropicIds.slice(0, 2);
+    const res = (await registry.call(
+      "model.enable.set",
+      { provider: "anthropic", modelIds: picked },
+      ctx(),
+    )) as { provider: ProviderInfo; defaultChangedTo?: string };
+    assert.equal(res.provider.enabledCount, 2, "enabledCount 跟着变");
+    assert.deepEqual(
+      (res.provider.models ?? []).filter((m) => m.enabled).map((m) => m.id),
+      picked,
+    );
+
+    const settings = readJson(path.join(home, "settings.json")) ?? {};
+    assert.deepEqual(settings["modelEnabled"], { anthropic: picked });
+
+    const after = (await registry.call("model.list", {}, ctx())) as {
+      models: { id: string; provider: string }[];
+    };
+    assert.deepEqual(
+      after.models.filter((m) => m.provider === "anthropic").map((m) => m.id),
+      picked,
+      "model.list 只返回已选的模型",
+    );
+  });
+});
+
+test("model.enable.set：全选不留痕；清空 / 未知模型 / 取消默认模型要重选", async () => {
+  await withProviderHome(async (home, registry) => {
+    await registry.call("auth.login", { provider: "anthropic", answers: ["k"] }, ctx());
+    const { models } = (await registry.call("model.list", {}, ctx())) as {
+      models: { id: string; provider: string }[];
+    };
+    const ids = models.filter((m) => m.provider === "anthropic").map((m) => m.id);
+
+    // 清空 → 拒绝（至少留 1 个）
+    await assert.rejects(
+      () => registry.call("model.enable.set", { provider: "anthropic", modelIds: [] }, ctx()),
+      /至少保留 1 个模型/,
+    );
+    // 不存在的模型 → 拒绝
+    await assert.rejects(
+      () => registry.call("model.enable.set", { provider: "anthropic", modelIds: ["nope"] }, ctx()),
+      /没有模型/,
+    );
+
+    // 只留第 2 个（默认是自动选的第一个）→ 默认自动重选
+    const res = (await registry.call(
+      "model.enable.set",
+      { provider: "anthropic", modelIds: [ids[1]] },
+      ctx(),
+    )) as { defaultChangedTo?: string };
+    assert.equal(res.defaultChangedTo, `anthropic/${ids[1]}`);
+
+    // 全选 → 删掉 modelEnabled 这一项（回到缺省）
+    await registry.call("model.enable.set", { provider: "anthropic", modelIds: ids }, ctx());
+    const settings = readJson(path.join(home, "settings.json")) ?? {};
+    assert.equal(settings["modelEnabled"], undefined);
+  });
+});
+
+test("model.enable.set：自定义端点改写 models.json 的 models 数组，保留原条目", async () => {
+  await withProviderHome(async (home, registry) => {
+    await registry.call(
+      "model.provider.add",
+      {
+        id: "my-vllm",
+        baseUrl: "https://llm.example.com/v1",
+        api: "openai-completions",
+        models: ["qwen-7b", "qwen-14b", "qwen-72b"],
+        apiKey: "sk-1",
+      },
+      ctx(),
+    );
+    // 先改一条规格，验证重选时不被抹掉
+    await registry.call(
+      "model.limits.set",
+      { provider: "my-vllm", modelId: "qwen-7b", contextWindow: 64000 },
+      ctx(),
+    );
+
+    await registry.call(
+      "model.enable.set",
+      { provider: "my-vllm", modelIds: ["qwen-7b", "qwen-72b"] },
+      ctx(),
+    );
+
+    const catalog = readJson(path.join(home, "models.json")) as {
+      providers: Record<
+        string,
+        { models: { id: string; name?: string }[]; modelOverrides?: Record<string, { contextWindow?: number }> }
+      >;
+    };
+    assert.deepEqual(
+      catalog.providers["my-vllm"].models.map((m) => m.id),
+      ["qwen-7b", "qwen-72b"],
+    );
+    assert.ok(
+      catalog.providers["my-vllm"].modelOverrides?.["qwen-7b"]?.contextWindow === 64000,
+      "规格覆盖（modelOverrides）要保留",
+    );
+
+    const providers = (await registry.call("model.providers", {}, ctx())) as {
+      providers: ProviderInfo[];
+    };
+    const p = providers.providers.find((x) => x.id === "my-vllm");
+    assert.equal(p?.enabledCount, 2);
+    assert.equal(p?.modelCount, 2);
+  });
+});

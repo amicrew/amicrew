@@ -50,6 +50,7 @@ test("已实现的方法不被 placeholders 列表覆盖", async () => {
     "turn.steer",
     "model.list",
     "model.default",
+    "model.enable.set",
     "usage.query",
     "channel.list",
     "channel.configure",

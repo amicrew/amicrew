@@ -23,6 +23,7 @@ import path from "node:path";
 import { paths, readJsonFile, writeJsonFile } from "../paths.ts";
 import { clearDefaultModelIfProvider } from "./credentials.ts";
 import { buildModelEntry, resolveModelSpec } from "./catalog.ts";
+import { isModelEnabled, readEnabledModels, writeEnabledModels } from "./enabled.ts";
 import { getModelRuntime, ensureModelRuntimeFresh } from "../runtime/modelRuntime.ts";
 
 /** 自定义端点支持的两种协议 —— 与 pi 的 api id 一一对应。 */
@@ -57,6 +58,8 @@ export type ProviderInfo = {
   sourceLabel?: string;
   /** 存的是哪种凭证。 */
   credentialType?: "api_key" | "oauth";
+  /** 已选（启用）的模型数 —— 未选中的不参与默认模型下拉、对话页模型选择器。 */
+  enabledCount: number;
   /** 已配置的提供商才带全量模型（默认模型下拉、展开配上下文用）。 */
   models?: {
     id: string;
@@ -69,6 +72,8 @@ export type ProviderInfo = {
     vision: boolean;
     /** 我们在 `models.json` 里给它写过 `modelOverrides`（可以「恢复缺省」）。 */
     overridden: boolean;
+    /** 是否已选中（启用）。缺省全选；取消勾选后不参与可选模型。 */
+    enabled: boolean;
   }[];
 };
 
@@ -155,7 +160,11 @@ function toPrompt(p: AuthPrompt): ProviderPrompt {
 }
 
 /** 单个提供商的展示信息。 */
-async function describe(id: string, includeModels: boolean): Promise<ProviderInfo | undefined> {
+async function describe(
+  id: string,
+  includeModels: boolean,
+  enabledMapArg?: Record<string, string[]>,
+): Promise<ProviderInfo | undefined> {
   const runtime = await getModelRuntime();
   const provider = runtime.getProvider(id);
   if (!provider) return undefined;
@@ -163,6 +172,8 @@ async function describe(id: string, includeModels: boolean): Promise<ProviderInf
   const status = runtime.getProviderAuthStatus(id);
   const models = provider.getModels();
   const custom = !builtinIdSet().has(id) && customProviderIds().has(id);
+  // 自定义端点的清单就是 models.json 的 models 数组（没有「启用清单」这一说）。
+  const enabledMap = custom ? {} : (enabledMapArg ?? readEnabledModels());
 
   let credentialType: ProviderInfo["credentialType"];
   if (status.source === "stored") {
@@ -178,6 +189,7 @@ async function describe(id: string, includeModels: boolean): Promise<ProviderInf
     ...(provider.auth.apiKey?.name ? { keyName: provider.auth.apiKey.name } : {}),
     ...(provider.auth.oauth ? { subscription: provider.auth.oauth.name } : {}),
     modelCount: models.length,
+    enabledCount: models.filter((m) => isModelEnabled(id, m.id, enabledMap)).length,
     sampleModels: models.slice(0, 3).map((m) => m.id),
     configured: status.configured,
     ...(status.source ? { source: status.source } : {}),
@@ -210,6 +222,7 @@ async function describe(id: string, includeModels: boolean): Promise<ProviderInf
         // 自定义端点的模型没写 `input` 时 pi 兜底成 ["text"]，运行时也可能压根没这个字段。
         vision: Array.isArray(m.input) && m.input.includes("image"),
         overridden,
+        enabled: isModelEnabled(id, m.id, enabledMap),
       };
     });
   }
@@ -246,9 +259,13 @@ export async function listModels(): Promise<{ models: ModelEntry[] }> {
     typeof settings["defaultModel"] === "string" ? settings["defaultModel"] : "";
 
   const models: ModelEntry[] = [];
+  const enabledMap = readEnabledModels();
   for (const provider of runtime.getProviders()) {
     if (!runtime.getProviderAuthStatus(provider.id).configured) continue;
     for (const m of provider.getModels()) {
+      // 只返回**已选**的模型：未选的（用户在模型选择弹窗里取消勾选的）
+      // 不进默认模型下拉、对话页模型选择器、`/model`。
+      if (!isModelEnabled(provider.id, m.id, enabledMap)) continue;
       models.push({
         id: m.id,
         provider: provider.id,
@@ -320,10 +337,14 @@ export async function ensureDefaultModel(): Promise<{ provider: string; modelId:
   const curProvider = typeof settings["defaultProvider"] === "string" ? settings["defaultProvider"] : "";
   const curModel = typeof settings["defaultModel"] === "string" ? settings["defaultModel"] : "";
   const runtime = await getModelRuntime();
+  // 启用清单只读一次：下面的「默认是否仍可用」与「挑第一个」都要判。
+  const enabledMap = readEnabledModels();
   if (curProvider && curModel) {
     const existing = runtime.getModel(curProvider, curModel);
     const status = runtime.getProviderAuthStatus(curProvider);
-    if (existing && status.configured) {
+    // 被取消勾选的模型不能再当默认（否则下拉里没它、回合却还在用它）。
+    const stillEnabled = existing ? isModelEnabled(curProvider, curModel, enabledMap) : false;
+    if (existing && stillEnabled && status.configured) {
       // 自动选中的默认若只是环境变量里的 key（用户没亲手配过），而用户刚亲手存了
       // 凭证 —— 换成用户存的那家。否则「先发一条消息、再配凭证」时默认会一直停在
       // 环境变量那家上（QA 复现：OPENAI_API_KEY 抢占后存了自定义端点也不换）。
@@ -337,7 +358,7 @@ export async function ensureDefaultModel(): Promise<{ provider: string; modelId:
   const pickFirst = (ids: string[]): { provider: string; modelId: string } | undefined => {
     for (const id of ids) {
       if (!runtime.getProviderAuthStatus(id).configured) continue;
-      const first = runtime.getModels(id)[0];
+      const first = runtime.getModels(id).find((m) => isModelEnabled(id, m.id, enabledMap));
       if (!first) continue;
       return { provider: id, modelId: first.id };
     }
@@ -371,8 +392,9 @@ export async function listProviders(): Promise<{ providers: ProviderInfo[] }> {
   const sorted = sortProviderIds(runtime.getProviders().map((p) => p.id));
 
   const providers: ProviderInfo[] = [];
+  const enabledMap = readEnabledModels();
   for (const id of sorted) {
-    const info = await describe(id, true);
+    const info = await describe(id, true, enabledMap);
     if (info) providers.push(info);
   }
   // 已配置的置顶（保持组内顺序）—— 用户回来先看到「我接了什么」。
@@ -508,8 +530,11 @@ function validateCustom(input: CustomProviderInput, existing: Set<string>): void
   }
   const models = input.models.map((m) => m.trim()).filter(Boolean);
   if (models.length === 0) throw new Error("至少填一个模型 id");
-  if (models.length > 50) throw new Error("一次最多 50 个模型");
+  if (models.length > MAX_CUSTOM_MODELS) throw new Error(`一次最多 ${MAX_CUSTOM_MODELS} 个模型`);
 }
+
+/** 自定义端点一次能选的模型数上限 —— 与 `probeModels` 的返回上限对齐。 */
+export const MAX_CUSTOM_MODELS = 200;
 
 /**
  * 加一个自定义端点：写 `models.json`（**不含 key**），刷新运行时。
@@ -630,6 +655,84 @@ export async function setModelLimits(input: ModelLimitsInput): Promise<ProviderI
 
 export type BackfillResult = { changed: boolean; filled: string[] };
 
+/**
+ * 重选某个提供商「已选（启用）的模型」。
+ *
+ * 两条落盘路径：
+ *   - 内置提供商：pi 的目录删不掉，记到 `settings.json` 的 `modelEnabled`；
+ *     全选时删掉这一项（回到缺省）。
+ *   - 自定义端点：直接改写 `models.json` 的 `models` 数组（只保留选中的）。
+ *     保留原有条目（含手写的 contextWindow / maxTokens / cost），新选的按目录回填。
+ *
+ * 至少要留 1 个模型：清空模型等同于移除凭证，统一走「移除」。
+ * 取消勾选的恰好是当前默认模型 → 自动重选一个，并把新默认返回给调用方。
+ */
+export async function setEnabledModels(
+  providerId: string,
+  modelIds: string[],
+): Promise<{ provider: ProviderInfo; defaultChangedTo?: string }> {
+  const runtime = await getModelRuntime();
+  const provider = runtime.getProvider(providerId);
+  if (!provider) throw new Error(`未知提供商：${providerId}`);
+
+  const all = provider.getModels();
+  const known = new Set(all.map((m) => m.id));
+  const picked = [...new Set(modelIds.map((m) => m.trim()).filter(Boolean))];
+  const unknown = picked.filter((id) => !known.has(id));
+  if (unknown.length > 0) {
+    throw new Error(`${providerId} 下没有模型：${unknown.slice(0, 3).join("、")}`);
+  }
+  if (picked.length === 0) {
+    throw new Error("至少保留 1 个模型；如需清空请使用「移除」提供商。");
+  }
+  if (picked.length > MAX_CUSTOM_MODELS) {
+    throw new Error(`一次最多 ${MAX_CUSTOM_MODELS} 个模型`);
+  }
+
+  const custom = !builtinIdSet().has(providerId) && customProviderIds().has(providerId);
+  if (custom) {
+    const catalog = readModelsJson() ?? {};
+    const providers = { ...(catalog.providers ?? {}) } as Record<string, unknown>;
+    const config = { ...(asRecord(providers[providerId]) ?? {}) };
+    const existing = Array.isArray(config["models"]) ? (config["models"] as unknown[]) : [];
+    const byId = new Map<string, unknown>();
+    for (const item of existing) {
+      const id = asRecord(item)?.["id"];
+      if (typeof id === "string") byId.set(id, item);
+    }
+    // 按运行时顺序排（目录顺序），保留原条目；新加的用目录回填。
+    const pickedSet = new Set(picked);
+    config["models"] = all
+      .filter((m) => pickedSet.has(m.id))
+      .map((m) => byId.get(m.id) ?? buildModelEntry(m.id));
+    providers[providerId] = config;
+    writeModelsJson({ ...catalog, providers });
+    await runtime.refresh({ allowNetwork: false });
+  } else {
+    // 全选 = 删掉这一项（回到缺省），不留一份和缺省一模一样的数组。
+    writeEnabledModels(providerId, picked.length === all.length ? undefined : picked);
+  }
+
+  // 取消勾选 / 移除的恰好是当前默认模型 → 重选一个。
+  const settings = readJsonFile<Record<string, unknown>>(paths.settingsFile) ?? {};
+  let defaultChangedTo: string | undefined;
+  if (settings["defaultProvider"] === providerId) {
+    const cur = typeof settings["defaultModel"] === "string" ? settings["defaultModel"] : "";
+    if (!picked.includes(cur)) {
+      delete settings["defaultProvider"];
+      delete settings["defaultModel"];
+      delete settings["defaultModelAuto"];
+      writeJsonFile(paths.settingsFile, settings);
+      const auto = await ensureDefaultModel();
+      if (auto) defaultChangedTo = `${auto.provider}/${auto.modelId}`;
+    }
+  }
+
+  const info = await describe(providerId, true);
+  if (!info) throw new Error(`写入后读不到提供商：${providerId}`);
+  return { provider: info, ...(defaultChangedTo ? { defaultChangedTo } : {}) };
+}
+
 /** 数值是否「没写 / 写坏了」（写坏了 pi 加载时会直接抛 invalid contextWindow）。 */
 function needsNumber(value: unknown): boolean {
   return typeof value !== "number" || !Number.isFinite(value) || value <= 0;
@@ -724,43 +827,76 @@ export async function removeCustomProvider(providerId: string): Promise<void> {
   await runtime.refresh({ allowNetwork: false });
 }
 
+/** 探测返回的模型条目（id + 规格，规格取自 pi 内置目录）。 */
+export type ProbeModel = { id: string; contextWindow: number; maxTokens: number };
+
 /**
  * 探测端点的模型列表 —— 顺带就是「这个 URL + key 能不能用」的连通性测试。
  *
  * OpenAI 兼容：`GET {baseUrl}/models` + `Authorization: Bearer`
  * Anthropic 兼容：`GET {baseUrl}/v1/models` + `x-api-key`（pi 的 anthropic api
  * 自己会在 baseUrl 后面接 `/v1/...`，所以这里也接）。
+ *
+ * 两种传参：
+ *   - `{ baseUrl, api, apiKey }`：自定义端点表单还没提交时用（现填的 URL + key）；
+ *   - `{ provider }`：已连接的端点重新打开模型选择弹窗时用 —— 密钥不回显，
+ *     所以走运行时已存凭证（`runtime.getAuth`）与 `models.json` 里的地址。
  */
-export async function probeModels(input: {
-  baseUrl: string;
-  api: CustomApi;
-  apiKey: string;
-}): Promise<{ models: string[] }> {
-  if (!CUSTOM_APIS.includes(input.api)) {
-    throw new Error(`协议只能是 ${CUSTOM_APIS.join(" 或 ")}`);
+export async function probeModels(
+  input:
+    | { provider: string }
+    | { baseUrl: string; api: CustomApi; apiKey: string },
+): Promise<{ models: ProbeModel[] }> {
+  let baseUrl: string;
+  let api: CustomApi;
+  let apiKey: string;
+
+  if ("provider" in input) {
+    const runtime = await getModelRuntime();
+    const provider = runtime.getProvider(input.provider);
+    if (!provider) throw new Error(`未知提供商：${input.provider}`);
+    const auth = await runtime.getAuth(input.provider);
+    apiKey = auth?.auth?.apiKey ?? "";
+    if (apiKey.trim() === "") {
+      throw new Error(`${provider.name} 没有已保存的 API key，无法获取模型列表`);
+    }
+    baseUrl = provider.baseUrl ?? "";
+    // 协议写在 models.json 的 `api` 字段上，运行时落到模型对象里。
+    const first = provider.getModels()[0] as { api?: string } | undefined;
+    api = (CUSTOM_APIS as readonly string[]).includes(first?.api ?? "")
+      ? (first?.api as CustomApi)
+      : "openai-completions";
+  } else {
+    baseUrl = input.baseUrl;
+    api = input.api;
+    apiKey = input.apiKey;
+    if (!CUSTOM_APIS.includes(api)) {
+      throw new Error(`协议只能是 ${CUSTOM_APIS.join(" 或 ")}`);
+    }
+    if (apiKey.trim() === "") throw new Error("API key 不能为空");
   }
+
   let url: URL;
   try {
-    url = new URL(input.baseUrl.trim());
+    url = new URL(baseUrl.trim());
   } catch {
     throw new Error("Base URL 不是合法的网址");
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new Error("Base URL 必须是 http 或 https");
   }
-  if (input.apiKey.trim() === "") throw new Error("API key 不能为空");
 
-  const base = input.baseUrl.trim().replace(/\/+$/, "");
+  const base = baseUrl.trim().replace(/\/+$/, "");
   const endpoint =
-    input.api === "anthropic-messages"
+    api === "anthropic-messages"
       ? `${base}${base.endsWith("/v1") ? "" : "/v1"}/models`
       : `${base}/models`;
   const headers: Record<string, string> = { accept: "application/json" };
-  if (input.api === "anthropic-messages") {
-    headers["x-api-key"] = input.apiKey.trim();
+  if (api === "anthropic-messages") {
+    headers["x-api-key"] = apiKey.trim();
     headers["anthropic-version"] = "2023-06-01";
   } else {
-    headers["authorization"] = `Bearer ${input.apiKey.trim()}`;
+    headers["authorization"] = `Bearer ${apiKey.trim()}`;
   }
 
   let res: Response;
@@ -782,7 +918,7 @@ export async function probeModels(input: {
   try {
     payload = await res.json();
   } catch {
-    throw new Error(`${endpoint} 返回的不是 JSON —— 这个端点可能不是 ${input.api} 协议`);
+    throw new Error(`${endpoint} 返回的不是 JSON —— 这个端点可能不是 ${api} 协议`);
   }
   const data = (payload as { data?: unknown; models?: unknown })?.data ?? (payload as { models?: unknown })?.models;
   if (!Array.isArray(data)) {
@@ -791,5 +927,13 @@ export async function probeModels(input: {
   const ids = data
     .map((item) => (typeof item === "string" ? item : (item as { id?: unknown })?.id))
     .filter((id): id is string => typeof id === "string" && id.length > 0);
-  return { models: [...new Set(ids)].slice(0, 200) };
+  // 带上规格：模型选择弹窗每一行都要显示「输入 / 输出上限」，
+  // 不给的话中转站返回的 id 在弹窗里就只剩一个孤零零的字符串。
+  // 规格从 pi 内置目录回填（与添加端点时 `buildModelEntry` 同一套，见 catalog.ts）。
+  return {
+    models: [...new Set(ids)].slice(0, MAX_CUSTOM_MODELS).map((id) => {
+      const spec = resolveModelSpec(id);
+      return { id, contextWindow: spec.contextWindow, maxTokens: spec.maxTokens };
+    }),
+  };
 }

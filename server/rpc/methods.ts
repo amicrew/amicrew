@@ -43,6 +43,7 @@ import {
   logoutProvider,
   probeModels,
   removeCustomProvider,
+  setEnabledModels,
   setModelLimits,
   type CustomApi,
 } from "../models/providers.ts";
@@ -993,13 +994,43 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     }
   });
 
-  /** 探测自定义端点的模型列表 —— 兼作「URL + key 能不能用」的连通性测试。 */
+  /**
+   * 探测自定义端点的模型列表 —— 兼作「URL + key 能不能用」的连通性测试。
+   *
+   * 两种传参：表单未提交时传 `{ baseUrl, api, apiKey }`；已连接的端点重新打开
+   * 模型选择弹窗时只传 `{ provider }`（走已存凭证，密钥不回显）。
+   */
   registry.register("model.probe", async (params) => {
-    const baseUrl = requireString(params, "baseUrl");
-    const api = requireCustomApi(params);
-    const apiKey = requireString(params, "apiKey");
+    const provider = optionalString(params, "provider");
     try {
+      if (provider !== undefined && provider !== "") {
+        return await probeModels({ provider });
+      }
+      const baseUrl = requireString(params, "baseUrl");
+      const api = requireCustomApi(params);
+      const apiKey = requireString(params, "apiKey");
       return await probeModels({ baseUrl, api, apiKey });
+    } catch (err) {
+      return invalid(err);
+    }
+  });
+
+  /**
+   * 重选某个提供商「已选的模型」。
+   *
+   * 内置提供商记在 settings.json（pi 的目录删不掉模型）；自定义端点直接改写
+   * models.json 的 models 数组。取消勾选的恰好是当前默认模型时自动重选，
+   * 返回值里的 `defaultChangedTo` 告诉前端新默认是哪个。
+   */
+  registry.register("model.enable.set", async (params) => {
+    const provider = requireString(params, "provider");
+    const modelIds = optionalStringArray(params, "modelIds") ?? [];
+    try {
+      const res = await setEnabledModels(provider, modelIds);
+      return {
+        provider: res.provider,
+        ...(res.defaultChangedTo ? { defaultChangedTo: res.defaultChangedTo } : {}),
+      };
     } catch (err) {
       return invalid(err);
     }

@@ -136,6 +136,11 @@ export const METHOD_REGISTRY: readonly RpcMethod[] = [
   { name: "model.provider.remove", phase: "v1", description: "移除自定义端点（连同凭证）" },
   { name: "model.probe", phase: "v1", description: "探测自定义端点的模型列表（兼连通性测试）" },
   {
+    name: "model.enable.set",
+    phase: "v1",
+    description: "重选某个提供商已启用的模型（内置写 settings.json，自定义改写 models.json）",
+  },
+  {
     name: "model.limits.set",
     phase: "v1",
     description: "改某个模型的上下文规格（最大输入 / 最大输出），写 models.json 的 modelOverrides",

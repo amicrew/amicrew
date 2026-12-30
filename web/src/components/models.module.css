@@ -122,18 +122,24 @@
   color: var(--fg3);
 }
 
+/* 整行悬停给背景色：只变名字颜色提示太弱（用户根本看不出这行能展开）。 */
+.row:has(.rowToggle:hover) {
+  background: var(--panel3);
+}
+
 /* ── 展开的模型列表（配上下文大小）──────────────────────── */
 .models {
   border-bottom: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
   background: var(--panel2);
 }
 
 .modelsHead {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  padding: 9px 16px 4px;
+  padding: 9px 16px 6px;
   font-size: 12px;
   font-weight: 600;
   color: var(--fg2);
@@ -144,7 +150,7 @@
 }
 
 .modelsList {
-  max-height: 340px;
+  max-height: 260px;
   overflow-y: auto;
   padding-bottom: 8px;
 }
@@ -156,7 +162,6 @@
   align-items: end;
   padding: 7px 16px;
 }
-
 .mname {
   min-width: 0;
   display: flex;
@@ -279,20 +284,38 @@
   line-height: 16px;
 }
 
-.defaultRow {
+/* 默认模型卡片（页面第一块） */
+.defaultRowTop {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 16px;
-  background: var(--panel2);
-  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  padding: 16px 18px;
   flex-wrap: wrap;
 }
 
-.defaultRow label {
-  font-size: 12.5px;
-  color: var(--fg2);
+.defaultLabel {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--fg);
   flex: none;
+}
+
+.defaultEmpty {
+  padding: 18px;
+  font-size: 12.5px;
+  color: var(--fg3);
+  line-height: 1.7;
+}
+
+.selectWide {
+  min-width: 320px;
+  height: 36px;
+}
+
+.errorText {
+  font-size: 12px;
+  color: var(--danger);
+  line-height: 1.6;
 }
 
 /* 「自动选择」标记 —— 默认模型是系统先挑的，用户手动选一次后消失 */
@@ -306,10 +329,6 @@
   padding: 0 5px;
   line-height: 16px;
   flex: none;
-}
-
-.defaultRow .hint {
-  flex-basis: 100%;
 }
 
 .select {
@@ -333,6 +352,11 @@
 
 .selectNarrow {
   min-width: 120px;
+}
+
+/* 页面顶部那张默认模型卡：不靠底色分隔，直接白底 + accent 描边 */
+.defaultRowTop .hint {
+  flex-basis: 100%;
 }
 
 /* ── 空态 ─────────────────────────────────────────────── */
