@@ -494,7 +494,7 @@ test("model.enable.set：自定义端点允许选目录里没有的模型（手�
     const catalog = readJson(path.join(home, "models.json")) as {
       providers: Record<string, { models: { id: string; contextWindow: number }[] }>;
     };
-    const models = catalog.providers["my-vllm"].models;
+    const models = catalog.providers["my-vllm"]!.models;
     assert.deepEqual(
       models.map((m) => m.id),
       ["qwen-7b", "kimi-k3.2-flash"],
