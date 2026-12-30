@@ -75,13 +75,16 @@ function isEmptyJsonFile(file: string): boolean {
  */
 export function importCredentials(
   sourceDir: string,
-  opts: { overwrite?: boolean } = {},
+  opts: { overwrite?: boolean; files?: readonly string[] } = {},
 ): ImportResult {
   const result: ImportResult = { imported: [], skipped: [], missing: [] };
   // `--from ~/.pi/agent`：cmd / PowerShell 不会把 `~` 展开成家目录，Node 也不认 ——
   // 不展开的话四个文件全会报「缺少」，而目录其实就在那儿。
   const dir = expandHome(sourceDir);
-  for (const name of FILES) {
+  // `files` 用来只导模型凭证与端点（网页「导入本机配置」不带 pi 的 settings.json，
+  // 避免把 pi 的 packages / theme 混进 AmiCrew 的 settings.json）。
+  const names = opts.files ? FILES.filter((n) => opts.files!.includes(n)) : FILES;
+  for (const name of names) {
     const src = path.join(dir, name);
     const dst = path.join(paths.root, name);
     if (!fs.existsSync(src)) {

@@ -34,6 +34,7 @@ import {
 } from "./registry.ts";
 import { IdempotencyStore } from "../idempotency/store.ts";
 import { setDefaultModel } from "../models/credentials.ts";
+import { applyLocalSources, scanLocalSources } from "../models/importScan.ts";
 import {
   CUSTOM_APIS,
   addCustomProvider,
@@ -979,6 +980,29 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
       const outcome = await loginWithApiKey(id, [apiKey]);
       if (outcome.status === "ok") return { provider: outcome.info };
       return { provider, needsInput: outcome.prompts };
+    } catch (err) {
+      return invalid(err);
+    }
+  });
+
+  /**
+   * 本机模型配置一键导入（首次安装「模型」页顶部提示卡）。
+   *
+   * `scan` 纯只读：不联网、不写盘、不回传密钥，只返回来源名 / 路径 / 可导入项摘要 / 说明。
+   * `apply` 按勾选来源复制 API key 与自定义端点（OAuth / 订阅登录一律不导），
+   * 完成后刷新运行时快照并自动选定默认模型。返回里只有名称，不含 key。
+   */
+  registry.register("model.import.scan", async () => ({ sources: await scanLocalSources() }));
+
+  registry.register("model.import.apply", async (params) => {
+    const raw = params["sourceIds"];
+    if (!Array.isArray(raw) || !raw.every((s) => typeof s === "string")) {
+      throw new ProtocolError("INVALID_ARGUMENT", "sourceIds 必须是字符串数组", {
+        field: "sourceIds",
+      });
+    }
+    try {
+      return await applyLocalSources({ sourceIds: raw as string[] });
     } catch (err) {
       return invalid(err);
     }

@@ -345,6 +345,22 @@ export type ProviderPrompt = {
 /** `model.probe` 返回的一个模型（规格取自 pi 内置目录）。 */
 export type ProbeModel = { id: string; contextWindow: number; maxTokens: number };
 
+/** `model.import.scan` 的一个可导入项摘要（不含任何密钥）。 */
+export type ImportScanItem = { label: string; detail: string };
+
+/** 本机检测到的一个 CLI 模型配置来源。 */
+export type ImportScanSource = {
+  id: string;
+  name: string;
+  path: string;
+  importable: boolean;
+  items: ImportScanItem[];
+  note?: string;
+};
+
+/** `model.import.apply` 单个来源的导入结果（只含名称，不含密钥）。 */
+export type ImportSourceResult = { id: string; name: string; imported: string[]; skipped: string[] };
+
 /** 一个模型提供商（内置或 `models.json` 里的自定义端点）。 */
 export type ProviderInfo = {
   id: string;
@@ -869,6 +885,11 @@ export const rpc = {
   }) => call<{ provider: ProviderInfo; needsInput?: ProviderPrompt[] }>("model.provider.add", input),
   providerRemove: (provider: string) =>
     call<{ ok: boolean; defaultChangedTo?: string }>("model.provider.remove", { provider }),
+  /** 只读扫描本机已有 CLI 的模型配置（不联网、不写盘、不回传密钥）。 */
+  modelImportScan: () => call<{ sources: ImportScanSource[] }>("model.import.scan"),
+  /** 按勾选来源复制模型凭证与自定义端点，并自动选定默认模型。 */
+  modelImportApply: (sourceIds: string[]) =>
+    call<{ results: ImportSourceResult[] }>("model.import.apply", { sourceIds }),
   /**
    * 探测自定义端点的模型列表 —— 兼作连通性测试。
    *

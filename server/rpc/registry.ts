@@ -145,6 +145,12 @@ export const METHOD_REGISTRY: readonly RpcMethod[] = [
     phase: "v1",
     description: "改某个模型的上下文规格（最大输入 / 最大输出），写 models.json 的 modelOverrides",
   },
+  { name: "model.import.scan", phase: "v1", description: "只读扫描本机已有 CLI 的模型凭证配置" },
+  {
+    name: "model.import.apply",
+    phase: "v1",
+    description: "按勾选来源导入本机模型凭证（复制，不导入订阅 OAuth）",
+  },
   { name: "usage.query", phase: "v1", description: "查用量" },
   // 6.8 系统
   { name: "settings.get", phase: "v1", description: "读全局配置（如默认思考强度）" },

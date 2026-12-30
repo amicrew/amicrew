@@ -508,6 +508,8 @@ export type CustomProviderInput = {
   baseUrl: string;
   api: CustomApi;
   models: string[];
+  /** 导入外部配置时已知的模型规格；没给的字段仍按目录回填。 */
+  modelSpecs?: Record<string, { contextWindow?: number; maxTokens?: number; input?: ("text" | "image")[] }>;
 };
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
@@ -561,7 +563,8 @@ export async function addCustomProvider(input: CustomProviderInput): Promise<Pro
     api: input.api,
     // 规格（窗口 / 最大输出 / 官方价）从 pi 内置目录回填 —— 不写的话 pi 会
     // 兜底成 128k / 16k / 零价，页脚的上下文占用就是假数。见 catalog.ts。
-    models: models.map((id) => buildModelEntry(id)),
+    // 导入外部配置时若源文件已写明规格（modelSpecs），优先用源文件的值。
+    models: models.map((id) => ({ ...buildModelEntry(id), ...(input.modelSpecs?.[id] ?? {}) })),
   };
   writeModelsJson({ ...catalog, providers });
 

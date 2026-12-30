@@ -18,7 +18,15 @@
  * 的模型（3–5 条），全量清单在弹窗里。
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { rpc, type CustomApi, type ModelInfo, type ProbeModel, type ProviderInfo, type ProviderPrompt } from "../lib/rpc";
+import {
+  rpc,
+  type CustomApi,
+  type ImportScanSource,
+  type ModelInfo,
+  type ProbeModel,
+  type ProviderInfo,
+  type ProviderPrompt,
+} from "../lib/rpc";
 import { Icon } from "./Icon";
 import { ModelPickerDialog, type PickerModel } from "./ModelPickerDialog";
 import { useApp } from "../state/store";
@@ -50,6 +58,23 @@ function sourceText(p: ProviderInfo): string {
 function monogram(name: string): string {
   const hit = /[a-z0-9]/i.exec(name);
   return (hit?.[0] ?? "·").toUpperCase();
+}
+
+/** 导入卡行摘要：单项显示「label · detail」，多项列出前几个名称。 */
+function importSummary(s: ImportScanSource): string {
+  if (s.items.length === 0) return "";
+  if (s.items.length === 1) {
+    const it = s.items[0]!;
+    return it.detail ? `${it.label} · ${it.detail}` : it.label;
+  }
+  const labels = s.items.slice(0, 4).map((i) => i.label).join("、");
+  return s.items.length > 4 ? `${labels} 等 ${s.items.length} 项` : labels;
+}
+
+function importDetailTitle(s: ImportScanSource): string {
+  return s.items
+    .map((i) => (i.detail ? `${i.label}（${i.detail}）` : i.label))
+    .join("\n");
 }
 
 /** token 数 → 给人看的写法（1000000 → 1M，200000 → 200K）。 */
@@ -411,6 +436,14 @@ export function ModelsPage() {
   const [probing, setProbing] = useState(false);
   const [adding, setAdding] = useState(false);
 
+  // ── 首次安装：本机已有模型配置检测（已连接非空时不扫也不显示）──
+  const [importSources, setImportSources] = useState<ImportScanSource[]>();
+  const [importChecked, setImportChecked] = useState<Record<string, boolean>>({});
+  // 「稍后再说」只隐藏本次页面会话，不写盘
+  const [importDismissed, setImportDismissed] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const importScanTriedRef = useRef(false);
+
   // ── 已连接的提供商：点一下展开它下面的已选模型 ──────────────
   const [expandedId, setExpandedId] = useState<string>();
   // 展开区里已选模型的筛选词（一次选了 400 个模型时靠它定位）
@@ -455,6 +488,77 @@ export function ModelsPage() {
   });
 
   const configured = useMemo(() => providers.filter((p) => p.configured), [providers]);
+
+  // 初次读完 providers 且已连接为空时扫一次本机配置（纯本地文件读取，不联网）。
+  useEffect(() => {
+    if (loading || importDismissed || importScanTriedRef.current) return;
+    if (configured.length > 0) return;
+    importScanTriedRef.current = true;
+    let alive = true;
+    rpc
+      .modelImportScan()
+      .then(({ sources }) => {
+        if (!alive) return;
+        setImportSources(sources);
+        const init: Record<string, boolean> = {};
+        for (const s of sources) init[s.id] = s.importable;
+        setImportChecked(init);
+      })
+      .catch(() => {
+        // 扫描失败静默处理：不打断手动配置流程。
+        importScanTriedRef.current = false;
+      });
+    return () => {
+      alive = false;
+    };
+  }, [loading, importDismissed, configured.length]);
+
+  const showImportCard =
+    !loading &&
+    !importDismissed &&
+    configured.length === 0 &&
+    (importSources?.some((s) => s.importable) ?? false);
+
+  const importCheckedCount = useMemo(
+    () => (importSources ?? []).filter((s) => s.importable && importChecked[s.id]).length,
+    [importSources, importChecked],
+  );
+
+  async function runImport(): Promise<void> {
+    if (!importSources || importing) return;
+    const sourceIds = importSources.filter((s) => s.importable && importChecked[s.id]).map((s) => s.id);
+    if (sourceIds.length === 0) return;
+    setImporting(true);
+    try {
+      const { results } = await rpc.modelImportApply(sourceIds);
+      const importedSources = results.filter((r) => r.imported.length > 0);
+      const importedLabels = results.flatMap((r) => r.imported);
+      const skipped = results.flatMap((r) => r.skipped);
+      const skippedOther = skipped.filter((x) => !x.endsWith("（已存在）"));
+
+      const parts: string[] = [];
+      if (importedSources.length > 0) {
+        const names =
+          importedLabels.slice(0, 5).join("、") +
+          (importedLabels.length > 5 ? ` 等 ${importedLabels.length} 项` : "");
+        parts.push(`已导入 ${importedSources.length} 个来源：${names || importedSources.map((r) => r.name).join("、")}`);
+      } else {
+        parts.push("未导入新的模型凭证");
+      }
+      if (skipped.length > 0) {
+        const reason = skippedOther.length > 0 ? skippedOther[0]! : "";
+        parts.push(`跳过 ${skipped.length} 项${reason ? `（${reason.slice(0, 40)}）` : "（已存在）"}`);
+      }
+
+      await reload();
+      setImportDismissed(true);
+      toast(parts.join("；"), importedSources.length === 0 && skipped.length > 0 ? "error" : "info");
+    } catch (err) {
+      toast(`导入失败：${err instanceof Error ? err.message : String(err)}`, "error");
+    } finally {
+      setImporting(false);
+    }
+  }
   const available = useMemo(() => {
     const q = query.trim().toLowerCase();
     return providers.filter((p) => {
@@ -858,6 +962,72 @@ export function ModelsPage() {
       <h2>模型</h2>
       <div className={s.sub}>为全部 Bot 配置模型；单个 Bot 可在「Bot 配置 › 基础」中单独覆盖。</div>
 
+      {/* ── 检测到本机已有模型配置（首次安装引导）───────────────── */}
+      {showImportCard && importSources ? (
+        <section className={s.block}>
+          <div className={s.card} style={{ borderColor: "var(--accent-line)" }}>
+            <div className={s.importCard}>
+              <div className={s.importTitle}>检测到本机已有模型配置</div>
+              <div className={s.importSub}>
+                可直接导入，导入为复制，不影响原有 CLI 的配置。
+              </div>
+              <div className={s.importList}>
+                {importSources.map((src) => {
+                  const checked = src.importable && !!importChecked[src.id];
+                  return (
+                    <label
+                      key={src.id}
+                      className={`${s.importRow} ${src.importable ? "" : s.importRowDisabled}`}
+                    >
+                      <input
+                        className={s.importCheck}
+                        type="checkbox"
+                        checked={checked}
+                        disabled={!src.importable || importing}
+                        onChange={(e) =>
+                          setImportChecked((prev) => ({ ...prev, [src.id]: e.target.checked }))
+                        }
+                      />
+                      <span className={s.importName} title={src.path}>
+                        {src.name}
+                      </span>
+                      <span className={s.importRight}>
+                        {src.importable ? (
+                          <span title={importDetailTitle(src)}>{importSummary(src)}</span>
+                        ) : (
+                          <span className={s.importNote}>{src.note ?? "不可导入"}</span>
+                        )}
+                        {src.importable && src.note ? (
+                          <div className={s.importWarn}>{src.note}</div>
+                        ) : null}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+              <div className={s.importActions}>
+                <button
+                  className={s.btn}
+                  type="button"
+                  disabled={importing}
+                  onClick={() => setImportDismissed(true)}
+                >
+                  稍后再说
+                </button>
+                <button
+                  className={s.primary}
+                  type="button"
+                  disabled={importing || importCheckedCount === 0}
+                  onClick={() => void runImport()}
+                >
+                  {importing ? "导入中…" : "导入"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
       {/* ── 默认模型（置顶）──────────────────────────────────── */}
       <section className={s.block}>
         <div className={s.card} style={{ borderColor: "var(--accent-line)" }}>
@@ -904,6 +1074,13 @@ export function ModelsPage() {
               <div className={s.hint}>
                 全部 Bot 默认使用此模型；单个 Bot 可在「Bot 配置 › 基础」中更换。
               </div>
+            </div>
+          ) : showImportCard ? (
+            <div className={s.defaultEmpty}>
+              <span className={s.defaultLabel} style={{ marginRight: 12 }}>
+                默认模型
+              </span>
+              尚未接入，导入后自动选定
             </div>
           ) : (
             <div className={s.defaultEmpty}>
