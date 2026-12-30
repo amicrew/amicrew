@@ -131,9 +131,14 @@ Release build (compiles `server` → `dist/` and builds the web UI): `npm run bu
 
 ### Connect a model
 
-Open **Config › Models**, pick a provider from the list (40+ built-in providers) and paste its API key. If yours isn't there, add a custom endpoint (OpenAI- or Anthropic-compatible) at the bottom of the same page.
+Already have an API key set up locally? You can be chatting in **1 minute**: on first opening the Models page (**Config › Models**, before any provider is connected), AmiCrew automatically detects API key configs from **pi, Claude Code, Codex CLI, CodeBuddy CLI, Qwen Code and ZCode** on your machine, shows an import card, and imports the ones you tick — picking a default model for you.
 
-Migrating from pi? Run the import once manually (it does not migrate automatically on install):
+- **Imports API keys only, not subscription OAuth**: Claude Pro/Max or ChatGPT Plus OAuth logins are skipped (to avoid refresh-token conflicts); if you only have a subscription login, add an API key or a custom endpoint.
+- Importing copies settings into `~/.amicrew` — **your original tools' config files are never modified**.
+
+If there's nothing to import, open **Config › Models**, pick a provider from the list (40+ built-in providers) and paste its API key. If yours isn't there, add a custom endpoint (OpenAI- or Anthropic-compatible) at the bottom of the same page.
+
+Migrating from pi and want its model list and settings copied too? You can also run the manual CLI import (it does not migrate automatically on install):
 
 ```bash
 npx amicrew auth import

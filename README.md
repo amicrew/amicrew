@@ -131,9 +131,14 @@ npm run web:dev
 
 ### 接入模型
 
-打开 **配置 › 模型**，从名单里选一个提供商（支持 40+ 家内置模型商）填入 API key；没有你用的那家，就在同一页底部加自定义端点（OpenAI 兼容 / Anthropic 兼容）。
+本地配过 API key 的话，最快 **1 分钟开聊**：首次打开模型页（**配置 › 模型**，尚未接入模型时）会自动检测本机 **pi、Claude Code、Codex CLI、CodeBuddy CLI、Qwen Code、ZCode** 里的 API key 配置，弹出导入卡，勾选后一键导入，并自动选定默认模型。
 
-从 pi 迁过来的话，手动执行一次导入（安装时不会自动迁移）：
+- **只导 API key，不导官方订阅 OAuth**：Claude Pro/Max、ChatGPT Plus 等订阅登录不会被导入（避免刷新令牌互相挤下线），纯订阅用户请填 API key 或加自定义端点。
+- 导入是复制配置到 `~/.amicrew`，**不会修改原工具的配置文件**。
+
+没有可导入的配置时，从名单里选一个提供商（支持 40+ 家内置模型商）填入 API key；没有你用的那家，就在同一页底部加自定义端点（OpenAI 兼容 / Anthropic 兼容）。
+
+从 pi 迁过来、想连模型列表与设置一起拷过来的话，也可以手动执行一次命令行导入（安装时不会自动迁移）：
 
 ```bash
 npx amicrew auth import
