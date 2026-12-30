@@ -856,7 +856,8 @@ export const rpc = {
    */
   authLogin: (provider: string, answers: string[]) =>
     call<LoginOutcome>("auth.login", { provider, answers }),
-  authLogout: (provider: string) => call<{ ok: boolean }>("auth.logout", { provider }),
+  authLogout: (provider: string) =>
+    call<{ ok: boolean; defaultChangedTo?: string }>("auth.logout", { provider }),
   /** 加自定义端点；给了 `apiKey` 就顺手把凭证存上。 */
   providerAdd: (input: {
     id: string;
@@ -867,7 +868,7 @@ export const rpc = {
     apiKey?: string;
   }) => call<{ provider: ProviderInfo; needsInput?: ProviderPrompt[] }>("model.provider.add", input),
   providerRemove: (provider: string) =>
-    call<{ ok: boolean }>("model.provider.remove", { provider }),
+    call<{ ok: boolean; defaultChangedTo?: string }>("model.provider.remove", { provider }),
   /**
    * 探测自定义端点的模型列表 —— 兼作连通性测试。
    *

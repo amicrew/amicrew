@@ -18,7 +18,7 @@
  * 的模型（3–5 条），全量清单在弹窗里。
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { rpc, type CustomApi, type ProbeModel, type ProviderInfo, type ProviderPrompt } from "../lib/rpc";
+import { rpc, type CustomApi, type ModelInfo, type ProbeModel, type ProviderInfo, type ProviderPrompt } from "../lib/rpc";
 import { Icon } from "./Icon";
 import { ModelPickerDialog, type PickerModel } from "./ModelPickerDialog";
 import { useApp } from "../state/store";
@@ -228,6 +228,115 @@ function ModelLimitRow({
   );
 }
 
+/**
+ * 默认模型选择器 —— 带搜索的下拉。
+ *
+ * 不用原生 `<select>`：接了 OpenRouter 之后模型有 400 多个，一个长 select 根本翻不动。
+ */
+function DefaultModelPicker({
+  providers,
+  current,
+  onPick,
+}: {
+  providers: ProviderInfo[];
+  current?: ModelInfo;
+  onPick: (providerId: string, modelId: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  const q = query.trim().toLowerCase();
+  const groups = providers
+    .map((p) => ({
+      provider: p,
+      models: (p.models ?? [])
+        .filter((m) => m.enabled)
+        .filter(
+          (m) => !q || `${m.name} ${m.id} ${p.id} ${p.name}`.toLowerCase().includes(q),
+        ),
+    }))
+    .filter((g) => g.models.length > 0);
+
+  const total = providers.reduce(
+    (n, p) => n + (p.models ?? []).filter((m) => m.enabled).length,
+    0,
+  );
+
+  return (
+    <div className={s.pickerBox} ref={boxRef}>
+      <button
+        id="default-model"
+        type="button"
+        className={`${s.select} ${s.selectWide} ${s.pickerBtn}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen((v) => !v);
+          setQuery("");
+        }}
+      >
+        <span className={s.pickerLabel}>{current?.name ?? "选一个模型"}</span>
+        <Icon name="chevronDown" size={12} stroke={3} className={s.chev} />
+      </button>
+
+      {open ? (
+        <div className={s.pickerPop} role="listbox" aria-label="选择默认模型">
+          <div className={s.pickerSearch}>
+            <input
+              type="text"
+              value={query}
+              placeholder={`搜索 ${total} 个模型…`}
+              spellCheck={false}
+              autoFocus
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <div className={s.pickerList}>
+            {groups.length === 0 ? (
+              <div className={s.hint} style={{ padding: "16px 14px" }}>
+                没有匹配的模型。
+              </div>
+            ) : (
+              groups.map(({ provider, models }) => (
+                <div key={provider.id}>
+                  <div className={s.pickerGroup}>{provider.name}</div>
+                  {models.map((m) => {
+                    const on = current?.provider === provider.id && current?.id === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        className={on ? `${s.pickerRow} ${s.pickerRowOn}` : s.pickerRow}
+                        onClick={() => {
+                          setOpen(false);
+                          onPick(provider.id, m.id);
+                        }}
+                      >
+                        <span className={s.pickerName}>{m.name}</span>
+                        <span className={s.pickerId}>{m.id}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** 一个提问的输入控件。 */
 function PromptField({
   prompt,
@@ -304,6 +413,11 @@ export function ModelsPage() {
 
   // ── 已连接的提供商：点一下展开它下面的已选模型 ──────────────
   const [expandedId, setExpandedId] = useState<string>();
+  // 展开区里已选模型的筛选词（一次选了 400 个模型时靠它定位）
+  const [modelFilter, setModelFilter] = useState("");
+  const modelsListRef = useRef<HTMLDivElement>(null);
+  // 规格保存会 reload() 重渲染 —— 先记下滚动位置，渲染完恢复，否则长列表里一改值就跳走。
+  const scrollTopRef = useRef(0);
 
   // ── 模型选择弹窗（已连接 / 自定义端点共用）──────────────────
   const [picker, setPicker] = useState<
@@ -335,6 +449,11 @@ export function ModelsPage() {
     void reload();
   }, [reload]);
 
+  useEffect(() => {
+    const el = modelsListRef.current;
+    if (el) el.scrollTop = scrollTopRef.current;
+  });
+
   const configured = useMemo(() => providers.filter((p) => p.configured), [providers]);
   const available = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -347,6 +466,16 @@ export function ModelsPage() {
 
   const selected = providers.find((p) => p.id === selectedId);
   const defaultModel = state.models.find((m) => m.isDefault);
+
+  /** 展开区里按筛选词过滤已选模型（没输入就是全部）。 */
+  function filteredModels(p: ProviderInfo): ProviderModel[] {
+    const enabled = (p.models ?? []).filter((m) => m.enabled);
+    const q = modelFilter.trim().toLowerCase();
+    if (!q) return enabled;
+    return enabled.filter(
+      (m) => m.id.toLowerCase().includes(q) || m.name.toLowerCase().includes(q),
+    );
+  }
 
   /** 接入面板 —— 渲染在选中卡片所在那一行的下面（占满整行）。 */
   const panel = selected ? (
@@ -480,10 +609,11 @@ export function ModelsPage() {
     // 内置的只删凭证（它还在名单里、变回未连接），自定义的连端点一起删 —— 动作不同，叫法统一。
     if (!window.confirm(`移除 ${p.name}？\n已经用这个提供商跑过的会话不受影响。`)) return;
     try {
-      if (p.builtin) await rpc.authLogout(p.id);
-      else await rpc.providerRemove(p.id);
+      const res = p.builtin ? await rpc.authLogout(p.id) : await rpc.providerRemove(p.id);
       toast(`已移除 ${p.name}`);
+      if (res.defaultChangedTo) toast(`默认模型已切换为 ${res.defaultChangedTo}`);
       if (selectedId === p.id) close();
+      if (expandedId === p.id) setExpandedId(undefined);
       await reload();
     } catch (err) {
       toast(`操作失败：${err instanceof Error ? err.message : String(err)}`, "error");
@@ -643,22 +773,32 @@ export function ModelsPage() {
         allowManualAdd: boolean;
         loading: boolean;
         error: string;
+        maxSelect?: number;
         onRetry?: () => void;
       }
     | undefined {
     if (!picker) return undefined;
     if (picker.kind === "custom") {
+      // 已选但探测清单里没有的 id（表单里手动输入的）也要补进列表 —— 否则弹窗显示
+      // 「已选 N」却一条都不打勾，一确认就被清空。
+      const seen = new Set(picker.models.map((m) => m.id));
+      const fromProbe: PickerModel[] = picker.models.map((m) => ({
+        id: m.id,
+        name: m.id,
+        contextWindow: m.contextWindow,
+        maxTokens: m.maxTokens,
+        vision: false,
+      }));
+      const kept: PickerModel[] = chosenModels
+        .filter((id) => !seen.has(id))
+        .map((id) => ({ id, name: id, contextWindow: 0, maxTokens: 0, vision: false }));
       return {
         subtitle: "自定义端点 · 已获取模型列表",
-        models: picker.models.map((m) => ({
-          id: m.id,
-          name: m.id,
-          contextWindow: m.contextWindow,
-          maxTokens: m.maxTokens,
-          vision: false,
-        })),
+        models: [...fromProbe, ...kept],
         initialSelected: chosenModels.length > 0 ? chosenModels : picker.models.map((m) => m.id),
         allowManualAdd: true,
+        // 与后端 `MAX_CUSTOM_MODELS` 对齐：超了在这里就拦，别等确认后关弹窗再报错。
+        maxSelect: 200,
         loading: false,
         error: "",
       };
@@ -697,7 +837,8 @@ export function ModelsPage() {
       allowManualAdd: !p.builtin,
       loading: picker.loading,
       error: picker.error,
-      ...(p.builtin ? {} : { onRetry: () => void probeConnected(p.id) }),
+      // 自定义端点（含已连接的）后端有 200 个上限；内置的不限制。
+      ...(p.builtin ? {} : { onRetry: () => void probeConnected(p.id), maxSelect: 200 }),
     };
   }
 
@@ -733,27 +874,11 @@ export function ModelsPage() {
                   自动选择
                 </span>
               ) : null}
-              <select
-                id="default-model"
-                className={`${s.select} ${s.selectWide}`}
-                value={defaultModel ? `${defaultModel.provider}/${defaultModel.id}` : ""}
-                onChange={(e) => void setDefault(e.target.value)}
-              >
-                <option value="" disabled>
-                  选一个模型
-                </option>
-                {configured.map((p) => (
-                  <optgroup key={p.id} label={p.name}>
-                    {(p.models ?? [])
-                      .filter((m) => m.enabled)
-                      .map((m) => (
-                        <option key={m.id} value={`${p.id}/${m.id}`}>
-                          {m.name}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
-              </select>
+              <DefaultModelPicker
+                providers={configured}
+                current={defaultModel}
+                onPick={(providerId, modelId) => void setDefault(`${providerId}/${modelId}`)}
+              />
               <label htmlFor="default-thinking" className={s.defaultLabel}>
                 思考强度
               </label>
@@ -805,7 +930,12 @@ export function ModelsPage() {
                       className={s.rowToggle}
                       type="button"
                       aria-expanded={expandedId === p.id}
-                      onClick={() => setExpandedId(expandedId === p.id ? undefined : p.id)}
+                      onClick={() => {
+                        const next = expandedId === p.id ? undefined : p.id;
+                        setExpandedId(next);
+                        setModelFilter("");
+                        scrollTopRef.current = 0;
+                      }}
                     >
                       <Icon
                         name={expandedId === p.id ? "chevronDown" : "chevronRight"}
@@ -833,6 +963,21 @@ export function ModelsPage() {
                     <div className={s.models}>
                       <div className={s.modelsHead}>
                         <span>已选模型</span>
+                        {enabledModels.length > 8 ? (
+                          <input
+                            className={s.filterInput}
+                            type="text"
+                            value={modelFilter}
+                            placeholder="筛选已选模型…"
+                            spellCheck={false}
+                            onChange={(e) => setModelFilter(e.target.value)}
+                          />
+                        ) : null}
+                        {filteredModels(p).length !== enabledModels.length ? (
+                          <span className={s.hint}>
+                            {filteredModels(p).length} / {enabledModels.length}
+                          </span>
+                        ) : null}
                         <div className={s.sp} />
                         <button
                           className={s.btn}
@@ -842,8 +987,14 @@ export function ModelsPage() {
                           选择模型…
                         </button>
                       </div>
-                      <div className={s.modelsList}>
-                        {enabledModels.map((m) => (
+                      <div
+                        className={s.modelsList}
+                        ref={modelsListRef}
+                        onScroll={(e) => {
+                          scrollTopRef.current = e.currentTarget.scrollTop;
+                        }}
+                      >
+                        {filteredModels(p).map((m) => (
                           <ModelLimitRow
                             key={m.id}
                             providerId={p.id}
@@ -854,6 +1005,8 @@ export function ModelsPage() {
                         ))}
                         {enabledModels.length === 0 ? (
                           <div className={s.hint}>该提供商下没有已选模型。</div>
+                        ) : filteredModels(p).length === 0 ? (
+                          <div className={s.hint}>没有匹配「{modelFilter.trim()}」的已选模型。</div>
                         ) : null}
                       </div>
                     </div>
@@ -928,8 +1081,8 @@ export function ModelsPage() {
                 </div>
                 <div className={s.hint}>
                   {api === "openai-completions"
-                    ? "适用于大多数自建或中转服务，请求地址为 {Base URL}/chat/completions。"
-                    : "Anthropic 协议，请求地址为 {Base URL}/v1/messages，凭证通过 x-api-key 传递。"}
+                    ? "适用于大多数自建或中转服务，请求地址为 Base URL 后接 /chat/completions。"
+                    : "Anthropic 协议，请求地址为 Base URL 后接 /v1/messages，凭证通过 x-api-key 传递。"}
                 </div>
               </div>
             </div>
@@ -1058,6 +1211,7 @@ export function ModelsPage() {
           allowManualAdd={pv.allowManualAdd}
           loading={pv.loading}
           error={pv.error}
+          maxSelect={pv.maxSelect}
           onRetry={pv.onRetry}
           onConfirm={(ids) => {
             if (picker.kind === "custom") {

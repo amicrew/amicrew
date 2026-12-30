@@ -487,12 +487,19 @@ export async function loginWithApiKey(
   return { status: "ok", provider: providerId, info };
 }
 
-/** 删除某个提供商的凭证（`auth.json` 里那条）。 */
-export async function logoutProvider(providerId: string): Promise<void> {
+/**
+ * 删除某个提供商的凭证（`auth.json` 里那条）。
+ *
+ * 删掉的恰好是默认模型所在的提供商时，立刻重选一个（不然页面下拉会空着，
+ * 直到去对话页发一条消息才被动补选）。
+ */
+export async function logoutProvider(providerId: string): Promise<{ defaultChangedTo?: string }> {
   const runtime = await getModelRuntime();
   if (!runtime.getProvider(providerId)) throw new Error(`未知提供商：${providerId}`);
   await runtime.logout(providerId);
   clearDefaultModelIfProvider(providerId);
+  const auto = await ensureDefaultModel();
+  return auto ? { defaultChangedTo: `${auto.provider}/${auto.modelId}` } : {};
 }
 
 export type CustomProviderInput = {
@@ -683,10 +690,6 @@ export async function setEnabledModels(
   if (picked.length === 0) {
     throw new Error("至少保留 1 个模型；如需清空请使用「移除」提供商。");
   }
-  if (picked.length > MAX_CUSTOM_MODELS) {
-    throw new Error(`一次最多 ${MAX_CUSTOM_MODELS} 个模型`);
-  }
-
   const custom = !builtinIdSet().has(providerId) && customProviderIds().has(providerId);
   if (!custom) {
     // 内置提供商的目录删不掉，id 写错只会得到一个永远选不中的勾选 —— 直接拒绝。
@@ -694,8 +697,13 @@ export async function setEnabledModels(
     if (unknown.length > 0) {
       throw new Error(`${providerId} 下没有模型：${unknown.slice(0, 3).join("、")}`);
     }
+    // 上限只管自定义端点（它的清单来自中转站 `/models`，量不可控）。
+    // 内置目录是 pi 固定的，OpenRouter 本身就有 412 个 —— 不能让它连全选都存不了。
   }
   if (custom) {
+    if (picked.length > MAX_CUSTOM_MODELS) {
+      throw new Error(`一次最多 ${MAX_CUSTOM_MODELS} 个模型`);
+    }
     const catalog = readModelsJson() ?? {};
     const providers = { ...(catalog.providers ?? {}) } as Record<string, unknown>;
     const config = { ...(asRecord(providers[providerId]) ?? {}) };
@@ -810,7 +818,7 @@ export function backfillCustomModels(): BackfillResult {
 }
 
 /** 移除自定义端点（连同它的凭证）。内置提供商不能这样删。 */
-export async function removeCustomProvider(providerId: string): Promise<void> {
+export async function removeCustomProvider(providerId: string): Promise<{ defaultChangedTo?: string }> {
   const catalog = readModelsJson();
   const providers = { ...(catalog?.providers ?? {}) } as Record<string, unknown>;
   if (!(providerId in providers)) {
@@ -831,6 +839,8 @@ export async function removeCustomProvider(providerId: string): Promise<void> {
   writeModelsJson({ ...(catalog ?? {}), providers });
   clearDefaultModelIfProvider(providerId);
   await runtime.refresh({ allowNetwork: false });
+  const auto = await ensureDefaultModel();
+  return auto ? { defaultChangedTo: `${auto.provider}/${auto.modelId}` } : {};
 }
 
 /** 探测返回的模型条目（id + 规格，规格取自 pi 内置目录）。 */

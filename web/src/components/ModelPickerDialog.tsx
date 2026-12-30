@@ -39,6 +39,7 @@ export function ModelPickerDialog({
   error = "",
   onRetry,
   allowManualAdd = false,
+  maxSelect,
   onConfirm,
   onClose,
 }: {
@@ -50,6 +51,8 @@ export function ModelPickerDialog({
   onRetry?: () => void;
   /** 允许在列表里没有的模型 id 手动加入（中转站 `/models` 常常不全）。 */
   allowManualAdd?: boolean;
+  /** 最多能选几个（自定义端点有上限；不传 = 不限制）。超了禁用确认并提示。 */
+  maxSelect?: number;
   onConfirm: (ids: string[]) => void;
   onClose: () => void;
 }) {
@@ -167,6 +170,13 @@ export function ModelPickerDialog({
             {query.trim() || onlySelected ? ` · 筛选 ${filtered.length} / ${total}` : ""}
           </span>
         </div>
+        {maxSelect !== undefined && selected.size > maxSelect ? (
+          <div className={s.errorBox}>
+            <span>
+              最多选 {maxSelect} 个模型，当前已选 {selected.size} 个，请取消一部分后再确认。
+            </span>
+          </div>
+        ) : null}
         <label className={s.onlyRow}>
           <input
             type="checkbox"
@@ -261,7 +271,7 @@ export function ModelPickerDialog({
             <button
               className={s.primary}
               type="button"
-              disabled={loading || selected.size === 0}
+              disabled={loading || selected.size === 0 || (maxSelect !== undefined && selected.size > maxSelect)}
               onClick={() =>
                 // 按列表顺序交回（而不是勾选顺序）：写入 models.json 后顺序与弹窗里看到的一致
                 onConfirm(all.filter((m) => selected.has(m.id)).map((m) => m.id))

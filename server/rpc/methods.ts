@@ -953,8 +953,8 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
   registry.register("auth.logout", async (params) => {
     const provider = requireString(params, "provider");
     try {
-      await logoutProvider(provider);
-      return { ok: true, provider };
+      const res = await logoutProvider(provider);
+      return { ok: true, provider, ...(res.defaultChangedTo ? { defaultChangedTo: res.defaultChangedTo } : {}) };
     } catch (err) {
       return invalid(err);
     }
@@ -987,8 +987,8 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
   registry.register("model.provider.remove", async (params) => {
     const provider = requireString(params, "provider");
     try {
-      await removeCustomProvider(provider);
-      return { ok: true, provider };
+      const res = await removeCustomProvider(provider);
+      return { ok: true, provider, ...(res.defaultChangedTo ? { defaultChangedTo: res.defaultChangedTo } : {}) };
     } catch (err) {
       return invalid(err);
     }

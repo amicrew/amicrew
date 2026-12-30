@@ -509,3 +509,58 @@ test("model.enable.set：自定义端点允许选目录里没有的模型（手�
     );
   });
 });
+
+test("model.enable.set：内置提供商超过 200 个模型也能保存（上限只管自定义端点）", async () => {
+  await withProviderHome(async (_home, registry) => {
+    await registry.call("auth.login", { provider: "openrouter", answers: ["k"] }, ctx());
+    const { providers } = (await registry.call("model.providers", {}, ctx())) as {
+      providers: ProviderInfo[];
+    };
+    const p = providers.find((x) => x.id === "openrouter");
+    const all = (p?.models ?? []).filter((m) => m.enabled).map((m) => m.id);
+    assert.ok(all.length > 200, `openrouter 应当超过 200 个模型（实际 ${all.length}）`);
+
+    // 全选 → 不应报「一次最多 200 个模型」
+    await registry.call("model.enable.set", { provider: "openrouter", modelIds: all }, ctx());
+    // 移除一个（提交 400+ 个）→ 同样能存
+    const res = (await registry.call(
+      "model.enable.set",
+      { provider: "openrouter", modelIds: all.slice(1) },
+      ctx(),
+    )) as { provider: ProviderInfo };
+    assert.equal(res.provider.enabledCount, all.length - 1);
+  });
+});
+
+test("删凭证 / 移除端点时立刻重选默认模型并返回 defaultChangedTo", async () => {
+  await withProviderHome(async (_home, registry) => {
+    await registry.call("auth.login", { provider: "anthropic", answers: ["k"] }, ctx());
+    await registry.call("auth.login", { provider: "openai", answers: ["k2"] }, ctx());
+    await registry.call("model.default", { provider: "anthropic", modelId: "claude-haiku-4-5" }, ctx());
+
+    const res = (await registry.call("auth.logout", { provider: "anthropic" }, ctx())) as {
+      defaultChangedTo?: string;
+    };
+    assert.ok(res.defaultChangedTo, "删掉默认模型所在的提供商后要返回重选结果");
+    assert.ok(res.defaultChangedTo!.startsWith("openai/"), `应当重选到还剩下的 openai，实际 ${res.defaultChangedTo}`);
+
+    // 自定义端点同理
+    await registry.call(
+      "model.provider.add",
+      {
+        id: "my-vllm",
+        baseUrl: "https://llm.example.com/v1",
+        api: "openai-completions",
+        models: ["qwen-7b"],
+        apiKey: "sk-1",
+      },
+      ctx(),
+    );
+    await registry.call("model.default", { provider: "my-vllm", modelId: "qwen-7b" }, ctx());
+    const removed = (await registry.call("model.provider.remove", { provider: "my-vllm" }, ctx())) as {
+      defaultChangedTo?: string;
+    };
+    assert.ok(removed.defaultChangedTo, "移除端点后要返回重选结果");
+    assert.ok(removed.defaultChangedTo!.startsWith("openai/"));
+  });
+});
