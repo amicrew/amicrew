@@ -1,7 +1,7 @@
 /**
  * 「添加提供商」合并变体 + 常用 / 更多两档（`web/src/lib/providerCards.ts` 纯逻辑）。
  *
- * 覆盖：43 个内置 id 合并成 32 张卡（常用 12 顺序、更多 20 字母序）、套餐切换项完整名称、
+ * 覆盖：44 个内置 id 合并成 33 张卡（常用 12 顺序、更多 21 字母序）、套餐切换项完整名称、
  * 面板内变体切换定位（含 Qwen 两维、小米按量 / Token Plan 条件区域组）、已配置成员禁用/隐藏、搜索命中。
  */
 import { test } from "node:test";
@@ -23,6 +23,7 @@ const ALL_BUILTIN_IDS = [
   "openai-codex", "opencode", "opencode-go", "qwen-token-plan", "qwen-token-plan-individual",
   "qwen-token-plan-individual-cn", "radius", "together", "typesafe", "vercel-ai-gateway", "xiaomi",
   "xiaomi-token-plan-ams", "xiaomi-token-plan-cn", "xiaomi-token-plan-sgp", "zai-coding-cn",
+  "google-ai-ultra",
 ];
 
 const NAMES: Record<string, string> = {
@@ -44,12 +45,12 @@ function fakeProviders(configuredIds: string[] = []): CardProvider[] {
   }));
 }
 
-test("43 个内置提供商合并成 32 张卡：常用 12 顺序正确、更多 20 按字母序", () => {
+test("44 个内置提供商合并成 33 张卡：常用 12 顺序正确、更多 21 按字母序", () => {
   const cards = buildProviderCards(fakeProviders());
   const { common, more, total } = selectProviderCards(cards, "");
-  assert.equal(total, 32);
+  assert.equal(total, 33);
   assert.equal(common.length, 12);
-  assert.equal(more.length, 20);
+  assert.equal(more.length, 21);
   assert.deepEqual(
     common.map((c) => c.key),
     ["deepseek", "kimi", "glm", "minimax", "qwen-plan", "xiaomi", "anthropic", "openai", "google", "openrouter", "xai", "opencode"],
@@ -66,6 +67,7 @@ test("43 个内置提供商合并成 32 张卡：常用 12 顺序正确、更多
   const moreTitles = more.map((c) => c.title);
   assert.deepEqual(moreTitles, [...moreTitles].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : 1)));
   assert.ok(!more.some((c) => c.key === "kimi-coding"));
+  assert.ok(more.some((c) => c.key === "google-ai-ultra"));
 
   const glm = common.find((c) => c.key === "glm")!;
   assert.equal(glm.subtitle, "按量 / Coding 套餐");
@@ -122,7 +124,7 @@ test("已配置成员不再作为默认可选变体；全部变体已配置时�
     buildProviderCards(fakeProviders(["moonshotai-cn", "moonshotai", "kimi-coding"])),
     "",
   );
-  assert.equal(fullSel.total, 31);
+  assert.equal(fullSel.total, 32);
   assert.ok(!fullSel.common.some((c) => c.key === "kimi"));
   assert.equal(fullSel.common.length, 11);
 });
