@@ -447,12 +447,14 @@ test("model.enable.set：自定义端点改写 models.json 的 models 数组，�
         { models: { id: string; name?: string }[]; modelOverrides?: Record<string, { contextWindow?: number }> }
       >;
     };
+    const entry = catalog.providers["my-vllm"];
+    assert.ok(entry, "models.json 里应当有 my-vllm");
     assert.deepEqual(
-      catalog.providers["my-vllm"].models.map((m) => m.id),
+      entry.models.map((m) => m.id),
       ["qwen-7b", "qwen-72b"],
     );
     assert.ok(
-      catalog.providers["my-vllm"].modelOverrides?.["qwen-7b"]?.contextWindow === 64000,
+      entry.modelOverrides?.["qwen-7b"]?.contextWindow === 64000,
       "规格覆盖（modelOverrides）要保留",
     );
 
