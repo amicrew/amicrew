@@ -466,3 +466,46 @@ test("model.enable.set：自定义端点改写 models.json 的 models 数组，�
     assert.equal(p?.modelCount, 2);
   });
 });
+
+test("model.enable.set：自定义端点允许选目录里没有的模型（手动添加）", async () => {
+  await withProviderHome(async (home, registry) => {
+    await registry.call(
+      "model.provider.add",
+      {
+        id: "my-vllm",
+        baseUrl: "https://llm.example.com/v1",
+        api: "openai-completions",
+        models: ["qwen-7b"],
+        apiKey: "sk-1",
+      },
+      ctx(),
+    );
+
+    const res = (await registry.call(
+      "model.enable.set",
+      { provider: "my-vllm", modelIds: ["qwen-7b", "kimi-k3.2-flash"] },
+      ctx(),
+    )) as { provider: ProviderInfo };
+    assert.deepEqual(
+      (res.provider.models ?? []).filter((m) => m.enabled).map((m) => m.id),
+      ["qwen-7b", "kimi-k3.2-flash"],
+    );
+
+    const catalog = readJson(path.join(home, "models.json")) as {
+      providers: Record<string, { models: { id: string; contextWindow: number }[] }>;
+    };
+    const models = catalog.providers["my-vllm"].models;
+    assert.deepEqual(
+      models.map((m) => m.id),
+      ["qwen-7b", "kimi-k3.2-flash"],
+    );
+    assert.ok(models[1].contextWindow > 0, "新条目要带上回填的规格");
+
+    // 内置提供商仍拒绝未知 id
+    await registry.call("auth.login", { provider: "anthropic", answers: ["k"] }, ctx());
+    await assert.rejects(
+      () => registry.call("model.enable.set", { provider: "anthropic", modelIds: ["nope"] }, ctx()),
+      /没有模型/,
+    );
+  });
+});

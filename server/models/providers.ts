@@ -663,6 +663,8 @@ export type BackfillResult = { changed: boolean; filled: string[] };
  *     全选时删掉这一项（回到缺省）。
  *   - 自定义端点：直接改写 `models.json` 的 `models` 数组（只保留选中的）。
  *     保留原有条目（含手写的 contextWindow / maxTokens / cost），新选的按目录回填。
+ *     自定义端点允许选目录里没有的 id（中转站 `/models` 常常不全，弹窗也允许手动加）
+ *     —— 这类 id 直接按回填规格写成新条目。
  *
  * 至少要留 1 个模型：清空模型等同于移除凭证，统一走「移除」。
  * 取消勾选的恰好是当前默认模型 → 自动重选一个，并把新默认返回给调用方。
@@ -678,10 +680,6 @@ export async function setEnabledModels(
   const all = provider.getModels();
   const known = new Set(all.map((m) => m.id));
   const picked = [...new Set(modelIds.map((m) => m.trim()).filter(Boolean))];
-  const unknown = picked.filter((id) => !known.has(id));
-  if (unknown.length > 0) {
-    throw new Error(`${providerId} 下没有模型：${unknown.slice(0, 3).join("、")}`);
-  }
   if (picked.length === 0) {
     throw new Error("至少保留 1 个模型；如需清空请使用「移除」提供商。");
   }
@@ -690,6 +688,13 @@ export async function setEnabledModels(
   }
 
   const custom = !builtinIdSet().has(providerId) && customProviderIds().has(providerId);
+  if (!custom) {
+    // 内置提供商的目录删不掉，id 写错只会得到一个永远选不中的勾选 —— 直接拒绝。
+    const unknown = picked.filter((id) => !known.has(id));
+    if (unknown.length > 0) {
+      throw new Error(`${providerId} 下没有模型：${unknown.slice(0, 3).join("、")}`);
+    }
+  }
   if (custom) {
     const catalog = readModelsJson() ?? {};
     const providers = { ...(catalog.providers ?? {}) } as Record<string, unknown>;
@@ -700,11 +705,12 @@ export async function setEnabledModels(
       const id = asRecord(item)?.["id"];
       if (typeof id === "string") byId.set(id, item);
     }
-    // 按运行时顺序排（目录顺序），保留原条目；新加的用目录回填。
+    // 已存在的按运行时顺序排（目录顺序），保留原条目；新加的（含目录里没有的）
+    // 按用户选的顺序接在后面，用目录回填规格。
     const pickedSet = new Set(picked);
-    config["models"] = all
-      .filter((m) => pickedSet.has(m.id))
-      .map((m) => byId.get(m.id) ?? buildModelEntry(m.id));
+    const existed = all.filter((m) => pickedSet.has(m.id)).map((m) => m.id);
+    const added = picked.filter((id) => !known.has(id));
+    config["models"] = [...existed, ...added].map((id) => byId.get(id) ?? buildModelEntry(id));
     providers[providerId] = config;
     writeModelsJson({ ...catalog, providers });
     await runtime.refresh({ allowNetwork: false });
