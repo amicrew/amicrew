@@ -2,7 +2,7 @@
  * 模型提供商目录与凭证写入 —— 网页端「模型」页的后端。
  *
  * 三件事：
- *   1. 列出 pi 支持的**全部**提供商（内置 44 个 + `models.json` 里的自定义端点），
+ *   1. 列出 pi 支持的**全部**提供商（内置 40+ 个 + `models.json` 里的自定义端点），
  *      带上「是否已配置 / 凭证从哪来」；
  *   2. 用 pi 自己的登录流程存 API key（`ModelRuntime.login` → `auth.json`），
  *      **不自己拼凭证文件格式** —— 少一处与 pi 漂移的可能；
@@ -16,7 +16,7 @@
  * Copilot 等需要浏览器跳转 + 设备码轮询，是另一块 UI。这里只在目录里如实标注
  * 「支持订阅登录」，网页端暂不提供入口。
  */
-import { getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
+import { getAllBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 import type { AuthPrompt } from "@earendil-works/pi-ai";
 import fs from "node:fs";
 import path from "node:path";
@@ -669,8 +669,10 @@ export type BackfillResult = { changed: boolean; filled: string[] };
  * 重选某个提供商「已选（启用）的模型」。
  *
  * 两条落盘路径：
- *   - 内置提供商：pi 的目录删不掉，记到 `settings.json` 的 `modelEnabled`；
- *     全选时删掉这一项（回到缺省）。
+ *   - 内置提供商：勾选清单记到 `settings.json` 的 `modelEnabled`（全选时删掉这一项
+ *     回到缺省）；另外允许手动添加 pi 目录里还没有的新模型 id —— 这些目录外的 id
+ *     写进 `models.json` 的 `models` 数组（pi 会叠加到内置目录之后，api / baseUrl
+ *     自动继承该提供商现有模型），取消勾选时从该数组移除。`modelOverrides` 保留不动。
  *   - 自定义端点：直接改写 `models.json` 的 `models` 数组（只保留选中的）。
  *     保留原有条目（含手写的 contextWindow / maxTokens / cost），新选的按目录回填。
  *     自定义端点允许选目录里没有的 id（中转站 `/models` 常常不全，弹窗也允许手动加）
@@ -693,16 +695,9 @@ export async function setEnabledModels(
   if (picked.length === 0) {
     throw new Error("至少保留 1 个模型；如需清空请使用「移除」提供商。");
   }
+  // 上限只管自定义端点（它的清单来自中转站 `/models`，量不可控）。
+  // 内置目录是 pi 固定的（OpenRouter 400+），手动补几个也不该卡 200。
   const custom = !builtinIdSet().has(providerId) && customProviderIds().has(providerId);
-  if (!custom) {
-    // 内置提供商的目录删不掉，id 写错只会得到一个永远选不中的勾选 —— 直接拒绝。
-    const unknown = picked.filter((id) => !known.has(id));
-    if (unknown.length > 0) {
-      throw new Error(`${providerId} 下没有模型：${unknown.slice(0, 3).join("、")}`);
-    }
-    // 上限只管自定义端点（它的清单来自中转站 `/models`，量不可控）。
-    // 内置目录是 pi 固定的，OpenRouter 本身就有 412 个 —— 不能让它连全选都存不了。
-  }
   if (custom) {
     if (picked.length > MAX_CUSTOM_MODELS) {
       throw new Error(`一次最多 ${MAX_CUSTOM_MODELS} 个模型`);
@@ -726,8 +721,51 @@ export async function setEnabledModels(
     writeModelsJson({ ...catalog, providers });
     await runtime.refresh({ allowNetwork: false });
   } else {
-    // 全选 = 删掉这一项（回到缺省），不留一份和缺省一模一样的数组。
-    writeEnabledModels(providerId, picked.length === all.length ? undefined : picked);
+    // 内置提供商：区分静态目录内的模型与手动补充的模型。
+    const staticCatalogIds = new Set<string>();
+    try {
+      for (const m of getAllBuiltinModels(providerId as Parameters<typeof getAllBuiltinModels>[0])) {
+        const rec = asRecord(m);
+        if (rec && rec["type"] === "chat" && typeof rec["id"] === "string") {
+          staticCatalogIds.add(rec["id"]);
+        }
+      }
+    } catch {
+      /* 静态目录取不到时退化为运行时清单判断 */
+    }
+
+    const catalog = readModelsJson() ?? {};
+    const providers = { ...(catalog.providers ?? {}) } as Record<string, unknown>;
+    const prevConfig = asRecord(providers[providerId]) ?? {};
+    const prevManual = Array.isArray(prevConfig["models"]) ? (prevConfig["models"] as unknown[]) : [];
+    const prevManualIds = new Set<string>();
+    const byId = new Map<string, unknown>();
+    for (const item of prevManual) {
+      const id = asRecord(item)?.["id"];
+      if (typeof id === "string") {
+        prevManualIds.add(id);
+        byId.set(id, item);
+      }
+    }
+    const isCatalogModel = (id: string) =>
+      staticCatalogIds.has(id) || (known.has(id) && !prevManualIds.has(id));
+
+    const manualPicked = picked.filter((id) => !isCatalogModel(id));
+    const nextManual = manualPicked.map((id) => byId.get(id) ?? buildModelEntry(id));
+    const config = { ...prevConfig };
+    if (nextManual.length > 0) config["models"] = nextManual;
+    else delete config["models"];
+
+    if (Object.keys(config).length === 0) delete providers[providerId];
+    else providers[providerId] = config;
+    writeModelsJson({ ...catalog, providers });
+    await runtime.refresh({ allowNetwork: false });
+
+    // 全选（选了当前运行时全部模型）= 删掉 modelEnabled 回到缺省，不留痕。
+    const afterAll = provider.getModels().map((m) => m.id);
+    const pickedSet = new Set(picked);
+    const isFull = afterAll.length > 0 && afterAll.every((id) => pickedSet.has(id));
+    writeEnabledModels(providerId, isFull ? undefined : picked);
   }
 
   // 取消勾选 / 移除的恰好是当前默认模型 → 重选一个。

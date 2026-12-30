@@ -1043,7 +1043,7 @@ export function ModelsPage() {
       subtitle: `${p.name} · ${p.id} · ${sourceText(p)}`,
       models,
       initialSelected: selectedIds,
-      allowManualAdd: !p.builtin,
+      allowManualAdd: true,
       loading: picker.loading,
       error: picker.error,
       // 自定义端点（含已连接的）后端有 200 个上限；内置的不限制。

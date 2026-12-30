@@ -18,7 +18,7 @@ import { createRegistry } from "../server/rpc/methods.ts";
 import { BotRegistry } from "../server/bots/registry.ts";
 import { EventBus } from "../server/events/bus.ts";
 import { SessionIndex } from "../server/storage/index.ts";
-import { resetModelRuntime } from "../server/runtime/modelRuntime.ts";
+import { getModelRuntime, resetModelRuntime } from "../server/runtime/modelRuntime.ts";
 import type { ProviderInfo } from "../server/models/providers.ts";
 
 type Registry = ReturnType<typeof createRegistry>;
@@ -381,7 +381,7 @@ test("model.enable.set：内置提供商写 settings.json 的 modelEnabled，mod
   });
 });
 
-test("model.enable.set：全选不留痕；清空 / 未知模型 / 取消默认模型要重选", async () => {
+test("model.enable.set：全选不留痕；清空 / 取消默认模型要重选", async () => {
   await withProviderHome(async (home, registry) => {
     await registry.call("auth.login", { provider: "anthropic", answers: ["k"] }, ctx());
     const { models } = (await registry.call("model.list", {}, ctx())) as {
@@ -393,11 +393,6 @@ test("model.enable.set：全选不留痕；清空 / 未知模型 / 取消默认�
     await assert.rejects(
       () => registry.call("model.enable.set", { provider: "anthropic", modelIds: [] }, ctx()),
       /至少保留 1 个模型/,
-    );
-    // 不存在的模型 → 拒绝
-    await assert.rejects(
-      () => registry.call("model.enable.set", { provider: "anthropic", modelIds: ["nope"] }, ctx()),
-      /没有模型/,
     );
 
     // 只留第 2 个（默认是自动选的第一个）→ 默认自动重选
@@ -500,13 +495,86 @@ test("model.enable.set：自定义端点允许选目录里没有的模型（手�
       ["qwen-7b", "kimi-k3.2-flash"],
     );
     assert.ok(models[1]!.contextWindow > 0, "新条目要带上回填的规格");
+  });
+});
 
-    // 内置提供商仍拒绝未知 id
+test("model.enable.set：内置提供商允许手动添加目录外的模型 id（随更新补新模型）", async () => {
+  await withProviderHome(async (home, registry) => {
     await registry.call("auth.login", { provider: "anthropic", answers: ["k"] }, ctx());
-    await assert.rejects(
-      () => registry.call("model.enable.set", { provider: "anthropic", modelIds: ["nope"] }, ctx()),
-      /没有模型/,
+    const { models } = (await registry.call("model.list", {}, ctx())) as {
+      models: { id: string; provider: string }[];
+    };
+    const catalogIds = models.filter((m) => m.provider === "anthropic").map((m) => m.id);
+
+    // 目录内 2 个 + 目录外手动 1 个
+    const res = (await registry.call(
+      "model.enable.set",
+      { provider: "anthropic", modelIds: [catalogIds[0]!, "claude-next-unreleased", catalogIds[1]!] },
+      ctx(),
+    )) as { provider: ProviderInfo };
+    assert.deepEqual(
+      (res.provider.models ?? []).filter((m) => m.enabled).map((m) => m.id),
+      [catalogIds[0]!, catalogIds[1]!, "claude-next-unreleased"],
     );
+
+    // models.json 只写目录外的手动条目，目录内模型不重复写进去；key 不在 models.json
+    const catalogJson = readJson(path.join(home, "models.json")) as {
+      providers: Record<string, { models?: { id: string }[] }>;
+    };
+    assert.deepEqual(
+      catalogJson.providers["anthropic"]?.models?.map((m) => m.id),
+      ["claude-next-unreleased"],
+    );
+    assert.ok(!fs.readFileSync(path.join(home, "models.json"), "utf8").includes('"k"'));
+
+    // pi 运行时能继承该提供商的 api 与 baseUrl（真能调通，不是纸面条目）
+    const runtimeModel = (await getModelRuntime()).getProvider("anthropic")?.getModels()
+      .find((m) => m.id === "claude-next-unreleased");
+    assert.ok(runtimeModel, "手动添加的模型应进入 pi 运行时目录");
+    assert.equal(runtimeModel.api, "anthropic-messages");
+    assert.ok(runtimeModel.baseUrl.includes("anthropic.com"), `baseUrl 继承内置地址，实际 ${runtimeModel.baseUrl}`);
+
+    // model.list（默认模型 / 对话下拉）包含手动模型
+    const afterList = (await registry.call("model.list", {}, ctx())) as {
+      models: { id: string; provider: string }[];
+    };
+    assert.ok(afterList.models.some((m) => m.provider === "anthropic" && m.id === "claude-next-unreleased"));
+
+    // 手动模型同样支持行内改规格（写 modelOverrides，重选不丢）
+    const limited = (await registry.call(
+      "model.limits.set",
+      { provider: "anthropic", modelId: "claude-next-unreleased", contextWindow: 200000 },
+      ctx(),
+    )) as { provider: ProviderInfo };
+    assert.equal(
+      limited.provider.models?.find((m) => m.id === "claude-next-unreleased")?.contextWindow,
+      200000,
+    );
+
+    // 取消勾选手动模型 → 从 models.json 的 models 里清掉，只保留 modelOverrides；重选目录内模型时不丢覆盖
+    await registry.call(
+      "model.enable.set",
+      { provider: "anthropic", modelIds: [catalogIds[0]!] },
+      ctx(),
+    );
+    const cleaned = readJson(path.join(home, "models.json")) as {
+      providers: Record<string, { models?: { id: string }[]; modelOverrides?: Record<string, { contextWindow?: number }> }>;
+    };
+    assert.equal(cleaned.providers["anthropic"]?.models, undefined, "未勾选的手动条目应从 models.json 移除");
+    assert.equal(cleaned.providers["anthropic"]?.modelOverrides?.["claude-next-unreleased"]?.contextWindow, 200000);
+
+    // 全选（含再次手动加回未发布模型）→ modelEnabled 不留痕
+    await registry.call(
+      "model.enable.set",
+      { provider: "anthropic", modelIds: [...catalogIds, "claude-next-unreleased"] },
+      ctx(),
+    );
+    const settings = readJson(path.join(home, "settings.json")) ?? {};
+    assert.equal(settings["modelEnabled"], undefined, "含手动模型全选时 modelEnabled 也不留痕");
+    const allAfter = (await registry.call("model.list", {}, ctx())) as {
+      models: { id: string; provider: string }[];
+    };
+    assert.ok(allAfter.models.some((m) => m.id === "claude-next-unreleased"));
   });
 });
 

@@ -49,7 +49,7 @@ export function ModelPickerDialog({
   loading?: boolean;
   error?: string;
   onRetry?: () => void;
-  /** 允许在列表里没有的模型 id 手动加入（中转站 `/models` 常常不全）。 */
+  /** 允许手动加入列表里没有的模型 id（中转站 `/models` 不全，或内置目录还没收录新模型）。 */
   allowManualAdd?: boolean;
   /** 最多能选几个（自定义端点有上限；不传 = 不限制）。超了禁用确认并提示。 */
   maxSelect?: number;

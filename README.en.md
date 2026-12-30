@@ -131,7 +131,7 @@ Release build (compiles `server` → `dist/` and builds the web UI): `npm run bu
 
 ### Connect a model
 
-Open **Config › Models**, pick a provider from the list (43 built in) and paste its API key. If yours isn't there, add a custom endpoint (OpenAI- or Anthropic-compatible) at the bottom of the same page.
+Open **Config › Models**, pick a provider from the list (40+ built-in providers) and paste its API key. If yours isn't there, add a custom endpoint (OpenAI- or Anthropic-compatible) at the bottom of the same page.
 
 Migrating from pi? Run the import once manually (it does not migrate automatically on install):
 
