@@ -499,7 +499,7 @@ test("model.enable.set：自定义端点允许选目录里没有的模型（手�
       models.map((m) => m.id),
       ["qwen-7b", "kimi-k3.2-flash"],
     );
-    assert.ok(models[1].contextWindow > 0, "新条目要带上回填的规格");
+    assert.ok(models[1]!.contextWindow > 0, "新条目要带上回填的规格");
 
     // 内置提供商仍拒绝未知 id
     await registry.call("auth.login", { provider: "anthropic", answers: ["k"] }, ctx());
