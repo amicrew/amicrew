@@ -1,0 +1,34 @@
+name: 报告一个问题
+description: 装不上、跑不起来、用着不对——都走这里
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先花 10 秒看一眼：**Node 版本 ≥ 22.19** 是硬要求（`node -v` 自查），低于这个版本会起不来。
+        填第一项就行，第二项能填就填；记得别贴 API Key。
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么
+      description: 现象、报错原文、你刚才做了什么，写在一起就行，不用整理格式。
+      placeholder: |
+        比如：跑 amicrew 后终端报错退出，没有打开界面。
+        报错原文：Error: ...
+        （或者直接从第几步开始不对劲的，也可以顺手写一句）
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: 环境信息（选填，不确定就跳过）
+      description: 终端跑 `node -v`，以及 `amicrew --help` 第一行的版本号，加上你的系统和安装方式（npm / npx / 源码）。
+      placeholder: |
+        Node: v22.19.0
+        AmiCrew: 0.2.5
+        系统 / 安装方式: Windows / npm i -g
+    validations:
+      required: false

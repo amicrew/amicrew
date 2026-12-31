@@ -1,0 +1,13 @@
+name: 提个想法
+description: 想要的功能、用着别扭的地方
+title: "[想法] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: 你的想法
+      description: 必填。说说你在什么场景下卡住了、想让它帮你干什么；希望它怎么工作可写可不写，不确定也没关系。
+      placeholder: 比如：我想让 Bot 每天早上把昨天的笔记整理一遍，现在得手动发消息。
+    validations:
+      required: true
