@@ -84,6 +84,25 @@
   cursor: not-allowed;
 }
 
+.driveSelect {
+  height: 30px;
+  padding: 0 6px;
+  flex: none;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--fg2);
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+}
+
+.driveSelect:hover:not([disabled]) {
+  border-color: var(--accent-line);
+  color: var(--accent-fg);
+  background: var(--accent-soft);
+}
+
 .jump {
   flex: 1;
   min-width: 0;

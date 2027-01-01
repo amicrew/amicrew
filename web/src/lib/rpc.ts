@@ -38,6 +38,7 @@ export type DirListing = {
   /** 子目录太多被截断（前端提示用地址栏跳）。 */
   truncated: boolean;
   home: string;
+  drives: string[];
 };
 
 export class RpcFailure extends Error {

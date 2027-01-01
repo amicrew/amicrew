@@ -12,7 +12,31 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { DirPickerError, expandHome, listDirs } from "../server/runtime/dirPicker.ts";
+import {
+  DirPickerError,
+  expandHome,
+  listDirs,
+  listWindowsDrives,
+  resolveDirTarget,
+} from "../server/runtime/dirPicker.ts";
+
+test("resolveDirTarget：Windows 下裸盘符 D: 补反斜杠，避免解析到进程在 D 盘的 cwd", () => {
+  assert.equal(resolveDirTarget("d:", "win32"), path.resolve("d:\\"));
+  assert.equal(resolveDirTarget("D:\\foo", "win32"), path.resolve("D:\\foo"));
+  assert.equal(resolveDirTarget("~", "win32"), path.resolve(os.homedir()));
+  // 非 Windows 不做盘符特判
+  assert.equal(resolveDirTarget("d:", "darwin"), path.resolve("d:"));
+});
+
+test("listWindowsDrives：非 Windows 返回空数组，Windows 至少包含系统所在盘", async () => {
+  assert.deepEqual(await listWindowsDrives("darwin"), []);
+  const drives = await listWindowsDrives(process.platform);
+  for (const d of drives) assert.match(d, /^[A-Z]:\\$/);
+  if (process.platform === "win32") {
+    const sysDrive = `${path.parse(process.cwd()).root.toUpperCase()}`;
+    assert.ok(drives.includes(sysDrive), `应包含 ${sysDrive}，实际 ${drives.join(", ")}`);
+  }
+});
 
 test("expandHome：只展开 ~ / ~/x / ~\\x，其余原样", () => {
   assert.equal(expandHome("~"), os.homedir());

@@ -24,12 +24,13 @@ export function DirPickerDialog({
   const [path, setPath] = useState("");
   const [parent, setParent] = useState<string | null>(null);
   const [home, setHome] = useState("");
+  const [drives, setDrives] = useState<string[]>([]);
   const [entries, setEntries] = useState<DirEntry[]>([]);
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
-  /** 地址栏（可编辑，回车跳转 —— Windows 上换盘符只能靠它）。 */
+  /** 地址栏（可编辑，回车跳转；Windows 换盘也可走「磁盘」下拉）。 */
   const [jump, setJump] = useState("");
   /** 只有最后一次请求的结果算数（快速连点时旧响应不该盖掉新目录）。 */
   const reqId = useRef(0);
@@ -46,6 +47,7 @@ export function DirPickerDialog({
       setEntries(res.entries);
       setTruncated(res.truncated);
       setHome(res.home);
+      setDrives(res.drives ?? []);
       setJump(res.path);
       setNote(fallbackNote);
     } catch (err) {
@@ -78,6 +80,8 @@ export function DirPickerDialog({
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
+
+  const currentDrive = drives.find((d) => path.toLowerCase().startsWith(d.toLowerCase())) ?? "";
 
   return (
     <div className={s.mask} onClick={onClose}>
@@ -115,12 +119,30 @@ export function DirPickerDialog({
           >
             主目录
           </button>
+          {drives.length > 0 ? (
+            <select
+              className={s.driveSelect}
+              value={currentDrive}
+              disabled={loading}
+              title="切换磁盘"
+              onChange={(e) => {
+                if (e.target.value) void load(e.target.value);
+              }}
+            >
+              {!currentDrive ? <option value="">磁盘</option> : null}
+              {drives.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          ) : null}
           <input
             className={s.jump}
             type="text"
             value={jump}
             spellCheck={false}
-            placeholder="输入路径后回车跳转（支持 ~）"
+            placeholder="输入路径后回车跳转（支持 ~、D:\\）"
             onChange={(e) => setJump(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && jump.trim()) void load(jump);

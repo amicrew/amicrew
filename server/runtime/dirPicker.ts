@@ -32,6 +32,8 @@ export interface DirListing {
   truncated: boolean;
   /** 用户主目录（前端「主目录」按钮用，免得一上来就猜）。 */
   home: string;
+  /** Windows 可用盘符（如 `C:\\`、`D:\\`）；非 Windows 为空数组。 */
+  drives: string[];
 }
 
 export type DirPickerErrorCode = "NOT_FOUND" | "NOT_A_DIR" | "DENIED";
@@ -76,8 +78,32 @@ export function expandHome(input: string): string {
  * 软链：指向目录的软链算目录（macOS 的 `/tmp` 就是软链，不跟随会很难用）；
  * 断链直接跳过。
  */
+export function resolveDirTarget(input?: string, platform: NodeJS.Platform = process.platform): string {
+  let expanded = expandHome(input ?? "").trim();
+  // Windows 的 `D:` 在 Node 里解析为「进程在 D 盘的当前目录」，不是 D 盘根；补反斜杠才对齐用户直觉。
+  if (platform === "win32" && /^[A-Za-z]:$/.test(expanded)) expanded += "\\";
+  return path.resolve(expanded || os.homedir());
+}
+
+/** 枚举本机存在的盘符（只查 C–Z，跳过软驱 A/B，避免无效设备探测卡顿）。 */
+export async function listWindowsDrives(platform: NodeJS.Platform = process.platform): Promise<string[]> {
+  if (platform !== "win32") return [];
+  const candidates = Array.from({ length: 24 }, (_, i) => `${String.fromCharCode(67 + i)}:\\`);
+  const found = await Promise.all(
+    candidates.map(async (root) => {
+      try {
+        await fs.access(root);
+        return root;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return found.filter((r): r is string => r !== null);
+}
+
 export async function listDirs(input?: string): Promise<DirListing> {
-  const target = path.resolve(expandHome(input ?? "") || os.homedir());
+  const target = resolveDirTarget(input);
 
   let raw;
   try {
@@ -123,5 +149,6 @@ export async function listDirs(input?: string): Promise<DirListing> {
     entries,
     truncated,
     home: os.homedir(),
+    drives: await listWindowsDrives(),
   };
 }
