@@ -187,28 +187,16 @@
   line-height: 1.7;
 }
 
-/* ── 底栏：当前路径 + 取消 / 选择此目录 ───────────────────────────── */
+/* ── 底栏：取消 / 选择此目录（靠右） ───────────────────────────── */
 .foot {
   display: flex;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
   padding: 12px 18px;
   border-top: 1px solid var(--line);
   background: var(--panel2);
   border-radius: 0 0 var(--r-xl) var(--r-xl);
-}
-
-.cur {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  direction: rtl;
-  text-align: left;
-  color: var(--fg3);
-  font-size: 12px;
-  font-family: var(--font-mono, ui-monospace, monospace);
 }
 
 .btn,

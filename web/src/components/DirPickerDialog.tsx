@@ -190,9 +190,6 @@ export function DirPickerDialog({
         </div>
 
         <div className={s.foot}>
-          <div className={s.cur} title={path}>
-            {path || "…"}
-          </div>
           <button className={s.btn} type="button" onClick={onClose}>
             取消
           </button>
