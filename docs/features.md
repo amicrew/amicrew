@@ -33,9 +33,7 @@ Bot 忙时发消息不报忙，走 `server/runtime/continuity.ts`：小模型单
 
 判定模型**缺省 = 该 Bot 自己的模型**（`judgeThinking: "low"`）；在 `settings.json` 的
 `continuity.judgeModel` 里写 `provider/modelId` 可换成专用快模型，配了但不可用时回退到 Bot 自己的。
-每次判定打一行 `[continuity] judge ...`（verdict / 模型 / 耗时 / stopReason / 输出 token / 正文）；
-**失败也单独打一行**并带模型报错原文（429 / 鉴权 / 模型名写错跟超时长得一样），
-最终降级时再汇总一行带全部原因。
+每次判定打一行 `[continuity] judge ...`（verdict/模型/耗时/stopReason/token/正文）；失败单独打一行带报错原文，最终降级再汇总全部原因。
 
 | 判定 | 处理 | 界面标记 |
 |---|---|---|
@@ -79,6 +77,7 @@ web 用户回合完成后顺带把答复发一份到该 Bot 最近会话（接�
   - 内部任务（目前只有待办 runner）只能 `main`。
 - 触发时正文前统一加 `本次任务由定时任务「<名字>」触发。` + 空行（`internal` 不加；头里不带时刻，由 runtime 注入）。
 - 后台结论用 `amicrew_message` `to:"main"`/`to:"<botId>"` 留言（加 `[…留言]` 前缀，**不触发回合、不烧 token**）。
+- **默认寒暄**：建 Bot（工具/RPC）与首次安装主 Bot 默认建「定时寒暄」（`main`+`defer`，首次 08:00–13:00 随机，后由技能 `amicrew-greet` 自排每日 1–2 条）；`greetingSchedule:false` 关。
 
 ## 时间戳注入
 

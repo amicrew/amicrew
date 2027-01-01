@@ -17,6 +17,7 @@ import { EventBus } from "./events/bus.ts";
 import { BotRegistry, PRIMARY_BOT_ID } from "./bots/registry.ts";
 import { migratePrimaryBotId } from "./bots/migratePrimaryId.ts";
 import { seedWelcomeTurn } from "./bots/welcome.ts";
+import { createGreetingTask } from "./bots/greeting.ts";
 import { MemoryService } from "./memory/service.ts";
 import { botLabel } from "./memory/export.ts";
 import { DailyRollover } from "./memory/rollover.ts";
@@ -174,6 +175,7 @@ async function serve(args: ServeArgs): Promise<void> {
       logWarn(`[amicrew] 欢迎词写入失败（忽略）：${err instanceof Error ? err.message : String(err)}`);
     }
   }
+
 
   // 启动对账：上次进程若在回合中途被杀，bot.json 里会残留 running ——
   // 复位成 idle，否则左栏会永远显示「运行中」，而实际没有任何回合在跑。
@@ -575,6 +577,13 @@ async function serve(args: ServeArgs): Promise<void> {
           "日常使用请用 `npm run supervisor`。",
       );
     }
+  }
+
+  // 首次安装：给主 Bot 也附带每日寒暄定时任务（仅新装一次，老安装升级不补、重启不重复）
+  if (freshInstall) {
+    createGreetingTask(cronService, primary.id, (err) => {
+      logWarn(`[amicrew] 主 Bot 定时寒暄创建失败（忽略）：${err instanceof Error ? err.message : String(err)}`);
+    });
   }
 
   // 启动定时任务调度器（到点触发）

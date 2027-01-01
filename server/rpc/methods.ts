@@ -6,6 +6,7 @@
  * 在 P1~P3 逐步注册；未注册时 registry 返回 UNSUPPORTED（协议登记但本阶段未实现）。
  */
 import { BotRegistry, PRIMARY_BOT_ID } from "../bots/registry.ts";
+import { createGreetingTask } from "../bots/greeting.ts";
 import { isAvatarId } from "../bots/avatars.ts";
 import fs from "node:fs";
 import { EventBus } from "../events/bus.ts";
@@ -228,6 +229,10 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
     // 提示词不是 bot.json 的字段 —— 它落 `bots/<id>/AGENT.md`（见 prompts/store.ts）。
     // 建 Bot 时一并写入：否则调用方还得再发一次 prompt.set 才能定下这个 Bot 的角色。
     if (prompt !== undefined) writePrompt("bot", bot.id, prompt);
+    // 默认附带每日寒暄任务（可用 greetingSchedule:false 关闭）；失败不影响建 Bot
+    if (optionalBoolean(params, "greetingSchedule") !== false) {
+      createGreetingTask(deps.cron, bot.id);
+    }
     // 立刻分配 sessionId：它只是往 bot.json 写一个 id，不建会话文件（零成本），
     // 但让「Bot ↔ 会话」的映射从创建那一刻就是确定的。
     const sessionId = bots.ensureSessionId(bot.id);

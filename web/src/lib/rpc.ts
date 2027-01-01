@@ -812,6 +812,8 @@ export const rpc = {
     modelId?: string;
     /** 缺省时后端用用户主目录 */
     workspacePath?: string;
+    /** 默认定时寒暄（缺省 true） */
+    greetingSchedule?: boolean;
   }) => call<{ bot: Bot }>("bot.create", params),
   botDelete: (params: { botId: string }) => call<{ ok: true }>("bot.delete", params),
   botUpdate: (params: {

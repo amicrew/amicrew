@@ -19,7 +19,9 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { BotDispatch, MessageSource } from "../protocol/types.ts";
 import { paths } from "../paths.ts";
+import type { CronService } from "../cron/service.ts";
 import { avatarChoicesText } from "./avatars.ts";
+import { createGreetingTask } from "./greeting.ts";
 import { BotDispatchService, dispatchStatusLabel } from "./dispatch/service.ts";
 import { BOT_PROMPT_SECTIONS, botPromptSpecError, missingBotPromptSections } from "./promptSpec.ts";
 
@@ -34,6 +36,8 @@ export type BotToolOptions = {
    * 只有主 Bot 为 true；缺省按 true 处理（旧调用点语义不变）。
    */
   allowManage?: boolean;
+  /** 定时任务服务：create 时默认给新 Bot 附带每日寒暄任务（可选，测试可不给）。 */
+  cron?: CronService;
 };
 
 /** 管理动作：只给主 Bot。 */
@@ -101,7 +105,13 @@ const BOT_TOOL_PARAMS = {
       type: "string",
       description: "目标 bot id（get/update/delete/status/prompt/result/abort 必填；先用 list 查）",
     },
-    name: { type: "string", description: "bot 名称（create 必填），如「小明 · 构建巡检」" },
+    name: {
+      type: "string",
+      description:
+        "bot 名称（create 必填）：可爱顺口、符合身份的小名或外号（2–3 字为佳），" +
+        "如「摇杆」（游戏制作）、「狗仔」（八卦）、「小喇叭」（宣发），比「游戏助手」这类岗位名更有亲近感；" +
+        "用户指定了正式名字时用用户的",
+    },
     description: {
       type: "string",
       description:
@@ -110,7 +120,7 @@ const BOT_TOOL_PARAMS = {
     avatar: {
       type: "string",
       description:
-        "头像预设 id（create 时挑一个合适的内置小角色）：" +
+        "头像预设 id（create 时挑一个合适的内置小角色，尽量与名字气质相配）：" +
         `可选：${avatarChoicesText()}。都不合适就不传（用名称首字头像）。`,
     },
     botPrompt: {
@@ -134,6 +144,13 @@ const BOT_TOOL_PARAMS = {
       type: "string",
       enum: ["off", "low", "medium", "high", "xhigh", "follow"],
       description: "思考级别（create/update 可选）。不传 = 跟随系统默认",
+    },
+    greetingSchedule: {
+      type: "boolean",
+      description:
+        "定时寒暄（create 可选，默认 true）：自动给新 Bot 建一条每日定时任务，" +
+        "按 amicrew-greet 技能一天随机 1~2 次主动找用户打招呼（结果发回主会话，Bot 忙或刚聊完时自动退避）。" +
+        "纯后台跑批处理、不需要主动找用户聊天的 Bot 传 false",
     },
     ...SHARED_PARAMS,
   },
@@ -321,6 +338,10 @@ function handleCreate(opts: BotToolOptions, args: Record<string, unknown>): unkn
     ...(readString(args.modelId) ? { modelId: readString(args.modelId)! } : {}),
     ...(readString(args.thinkingLevel) ? { thinkingLevel: readString(args.thinkingLevel)! } : {}),
   });
+  const greeting =
+    args.greetingSchedule === false
+      ? undefined
+      : createGreetingTask(opts.cron, bot.id);
   return {
     ok: true,
     bot: {
@@ -334,7 +355,12 @@ function handleCreate(opts: BotToolOptions, args: Record<string, unknown>): unkn
       thinkingLevel: bot.thinkingLevel,
       isPrimary: bot.isPrimary,
     },
-    note: `已创建 bot「${bot.name}」（${bot.id}），工作目录 ${bot.workspacePath}。用 prompt 动作给它派活。`,
+    ...(greeting ? { greetingTask: { id: greeting.id, schedule: greeting.schedule } } : {}),
+    note:
+      `已创建 bot「${bot.name}」（${bot.id}），工作目录 ${bot.workspacePath}。用 prompt 动作给它派活。` +
+      (greeting
+        ? `已附带每日寒暄定时任务（按 amicrew-greet 技能主动打招呼，首次计划 ${greeting.schedule}，之后随机，忙时自动退避）。`
+        : ""),
   };
 }
 

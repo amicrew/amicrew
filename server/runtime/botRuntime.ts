@@ -475,6 +475,7 @@ export class BotRuntime {
           service: opts.dispatch,
           getCurrentSource: () => turnCtx.source,
           allowManage: bot.isPrimary,
+          ...(opts.cron ? { cron: opts.cron } : {}),
         }),
       );
     }
