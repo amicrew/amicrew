@@ -72,6 +72,13 @@ const SHARED_PARAMS = {
       "不要写步骤、工具名、文件名或交付方式 —— 对方会按自己的工作方式完成。" +
       "也不要附加「结果自动回投 / 不用调 amicrew_message」这类元指令",
   },
+  continueOnResult: {
+    type: "boolean",
+    description:
+      "prompt 可选，默认 false。false=子 Bot 干完后结果回到你的会话展示，不自动触发你处理；" +
+      "true=子 Bot 干完后结果回到你的会话并自动触发你继续处理（需要依据它的结果接着干活、汇总或回复用户时用 true）。" +
+      "执行失败也会触发；仅被主动中止时不触发。",
+  },
   dispatchId: {
     type: "string",
     description: "派发 id（result / abort 必填，prompt 的返回里有）",
@@ -167,13 +174,15 @@ export function createBotTool(opts: BotToolOptions): ToolDefinition {
           "创建 Bot 时给：名称、头像（从内置预设里挑一个合适的，都不合适就不传=用名称首字）、" +
           "一句话描述、标签、工作目录、botPrompt（必须含 身份 / 使命 / 沟通风格 / 边界 四节）；" +
           "模型与思考等级不传就跟随系统默认。" +
-          "prompt 派出去就立即返回，不等待执行：先简短告诉用户「已派发给 X」，说清它做完之后会把答复发回来，然后结束本回合；" +
-          "子 Bot 跑完后的答复会自动出现在本会话里。" +
+          "prompt 派出去就立即返回，不等待执行：设 continueOnResult=false（默认）则子 Bot 做完后结果回到本会话展示；" +
+          "设 continueOnResult=true 则结果回到本会话后自动触发你继续处理。" +
+          "派完按工具返回提示简短告诉用户一句，然后结束本回合。" +
           "只能派给别的 Bot，不能派给自己。"
       : "与其它 Bot 协作：列出 / 查看 Bot、查工作状态、给指定 Bot 发送一段任务指令" +
           "（prompt）、取回派发结果、打断正在跑的派发。" +
-          "prompt 派出去就立即返回，不等待执行：先简短告诉用户「已派发给 X」，说清它做完之后会把答复发回来，然后结束本回合；" +
-          "子 Bot 跑完后的答复会自动出现在本会话里。" +
+          "prompt 派出去就立即返回，不等待执行：设 continueOnResult=false（默认）则子 Bot 做完后结果回到本会话展示；" +
+          "设 continueOnResult=true 则结果回到本会话后自动触发你继续处理。" +
+          "派完按工具返回提示简短告诉用户一句，然后结束本回合。" +
           "只能派给别的 Bot，不能派给自己。不能创建 / 修改 / 删除 Bot（那是主 Bot 的事）。",
     promptSnippet: allowManage
       ? "amicrew_bot：创建与管理 Bot、给 Bot 派活并取回结果"
@@ -369,19 +378,29 @@ async function handlePrompt(
   const prompt = readString(args.prompt);
   if (!prompt) throw new Error("缺少参数 prompt");
 
-  const dispatch = await opts.service.dispatch(opts.botId, botId, prompt);
+  const continueOnResult = args.continueOnResult === true;
+  const dispatch = await opts.service.dispatch(
+    opts.botId,
+    botId,
+    prompt,
+    continueOnResult ? { continueOnResult: true } : undefined,
+  );
+  const targetLabel = dispatch.targetName ?? botId;
 
-  // 不等待执行：派发出去就返回，让主 Bot 立刻回用户一句；结果跑完后走留言贴回本会话。
+  // 不等待执行：派发出去就返回，让主 Bot 立刻回用户一句；结果跑完后回到本会话。
   return {
     ok: true,
     dispatchId: dispatch.id,
     targetBotId: dispatch.targetBotId,
     targetName: dispatch.targetName,
     status: dispatch.status,
-    note:
-      `已派发给「${dispatch.targetName ?? botId}」。` +
-      "请立刻简短回复用户：你已把这件事交给它，它忙完会在对话里把结果发回来；" +
-      "说完就结束本回合（不要编结果，也不用描述结果会怎么出现）。",
+    continueOnResult,
+    note: continueOnResult
+      ? `已派发给「${targetLabel}」（完成后自动继续）。请简短回复用户：「已派发给 ${targetLabel}，它干完后结果回到这个会话，我再接着往下处理。」` +
+        "说完结束本回合，不要原地等待；结果回到会话时会自动唤醒你继续处理。" +
+        "注意：结果触发的这一轮不能再向外派发任务（深度 1 护栏），若还需派活请直接向用户说明。"
+      : `已派发给「${targetLabel}」。请简短回复用户：「已派发给 ${targetLabel}，它干完后结果会回到这个会话。」` +
+        "说完就结束本回合（不要编结果；结果回来后只展示，不会自动触发你处理）。",
   };
 }
 

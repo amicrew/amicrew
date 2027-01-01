@@ -369,6 +369,9 @@ export function createRegistry(deps: RpcDeps): RpcRegistry {
             src.kind === "note" ||
             ((src.kind === "avatar" || src.kind === "bot") && src.role === "result");
           if (!isResult) continue;
+          // 自动继续（continueOnResult=true）的结果输入本身是一个回合的起点（带 turnId），
+          // 其未读与排序由下方该回合的终答复（endedAt）计入，避免一轮算成两条。
+          if (typeof msg?.turnId === "string") continue;
           if (typeof msg?.createdAt === "number") replyAts.push(msg.createdAt);
         }
 

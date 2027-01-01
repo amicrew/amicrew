@@ -121,6 +121,8 @@ export type MessageSource =
       status?: AvatarStatus;
       /** 仅 result：跑了多久（毫秒）。 */
       durationMs?: number;
+      /** 仅 result：true 表示这条结果作为回合输入触发主会话继续处理（不是纯展示留言）。 */
+      triggerTurn?: boolean;
     }
   | {
       kind: "bot";
@@ -135,6 +137,8 @@ export type MessageSource =
       status?: "completed" | "failed" | "aborted";
       /** 仅 result：子 Bot 跑了多久（毫秒）。 */
       durationMs?: number;
+      /** 仅 result：true 表示这条结果作为回合输入触发发起方继续处理（不是纯展示留言）。 */
+      triggerTurn?: boolean;
     };
 
 /**
@@ -358,6 +362,8 @@ export type BotDispatch = {
   /** 摘要（200 字），列表展示用。 */
   summary?: string;
   error?: string;
+  /** 跑完后结果回到发起方会话时，是否自动触发一轮继续处理（默认 false=只展示）。 */
+  continueOnResult?: boolean;
   startedAt: number;
   endedAt?: number;
   durationMs?: number;
@@ -395,6 +401,8 @@ export type AvatarTask = {
    * 侧栏的分身行据此把转圈画成绿勾；主会话回合结束、结果投递进主会话后清掉。
    */
   pendingDelivery?: boolean;
+  /** 跑完后结果回到主会话时，是否自动触发一轮继续处理（默认 false=只展示）。 */
+  continueOnResult?: boolean;
   startedAt: number;
   endedAt?: number;
   durationMs?: number;

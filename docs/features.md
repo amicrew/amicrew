@@ -16,12 +16,8 @@
 前端 `web/src/lib/notify.ts` 据此提示（**不进 reducer、不走 toast**）：
 
 - 只对**用户发起**的回合响（web `user` / 飞书 `channel`）；定时任务、派发、分身、留言、重启通知一律不响；用户点「停止」也不响。
-- **声音**：WebAudio 现场合成（成功 880Hz 一声 / 失败 440Hz 两声），默认开；浏览器要求先有用户手势，
-  首次点击 / 按键解锁，没解锁就静默跳过。`localStorage` 的 `amicrew.notify.sound` 置 `off` 可静音。
-- **tab 标题 + 图标**：只在人不在这个窗口（页面不可见或失焦）时提醒 ——
-  高亮态 `🔔 <Bot名>(n) AmiCrew`（n = 还没看的回合数，超 16 字截断），暗相位只有 `AmiCrew`，
-  图标在红 / 蓝 A 字标之间切，同相位闪 8 次（约 6 秒）后**停在高亮态**，人回窗口立刻取消清零。
-  没失焦时只出声音；tab 背景色网页改不了，靠换标题 / 图标。
+- **声音**：WebAudio 合成（成功 880Hz 一声 / 失败 440Hz 两声），默认开，首次手势解锁音频（未解锁静默跳过）；`amicrew.notify.sound` 置 `off` 静音。
+- **tab 标题 + 图标**：页面不可见或失焦才提醒（没失焦只出声音）。高亮 `🔔 <Bot名>(n) AmiCrew`（n=未看数，超16字截断）、暗相位仅 `AmiCrew`，图标红蓝切换，闪8次（约6s）停在高亮态，回窗口清零。
 
 ### 附件
 
@@ -50,9 +46,7 @@ Bot 忙时发消息不报忙，走 `server/runtime/continuity.ts`：小模型单
 定时任务与 Bot 派发不参与判定，忙就排队。
 开关 `settings.json` 的 `continuity.enabled`，关掉退回旧行为（web 报 `BOT_BUSY`、渠道纯排队）。
 
-「下一轮」队列**落盘**在 `~/.amicrew/state/pending-queue.json`，重启（含自更新）后自动接回
-（超过 24h 的项丢弃）；面板上点 X 撤回会同步从盘里抹掉。
-**一条起不来不连坐**：某回合启动失败（dispose / 模型不可用 / 429 等）只影响它自己，后面的接着跑。
+「下一轮」队列落盘 `~/.amicrew/state/pending-queue.json`，重启自动接回（超 24h 丢弃），面板撤回同步抹盘；单条启动失败不连坐后续项。
 
 ## 上下文管理（消息塑形 / 记忆）
 
@@ -148,11 +142,11 @@ pi 原生提示词只留 tools / rules / skills：`preamble` 换成 amicrew 开�
 
 ## Bot 派发
 
-所有 Bot 有 `amicrew_bot`：主 Bot（含分身）可管 Bot（建/改/删）+ 派活，普通 Bot 能查能派活/中止。结果留言贴回发起方主会话（左侧、未读、不开回合）；派发回合禁止调 `amicrew_message`；记 `bots/<发起方>/bot_dispatches.jsonl`。
+所有 Bot 有 `amicrew_bot`：主 Bot（含分身）可管 Bot（建/改/删）+ 派活，普通 Bot 能查能派活/中止。结果默认留言回发起方主会话（未读、不开回合）；`continueOnResult:true` 则把结果投回发起方触发一轮继续处理（忙时排队、结果卡片+处理回合、答复走 delivery 发渠道不重发原文、禁再派活；中止只展示、失败触发、异常降级留言）；手动入口恒 false；派发回合禁调 `amicrew_message`；记 `bot_dispatches.jsonl`。
 
 ## 分身（avatar）
 
-另一条并发执行线：提示词/技能/工作目录同源，上下文独立；跑完留言贴回主会话（不开回合、算未读、带 token）；主会话在跑时挂起（侧栏绿勾），空闲后补投；`/avatar` 的 prompt 记右侧。
+另一条并发执行线：提示词/技能/工作目录同源，上下文独立；结果默认留言回主会话（未读、带 token）；`continueOnResult:true` 触发继续回合同派发（忙时挂绿勾空闲补投并触发、重启补投只展示）；`/avatar` 恒只展示。
 入口 `/avatar` 或 `amicrew_avatar`；深度 1；并发 ≤ 4；重启遗留 running 标 failed；分身有 `amicrew_bot` 无 `amicrew_selfupdate`。
 
 ## 自更新

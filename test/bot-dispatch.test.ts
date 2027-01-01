@@ -767,3 +767,147 @@ test("护栏：被别的 Bot 派活时不能再往外派（深度 1）", async (
     assert.equal(status.isError, undefined);
   });
 });
+
+// ── continueOnResult：派发结果回来后自动继续交互 ─────────────────────────
+
+test("continueOnResult=true：结果作为回合输入回投发起方并带 delivery，不留言也不直发原文；字段落盘可读", async () => {
+  await withTempHome(async () => {
+    const h = setup({} as Harness);
+    const res = await callTool(h, {
+      action: "prompt",
+      botId: h.workerId,
+      prompt: "跑测试",
+      continueOnResult: true,
+    });
+    const dispatchId = (res.details as { dispatchId: string }).dispatchId;
+    assert.equal(res.details && (res.details as { continueOnResult?: boolean }).continueOnResult, true);
+    assert.equal(h.service.getDispatch(h.primaryId, dispatchId).continueOnResult, true);
+
+    h.service.onTurnFinished(
+      makeTurn({
+        id: h.service.getDispatch(h.primaryId, dispatchId).turnId!,
+        botId: h.workerId,
+        status: "completed",
+        durationMs: 5000,
+      }),
+    );
+    await new Promise((r) => setTimeout(r, 10));
+
+    assert.equal(h.notes.length, 0);
+    assert.equal(h.channelSent.length, 0);
+    assert.equal(h.submitter.calls.length, 2);
+    const cont = h.submitter.calls[1]!;
+    assert.equal(cont.origin, "bot");
+    assert.equal(cont.input.botId, h.primaryId);
+    assert.equal(cont.input.text, "构建通过，产物 12MB");
+    const src = cont.input.source as { kind: string; role: string; triggerTurn?: boolean };
+    assert.equal(src.kind, "bot");
+    assert.equal(src.role, "result");
+    assert.equal(src.triggerTurn, true);
+    assert.deepEqual(cont.opts?.delivery, {
+      botId: h.primaryId,
+      chatId: `chat_${h.primaryId}`,
+      channelId: "feishu",
+    });
+  });
+});
+
+test("continueOnResult=true：失败触发继续回合，中止只展示；默认 false 不写 continue_on_result", async () => {
+  await withTempHome(async () => {
+    const h = setup({} as Harness);
+    const r1 = await callTool(h, {
+      action: "prompt",
+      botId: h.workerId,
+      prompt: "任务1",
+      continueOnResult: true,
+    });
+    const id1 = (r1.details as { dispatchId: string }).dispatchId;
+    h.service.onTurnFinished(
+      makeTurn({
+        id: h.service.getDispatch(h.primaryId, id1).turnId!,
+        botId: h.workerId,
+        status: "failed",
+        answer: undefined,
+        error: { code: "INTERNAL", message: "子 Bot 报错" },
+      }),
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(h.submitter.calls.length, 2);
+    assert.match(h.submitter.calls[1]!.input.text, /子 Bot 报错/);
+
+    const r2 = await callTool(h, {
+      action: "prompt",
+      botId: h.workerId,
+      prompt: "任务2",
+      continueOnResult: true,
+    });
+    const id2 = (r2.details as { dispatchId: string }).dispatchId;
+    h.service.onTurnFinished(
+      makeTurn({
+        id: h.service.getDispatch(h.primaryId, id2).turnId!,
+        botId: h.workerId,
+        status: "aborted",
+        answer: undefined,
+      }),
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(h.submitter.calls.length, 3);
+    assert.equal(h.notes.length, 1);
+    assert.equal(h.channelSent.length, 1);
+    assert.ok(id1 !== id2);
+
+    const r3 = await callTool(h, { action: "prompt", botId: h.workerId, prompt: "任务3" });
+    const id3 = (r3.details as { dispatchId: string }).dispatchId;
+    assert.equal(h.service.getDispatch(h.primaryId, id3).continueOnResult, undefined);
+    assert.match(String((r3.details as { note?: string }).note), /它干完后结果会回到这个会话。/);
+  });
+});
+
+test("continueOnResult=true：触发回合失败时降级为留言 + 渠道直发", async () => {
+  await withTempHome(async () => {
+    const h = setup({} as Harness);
+    const res = await callTool(h, {
+      action: "prompt",
+      botId: h.workerId,
+      prompt: "跑测试",
+      continueOnResult: true,
+    });
+    assert.ok((res.details as { dispatchId: string }).dispatchId);
+    // 只在回投时让 submit 失败
+    h.submitter.failWith = new Error("发起方运行时不可用");
+
+    // 回投这条已提交的派发
+    const turnId = h.service.listDispatches(h.primaryId)[0]!.turnId!;
+    h.service.onTurnFinished(makeTurn({ id: turnId, botId: h.workerId }));
+    await new Promise((r) => setTimeout(r, 20));
+
+    assert.equal(h.notes.length, 1);
+    assert.equal(h.notes[0]!.text, "构建通过，产物 12MB");
+    assert.equal((h.notes[0]!.source as { triggerTurn?: boolean }).triggerTurn, undefined);
+    assert.equal(h.channelSent.length, 1);
+  });
+});
+
+test("工具 note 话术：continueOnResult=false / true 用各自话术且无括号注解", async () => {
+  await withTempHome(async () => {
+    const h = setup({} as Harness);
+    const resFalse = await callTool(h, {
+      action: "prompt",
+      botId: h.workerId,
+      prompt: "任务A",
+    });
+    const noteFalse = String((resFalse.details as { note?: string }).note);
+    assert.match(noteFalse, /它干完后结果会回到这个会话。/);
+    assert.doesNotMatch(noteFalse, /我再接着往下处理/);
+
+    const resTrue = await callTool(h, {
+      action: "prompt",
+      botId: h.workerId,
+      prompt: "任务B",
+      continueOnResult: true,
+    });
+    const noteTrue = String((resTrue.details as { note?: string }).note);
+    assert.match(noteTrue, /它干完后结果回到这个会话，我再接着往下处理。/);
+    assert.doesNotMatch(noteTrue, /「[^」]*（[^」]*」/);
+  });
+});

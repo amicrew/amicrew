@@ -30,6 +30,7 @@ type DispatchFile = {
   answer?: string;
   summary?: string;
   error?: string;
+  continue_on_result?: boolean;
   started_at: number;
   ended_at?: number;
   duration_ms?: number;
@@ -58,6 +59,7 @@ function toFile(d: BotDispatch): DispatchFile {
   if (d.error !== undefined) file.error = d.error;
   if (d.endedAt !== undefined) file.ended_at = d.endedAt;
   if (d.durationMs !== undefined) file.duration_ms = d.durationMs;
+  if (d.continueOnResult !== undefined) file.continue_on_result = d.continueOnResult;
   return file;
 }
 
@@ -80,6 +82,7 @@ function fromFile(f: DispatchFile): BotDispatch {
   if (f.error !== undefined) d.error = f.error;
   if (f.ended_at !== undefined) d.endedAt = f.ended_at;
   if (f.duration_ms !== undefined) d.durationMs = f.duration_ms;
+  if (f.continue_on_result !== undefined) d.continueOnResult = f.continue_on_result;
   return d;
 }
 

@@ -118,7 +118,7 @@ export class AvatarService {
    */
   async spawn(
     botId: string,
-    input: { task: string; title?: string; promptText?: string },
+    input: { task: string; title?: string; promptText?: string; continueOnResult?: boolean },
   ): Promise<AvatarTask> {
     const text = input.task?.trim();
     if (!text) {
@@ -160,6 +160,7 @@ export class AvatarService {
       task: text,
       status: "queued",
       sessionId,
+      ...(input.continueOnResult === true ? { continueOnResult: true } : {}),
       startedAt: at,
       createdAt: at,
       modifiedAt: at,
@@ -346,7 +347,8 @@ export class AvatarService {
       for (const avatar of pending) {
         const next: AvatarTask = { ...avatar, pendingDelivery: false, modifiedAt: now() };
         this.#store.append(bot.id, next);
-        void this.#deliverResult(next);
+        // 重启启动阶段补投的旧结果只展示、不自动触发回合（避免开机即集中唤醒）
+        void this.#deliverResult(next, { autoContinue: false });
       }
     }
   }
@@ -367,8 +369,18 @@ export class AvatarService {
 
   // ── 内部 ────────────────────────────────────────────────────────
 
-  /** 回投结果到本 Bot 主会话（留言，不触发回合）。投完发 `avatar.delivered`。 */
-  async #deliverResult(avatar: AvatarTask): Promise<void> {
+  /**
+   * 回投结果到本 Bot 主会话。投完发 `avatar.delivered`。
+   *
+   * - 默认（`continueOnResult !== true`）：走留言通道（不触发回合）+ 渠道直发；
+   * - `continueOnResult === true`（且非主动中止、非启动兜底）：作为一次回合输入提交到主会话，
+   *   自动唤醒继续处理（忙时由 TurnScheduler 排队）；触发的回合答复由 delivery 投递到渠道，
+   *   不再直发原始结果，避免渠道收到两份。触发失败降级回留言通道。
+   */
+  async #deliverResult(
+    avatar: AvatarTask,
+    opts?: { autoContinue?: boolean },
+  ): Promise<void> {
     const text = formatAvatarResult(avatar);
     const source: MessageSource = {
       kind: "avatar",
@@ -378,6 +390,30 @@ export class AvatarService {
       status: avatar.status,
       ...(avatar.durationMs !== undefined ? { durationMs: avatar.durationMs } : {}),
     };
+    const shouldContinue =
+      (opts?.autoContinue ?? true) &&
+      avatar.continueOnResult === true &&
+      avatar.status !== "aborted";
+    if (shouldContinue && this.#scheduler.submit) {
+      const chat = this.#resolveChat?.(avatar.botId);
+      try {
+        await this.#scheduler.submit(
+          "bot",
+          {
+            botId: avatar.botId,
+            text,
+            source: { ...source, triggerTurn: true },
+          },
+          chat
+            ? { delivery: { botId: avatar.botId, chatId: chat.chatId, channelId: chat.channelId } }
+            : undefined,
+        );
+        this.#bus.emit("avatar.delivered", { avatar }, { botId: avatar.botId });
+        return;
+      } catch (err) {
+        this.#log("error", `分身结果触发继续回合失败，降级为留言回投：${errText(err)}`);
+      }
+    }
     if (!this.#notes) {
       this.#log("warn", `分身「${avatar.title ?? avatar.id}」结果没有留言通道，只留在记录里`);
       // 没有留言通道 → 永远不会投递，把侧栏标签撤了（别留个绿勾挂着）

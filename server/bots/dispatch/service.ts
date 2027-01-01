@@ -271,6 +271,7 @@ export class BotDispatchService {
     requesterBotId: string,
     targetBotId: string,
     prompt: string,
+    opts?: { continueOnResult?: boolean },
   ): Promise<BotDispatch> {
     const text = prompt?.trim();
     if (!text) {
@@ -307,6 +308,7 @@ export class BotDispatchService {
       targetName: target.name,
       prompt: text,
       status: "running",
+      ...(opts?.continueOnResult === true ? { continueOnResult: true } : {}),
       startedAt: now(),
       createdAt: now(),
       modifiedAt: now(),
@@ -458,7 +460,14 @@ export class BotDispatchService {
     return name ? { fromBotName: name } : {};
   }
 
-  /** 回投结果到发起方主会话（留言：不触发回合，以子 Bot 名义贴在左侧）。 */
+  /**
+   * 回投结果到发起方主会话。
+   *
+   * - 默认：留言贴回（不触发回合，以子 Bot 名义贴在左侧）+ 渠道直发；
+   * - `continueOnResult === true`（且非主动中止）：作为回合输入提交给发起方主会话，
+   *   忙时由 TurnScheduler 走 FIFO 排队；回合答复经 delivery 发渠道，不重复直发原文。
+   *   触发失败时降级为留言 + 渠道直发，保证结果不丢。
+   */
   #deliverResult(dispatch: BotDispatch): void {
     const text = formatDispatchResult(dispatch);
     const source: MessageSource = {
@@ -472,16 +481,51 @@ export class BotDispatchService {
         : {}),
       ...(dispatch.durationMs !== undefined ? { durationMs: dispatch.durationMs } : {}),
     };
-    if (!this.#notes) {
-      this.#log("warn", `派发结果没有留言通道，只留在记录里：${dispatch.id}`);
+    if (dispatch.continueOnResult === true && dispatch.status !== "aborted") {
+      void this.#submitContinuation(dispatch.requesterBotId, dispatch.id, text, source);
       return;
     }
-    void this.#notes(dispatch.requesterBotId, { text, source }).catch((err: unknown) => {
+    this.#deliverNote(dispatch.requesterBotId, dispatch.id, text, source);
+  }
+
+  /** 把结果作为一次回合输入提交到发起方主会话；失败降级为留言回投。 */
+  async #submitContinuation(
+    requesterBotId: string,
+    dispatchId: string,
+    text: string,
+    source: Extract<MessageSource, { kind: "bot" }>,
+  ): Promise<void> {
+    const chat = this.#resolveChat?.(requesterBotId);
+    try {
+      await this.#scheduler.submit(
+        "bot",
+        {
+          botId: requesterBotId,
+          text,
+          source: { ...source, triggerTurn: true },
+        },
+        chat
+          ? { delivery: { botId: requesterBotId, chatId: chat.chatId, channelId: chat.channelId } }
+          : undefined,
+      );
+    } catch (err) {
+      this.#log("error", `派发结果触发继续回合失败，降级为留言回投：${errText(err)}`);
+      this.#deliverNote(requesterBotId, dispatchId, text, source);
+    }
+  }
+
+  /** 纯展示回投：留言 + 渠道直发原文。 */
+  #deliverNote(requesterBotId: string, dispatchId: string, text: string, source: MessageSource): void {
+    if (!this.#notes) {
+      this.#log("warn", `派发结果没有留言通道，只留在记录里：${dispatchId}`);
+      return;
+    }
+    void this.#notes(requesterBotId, { text, source }).catch((err: unknown) => {
       this.#log("error", `派发结果回投失败：${errText(err)}`);
     });
     // 渠道那边直接发一份（以前靠回投回合的投递带过去，现在没回合了）。
-    if (this.#resolveChat?.(dispatch.requesterBotId) && this.#sendToChannel) {
-      void this.#sendToChannel(dispatch.requesterBotId, text).catch((err: unknown) => {
+    if (this.#resolveChat?.(requesterBotId) && this.#sendToChannel) {
+      void this.#sendToChannel(requesterBotId, text).catch((err: unknown) => {
         this.#log("warn", `派发结果发渠道失败：${errText(err)}`);
       });
     }

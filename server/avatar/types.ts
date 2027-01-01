@@ -13,6 +13,12 @@ export interface AvatarTurnSubmitter {
     sessionId: string,
     kind: "cron" | "avatar",
   ): Promise<{ messageId: string; turnId: string; queued: boolean }>;
+  /** 提交到本 Bot 主会话（`continueOnResult` 自动继续时触发主会话回合用）。 */
+  submit?(
+    origin: "ui" | "channel" | "cron" | "restart" | "bot",
+    input: { botId: string; text: string; source: MessageSource },
+    opts?: { delivery?: { botId: string; chatId: string; channelId?: string; replyTo?: string } },
+  ): Promise<{ messageId: string; turnId: string; queued: boolean }>;
 }
 
 /** 解析某 Bot 当前的会话（判断要不要把结果同步发一份到渠道）。 */

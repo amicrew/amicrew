@@ -43,7 +43,11 @@ async function execTool(
 
 /** 假的回合提交器：记录主会话 / 独立会话的调用。 */
 class FakeSubmitter {
-  mainCalls: { origin: string; input: { botId: string; text: string; source: MessageSource } }[] = [];
+  mainCalls: {
+    origin: string;
+    input: { botId: string; text: string; source: MessageSource };
+    opts?: { delivery?: { botId: string; chatId: string; channelId?: string } };
+  }[] = [];
   detachedCalls: {
     input: { botId: string; text: string; source: MessageSource };
     sessionId: string;
@@ -55,8 +59,9 @@ class FakeSubmitter {
   async submit(
     origin: "ui" | "channel" | "cron" | "bot",
     input: { botId: string; text: string; source: MessageSource },
+    opts?: { delivery?: { botId: string; chatId: string; channelId?: string } },
   ): Promise<{ messageId: string; turnId: string; queued: boolean }> {
-    this.mainCalls.push({ origin, input });
+    this.mainCalls.push({ origin, input, ...(opts ? { opts } : {}) });
     if (this.failWith) throw this.failWith;
     this.#seq += 1;
     return { messageId: `msg_${this.#seq}`, turnId: `turn_${this.#seq}`, queued: false };
@@ -468,4 +473,152 @@ test("启动兜底：遗留 pendingDelivery 的分身直接补投", () =>
     assert.equal(h2.notes.length, 1);
     assert.equal(h2.notes[0]!.text, "调研完了，结论是 xxx");
     assert.equal(h.store.get(h.botId, avatar.id)!.pendingDelivery, false);
+  }));
+
+// ── continueOnResult：分身结果回来后自动继续交互 ─────────────────────────
+
+test("continueOnResult 默认不落字段，设 true 时持久化到 avatars.jsonl", () =>
+  withTempHome(async () => {
+    const h = setup({} as Harness);
+    const def = await h.service.spawn(h.botId, { task: "默认只展示" });
+    assert.equal(def.continueOnResult, undefined);
+    assert.equal(h.store.get(h.botId, def.id)!.continueOnResult, undefined);
+
+    const cont = await h.service.spawn(h.botId, { task: "结果回来继续处理", continueOnResult: true });
+    assert.equal(cont.continueOnResult, true);
+    assert.equal(h.store.get(h.botId, cont.id)!.continueOnResult, true);
+  }));
+
+test("continueOnResult=true：结果触发主会话回合（带 triggerTurn 与渠道投递目标），不走留言也不直发原文", () =>
+  withTempHome(async () => {
+    const h = setup({} as Harness);
+    const avatar = await h.service.spawn(h.botId, {
+      task: "调研一下",
+      title: "并行调研",
+      continueOnResult: true,
+    });
+    h.service.onTurnFinished(makeTurn({ id: avatar.turnId!, botId: h.botId }));
+    await new Promise((r) => setTimeout(r, 10));
+
+    assert.equal(h.notes.length, 0);
+    assert.equal(h.channelSent.length, 0);
+    assert.equal(h.submitter.mainCalls.length, 1);
+    const call = h.submitter.mainCalls[0]!;
+    assert.equal(call.origin, "bot");
+    assert.equal(call.input.botId, h.botId);
+    assert.equal(call.input.text, "调研完了，结论是 xxx");
+    const src = call.input.source as { kind: string; role: string; triggerTurn?: boolean; status?: string };
+    assert.equal(src.kind, "avatar");
+    assert.equal(src.role, "result");
+    assert.equal(src.triggerTurn, true);
+    assert.equal(src.status, "completed");
+    assert.deepEqual(call.opts?.delivery, {
+      botId: h.botId,
+      chatId: `chat_${h.botId}`,
+      channelId: "feishu",
+    });
+    assert.ok(h.events.includes("avatar.delivered"));
+  }));
+
+test("continueOnResult=true：失败也触发继续回合，主动中止只展示不触发", () =>
+  withTempHome(async () => {
+    const h = setup({} as Harness);
+    const a1 = await h.service.spawn(h.botId, { task: "会失败的活", continueOnResult: true });
+    h.service.onTurnFinished(
+      makeTurn({
+        id: a1.turnId!,
+        botId: h.botId,
+        status: "failed",
+        answer: undefined,
+        error: { code: "INTERNAL", message: "模型限流" },
+      } as Partial<Turn>),
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(h.submitter.mainCalls.length, 1);
+    assert.match(h.submitter.mainCalls[0]!.input.text, /模型限流/);
+
+    const a2 = await h.service.spawn(h.botId, { task: "被中止的活", continueOnResult: true });
+    h.service.onTurnFinished(
+      makeTurn({ id: a2.turnId!, botId: h.botId, status: "aborted", answer: undefined }),
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(h.submitter.mainCalls.length, 1);
+    assert.equal(h.notes.length, 1);
+    assert.equal(h.channelSent.length, 1);
+  }));
+
+test("continueOnResult=true：主会话忙先挂 pendingDelivery，flush 后触发回合；启动兜底只展示", () =>
+  withTempHome(async () => {
+    const h = setup({} as Harness);
+    const avatar = await h.service.spawn(h.botId, { task: "忙时测试", continueOnResult: true });
+    h.mainBusy = true;
+    h.service.onTurnFinished(makeTurn({ id: avatar.turnId!, botId: h.botId }));
+    assert.equal(h.submitter.mainCalls.length, 0);
+    assert.equal(h.notes.length, 0);
+    assert.equal(h.store.get(h.botId, avatar.id)!.pendingDelivery, true);
+
+    h.mainBusy = false;
+    h.service.flushPendingDelivery(h.botId);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(h.submitter.mainCalls.length, 1);
+    assert.equal(h.notes.length, 0);
+
+    // 再来一条挂起的，模拟重启进程：sweepOnBoot 只走留言补投，不自动触发
+    const avatar2 = await h.service.spawn(h.botId, { task: "重启前挂起", continueOnResult: true });
+    h.mainBusy = true;
+    h.service.onTurnFinished(makeTurn({ id: avatar2.turnId!, botId: h.botId }));
+
+    const h2 = setup({} as Harness);
+    h2.store = h.store;
+    const service2 = new AvatarService({
+      bots: h2.bots,
+      bus: h2.bus,
+      scheduler: h2.submitter,
+      store: h.store,
+      resolveChat: (botId) => ({ channelId: "feishu", chatId: `chat_${botId}` }),
+      notes: async (botId, input) => {
+        h2.notes.push({ botId, ...input });
+        return { botId, messageId: `msg_${h2.notes.length}` };
+      },
+      sendToChannel: async (botId, text) => {
+        h2.channelSent.push(`${botId}:${text}`);
+        return {};
+      },
+    });
+    service2.sweepOnBoot();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(h2.submitter.mainCalls.length, 0);
+    assert.equal(h2.notes.length, 1);
+  }));
+
+test("continueOnResult=true：触发继续回合抛错时降级为留言 + 渠道，结果不丢", () =>
+  withTempHome(async () => {
+    const h = setup({} as Harness);
+    const avatar = await h.service.spawn(h.botId, { task: "降级测试", continueOnResult: true });
+    h.submitter.failWith = new Error("主会话调度异常");
+    h.service.onTurnFinished(makeTurn({ id: avatar.turnId!, botId: h.botId }));
+    await new Promise((r) => setTimeout(r, 10));
+
+    assert.equal(h.notes.length, 1);
+    assert.equal(h.notes[0]!.text, "调研完了，结论是 xxx");
+    assert.equal((h.notes[0]!.source as { triggerTurn?: boolean }).triggerTurn, undefined);
+    assert.equal(h.channelSent.length, 1);
+  }));
+
+test("工具 note 话术区分两种模式，且引导话术不带括号注解", () =>
+  withTempHome(async () => {
+    const h = setup({} as Harness);
+    const tool = createAvatarTool({
+      botId: h.botId,
+      service: h.service,
+      getCurrentSource: () => ({ kind: "user" }),
+    });
+    const resFalse = await execTool(tool, { action: "spawn", task: "任务A" });
+    assert.match(String(resFalse.details.note), /已开启分身任务，完成后结果会直接回到这个会话。/);
+    assert.equal(resFalse.details.continueOnResult, false);
+
+    const resTrue = await execTool(tool, { action: "spawn", task: "任务B", continueOnResult: true });
+    assert.match(String(resTrue.details.note), /已开启分身任务，它干完后结果回到这个会话，我再接着处理。/);
+    assert.equal(resTrue.details.continueOnResult, true);
+    assert.doesNotMatch(String(resTrue.details.note), /「[^」]*（[^」]*」/);
   }));

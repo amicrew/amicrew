@@ -39,6 +39,13 @@ const AVATAR_TOOL_PARAMS = {
       type: "string",
       description: "spawn 可选：一行标题（列表展示用）",
     },
+    continueOnResult: {
+      type: "boolean",
+      description:
+        "spawn 可选，默认 false。false=分身干完后结果回到这个会话展示，不自动触发你处理（用于结果直接给用户看、或等你手动查）；" +
+        "true=分身干完后结果回到这个会话并自动触发你继续处理（用于需要依据分身结果汇总、接着干活或向用户汇报时）。" +
+        "执行失败的结果也会自动触发你；仅被主动中止时不触发。",
+    },
     avatarId: {
       type: "string",
       description: "stop 必填：分身 id（spawn 的返回里有）",
@@ -53,14 +60,14 @@ export function createAvatarTool(opts: AvatarToolOptions): ToolDefinition {
     label: "分身",
     description:
       "开一个分身任务：同一个我（同一份提示词 / 技能 / 工作目录）在**独立的上下文**里并发跑，" +
-      "不占主对话、不用等它。跑完结果会**直接贴回本会话**（以你的名义，不触发回合）。\n" +
+      "不占主对话、不用等它。跑完结果默认**直接回到本会话展示**（以你的名义贴回，不触发回合）；" +
+      "若设 `continueOnResult: true`，结果回到本会话时会**自动触发你继续处理**（结果回来时无需用户再说话）。\n" +
       "什么时候用：\n" +
       "1) 耗时任务（预计 1 分钟以上 —— 大量搜索 / 读写 / 构建 / 调研）：开个分身去做，主会话不必干等；\n" +
-      "2) 复杂任务：拆成几个互不依赖的子任务，分别开分身**并行**做，最后你来汇总。\n" +
-      "开了之后先简短告诉用户「已开启分身任务，完成后会直接贴在这里」，然后结束本回合 —— " +
-      "结果会自己出现在对话里，不需要你再开一轮复述。\n" +
+      "2) 复杂任务：拆成几个互不依赖的子任务，分别开分身**并行**做（continueOnResult 设 true），最后由你汇总。\n" +
+      "开了之后按工具返回的提示简短回复用户一句，然后结束本回合、不要原地等待。\n" +
       "注意：分身的上下文是全新的 —— task 里要把背景写全（做什么、在哪做、交付什么）。",
-    promptSnippet: "amicrew_avatar：开分身任务（独立上下文的并发执行线，跑完结果直接贴回；耗时任务或可并行的子任务用它）",
+    promptSnippet: "amicrew_avatar：开分身任务（独立上下文的并发执行线；continueOnResult 决定跑完后只展示结果还是自动唤醒你继续处理）",
     parameters: AVATAR_TOOL_PARAMS as never,
     async execute(_toolCallId: string, params: unknown) {
       const args = (params ?? {}) as Record<string, unknown>;
@@ -82,18 +89,24 @@ export function createAvatarTool(opts: AvatarToolOptions): ToolDefinition {
           const task = typeof args.task === "string" ? args.task : "";
           if (!task.trim()) return errorResult("spawn 需要 task");
           const title = typeof args.title === "string" && args.title.trim() ? args.title.trim() : undefined;
+          const continueOnResult = args.continueOnResult === true;
           const avatar = await opts.service.spawn(opts.botId, {
             task,
             ...(title ? { title } : {}),
+            ...(continueOnResult ? { continueOnResult: true } : {}),
           });
           return okResult({
             ok: true,
             avatarId: avatar.id,
             status: avatar.status,
             title: avatar.title,
-            note:
-              "已开启分身任务。请先简短回复用户「已开启分身任务，完成后会直接贴在这里」，然后结束本回合；" +
-              "结果会自己贴回本会话，不需要你再汇报。",
+            continueOnResult,
+            note: continueOnResult
+              ? "已开启分身任务（完成后自动继续）。请简短回复用户：「已开启分身任务，它干完后结果回到这个会话，我再接着处理。」" +
+                "然后结束本回合，不要原地等待；结果回到这个会话时会自动唤醒你继续处理。" +
+                "若同时开了多个分身，结果会陆续回来并触发你，等需要的结果到齐后再做整体汇总。"
+              : "已开启分身任务。请简短回复用户：「已开启分身任务，完成后结果会直接回到这个会话。」" +
+                "然后结束本回合；结果回来后只会在这里展示，不会自动触发你处理（不需要你再汇报一遍）。",
           });
         }
         if (action === "list") {

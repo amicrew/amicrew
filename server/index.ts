@@ -342,13 +342,20 @@ async function serve(args: ServeArgs): Promise<void> {
     // 分身：自己那条并发执行线 / 结果贴回
     if (source.kind === "avatar") {
       const title = source.title ?? source.avatarId;
-      return source.role === "task" ? `[分身 · ${title}]` : `[分身结果 · ${title}]`;
+      if (source.role === "task") return `[分身 · ${title}]`;
+      // triggerTurn：本条结果以回合输入形式回来（continueOnResult=true），需要模型接着干活
+      return source.triggerTurn
+        ? `[分身结果 · ${title}（结果已回到主会话，请基于它继续推进此前承诺的后续工作，需要时向用户汇报结论）]`
+        : `[分身结果 · ${title}]`;
     }
     // Bot 编排：派发（子 bot 侧）/ 结果回投（主 bot 侧）
     if (source.kind === "bot") {
       const name = source.fromBotName ?? bots.tryGet(source.fromBotId)?.name ?? source.fromBotId;
       const who = botLabel(source.fromBotId, name);
-      return source.role === "dispatch" ? `[派发 · ${who}]` : `[结果 · ${who}]`;
+      if (source.role === "dispatch") return `[派发 · ${who}]`;
+      return source.triggerTurn
+        ? `[结果 · ${who}（结果已回到主会话，请基于它继续推进此前承诺的后续工作，需要时向用户汇报结论）]`
+        : `[结果 · ${who}]`;
     }
     return channels.formatSourceLabel(botId, source);
   });

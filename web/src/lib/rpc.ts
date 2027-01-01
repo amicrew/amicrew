@@ -200,6 +200,8 @@ export type MessageSource =
       status?: "queued" | "running" | "completed" | "failed" | "aborted";
       /** 仅 result：跑了多久（毫秒）。 */
       durationMs?: number;
+      /** 仅 result：true 表示作为回合输入触发主会话继续处理。 */
+      triggerTurn?: boolean;
     }
   /** Bot 编排：派发（子 bot 侧）/ 结果回投（主 bot 侧） */
   | {
@@ -213,6 +215,8 @@ export type MessageSource =
       status?: "completed" | "failed" | "aborted";
       /** 仅 result：子 Bot 跑了多久（毫秒）。 */
       durationMs?: number;
+      /** 仅 result：true 表示作为回合输入触发发起方继续处理。 */
+      triggerTurn?: boolean;
     };
 
 export type Attachment = {

@@ -32,7 +32,7 @@ Web 端是单页应用，三栏布局，入口 `web/src/App.tsx`。
   - 待办 = `approved` 条数，提案 = `proposed` 条数；只有这两项 > 0 时高亮（满屏彩色等于没重点）。
 - **消息区** `StreamView.tsx` + `MessageStream.tsx`，右下角叠 `PendingQueue.tsx`。
   每轮 Bot 回复（回合与结果类消息）都是**左侧 Bot 消息**：40px 头像（同左栏 Bot 列表）+ 名称 + 时间；回合下标着用时，结果类消息多一个来源徽标。
-  结果类消息（留言 `note` / 分身结果 / 派发回投）不进回合，头像与名称取产出方 Bot（有 `fromBotId` 用它，否则用本会话 Bot），正文 Markdown；带 `usage` 的结果（分身）在下方多一行 token 脚注。
+  结果类消息（留言 `note` / 分身结果 / 派发回投）头像与名称取产出方 Bot（有 `fromBotId` 用它，否则用本会话 Bot），正文 Markdown；带 `usage` 的留言结果在下方多一行 token 脚注。`continueOnResult: true` 的分身/派发结果本身也是回合输入（带 `turnId`、来源标 `triggerTurn`）：界面上面一张结果卡片、下面紧跟它触发的继续处理回合，未读只按该回合的终答复算一次。
   `/avatar <任务>` 的 prompt 也记在右侧（`amicrew.prompt` 旁路条目，不进模型上下文），与左侧结果成对。
   触发类输入（用户 / 渠道 / 定时 / 派发指令 / 重启通知）是右侧气泡（带头部徽标，无头像）。
 - **输入区** `Composer.tsx`：发送按钮上方 █ = 模型选择、思考强度下拉、发送。
