@@ -15,6 +15,7 @@ import {
 import { rpc, RpcFailure, type Bot, type Message, type MessageSource, type PendingItem, type ToolCall, type Turn, type UiRequest } from "../lib/rpc";
 import { subscribeEvents, type AmiCrewEvent } from "../lib/events";
 import { notifyTurnDone } from "../lib/notify";
+import { requestWorkspaceRefresh } from "../lib/workspaceBus";
 import { initialState, reducer, type Action, type AppState, type AsyncTaskTag } from "./reducer";
 import { streamBuffer } from "./streamBuffer";
 
@@ -465,6 +466,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           status,
           botsRef.current.find((b) => b.id === doneBotId)?.name,
         );
+        // 回合里可能新建了文件 → 右栏工作目录跟着刷新（与提示音同一个信号）
+        requestWorkspaceRefresh(doneBotId);
         if (turn) {
           dispatch({ type: "turn/upserted", turn });
           if (turn.answer) streamBuffer.setText(turn.id, turn.answer);

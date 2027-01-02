@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../state/store";
 import { rpc, type WorkspaceEntry } from "../lib/rpc";
 import { requestInsert } from "../lib/insertBus";
+import { onWorkspaceRefresh } from "../lib/workspaceBus";
 import s from "./shell.module.css";
 import panel from "./panel.module.css";
 import { Icon } from "./Icon";
@@ -91,6 +92,26 @@ export function RightPanel({ onClose }: { onClose: () => void }) {
     await load("", true);
     for (const p of reopen) await load(p, true);
   };
+
+  // 回合结束 → 工作目录可能多了新文件，刷新一次（保留展开状态）。
+  // 与完成提示音同一个信号：store 收到回合终态事件时广播；只认当前 Bot。
+  // 走 ref 拿最新的 refresh / botId，订阅只挂一次，不随 cache/expanded 反复重订。
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  const botIdRef = useRef(botId);
+  botIdRef.current = botId;
+  useEffect(() => {
+    let timer: number | undefined;
+    const off = onWorkspaceRefresh((doneBotId) => {
+      if (doneBotId !== botIdRef.current) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void refreshRef.current(), 300);
+    });
+    return () => {
+      off();
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   /** 递归渲染一层；展开的目录继续往下画。 */
   const renderLevel = (path: string, depth: number) => {
